@@ -239,6 +239,14 @@ test('resumo do dia: cada perfil vê o seu dia; a gestão vê pendências, atras
  f.run(`db.users[0].role='analista';db.users[1].role='gestor';adm.forEach(x=>{if(x.data.assignees)x.data.assignees=x.data.assignees.map(i=>i==='a'?'u':i)})`);
  h=f.run('dayContent()');assert.match(h,/Suas tarefas de hoje/);assert.match(h,/Conferir malote/);assert.match(h,/Era para/);assert.match(h,/Prazo vencido/);assert.doesNotMatch(h,/Arquivo/,'não mostra tarefa da colega');assert.doesNotMatch(h,/Precisa de você/);
  f.run(`db.users[0].role='garcom'`);h=f.run('dayContent()');assert.match(h,/Contagem dia/);assert.match(h,/Contagem noite/);assert.doesNotMatch(h,/malote/)});
+test('notificação já entregue no aparelho não se repete no popup do app; o que pede resposta continua',()=>{const f=fixture();
+ f.run(`var d=today(),ts=d+'T12:00:00Z';db.users=[{id:'u',name:'Ana',role:'analista',active:true},{id:'g',name:'Carlos',role:'gestor',active:true}];
+ const it=(id,kind,data,by='g')=>({id,kind,data,created_at:ts,updated_at:ts,created_by:by,created_by_name:'Carlos'});
+ adm=[it('t1','tarefa',{title:'Nova informativa',assignees:['u'],repeat:{type:'daily',every:1},start:d}),it('t2','tarefa',{title:'Para aceitar',assignees:['u'],pending:['u'],repeat:{type:'daily',every:1},start:d})];
+ localStorage.setItem(newsKey(),'[]');globalThis.__m=[];openModal=x=>__m.push(x);pushInfo={state:'on'};showAdmNews();`);
+ const h=f.run('__m.join("")');assert.match(h,/Para aceitar/);assert.doesNotMatch(h,/Nova informativa/);
+ f.run(`__m.length=0;showAdmNews()`);assert.equal(f.run('__m.length'),0,'não reaparece');
+ f.run(`localStorage.setItem(newsKey(),'[]');pushInfo={state:'off'};showAdmNews()`);assert.match(f.run('__m.join("")'),/Nova informativa/,'sem notificação no aparelho, o popup mostra tudo')});
 test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
  assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
  const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});

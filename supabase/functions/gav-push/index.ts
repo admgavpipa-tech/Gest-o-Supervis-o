@@ -67,7 +67,7 @@ export async function encryptPayload(text, p256dh, authSecret, salt = crypto.get
   return concat(salt, rs, new Uint8Array([asPublic.length]), asPublic, cipher);
 }
 
-export async function sendPush(sub, message, keys, subject, fetcher = fetch) {
+export async function sendPush(sub, message, keys, subject, fetcher = fetch, ttl = 86400) {
   const body = await encryptPayload(JSON.stringify(message), sub.p256dh, sub.auth);
   const res = await fetcher(sub.endpoint, {
     method: 'POST',
@@ -75,7 +75,7 @@ export async function sendPush(sub, message, keys, subject, fetcher = fetch) {
       Authorization: await vapidHeader(sub.endpoint, keys, subject),
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
-      TTL: '86400',
+      TTL: String(ttl),
       Urgency: 'high',
     },
     body,
@@ -120,7 +120,8 @@ async function deliver(messages, keys) {
   let sent = 0;
   await Promise.all(messages.flatMap((m) => subs.filter((s) => s.user_id === m.user_id && (!m.daily || s.daily)).map(async (s) => {
     try {
-      const status = await sendPush(s, { title: m.title, body: m.body, go: m.go || '', tag: m.tag || undefined }, keys, subject);
+      // O bom dia vale até o fim da tarde: se o aparelho estava desligado às 7h30, aparece quando ligar (até umas 17h).
+      const status = await sendPush(s, { title: m.title, body: m.body, go: m.go || '', tag: m.tag || undefined }, keys, subject, fetch, m.daily ? 10 * 3600 : 86400);
       if (status === 404 || status === 410) await db(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'DELETE' });
       else if (status < 300) sent++;
     } catch (e) { console.error('push', e.message); }

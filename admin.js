@@ -40,7 +40,7 @@ function readSeen(){try{const v=JSON.parse(localStorage.getItem(newsKey())||'nul
 function writeSeen(set){try{localStorage.setItem(newsKey(),JSON.stringify([...set].slice(-400)))}catch(e){}}
 function showAdmNews(){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return;const all=admNews();let seen=readSeen();
  if(!seen){seen=new Set(all.filter(x=>!x.act).map(x=>x.key));writeSeen(seen)}
- const fresh=all.filter(x=>!seen.has(x.key));if(!fresh.length)return;for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
+ const fresh=all.filter(x=>!seen.has(x.key)&&(x.act||typeof pushInfo==='undefined'||pushInfo.state!=='on'));for(const x of all)if(!x.act&&!seen.has(x.key)&&typeof pushInfo!=='undefined'&&pushInfo.state==='on')seen.add(x.key);if(!fresh.length){writeSeen(seen);return}for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
  openModal(modalHead('Novidades')+`<div class="news-list">${fresh.map(x=>`<div class="news-item${x.act?' act':''}">${icon(x.act?'swap':'bell')}<div class="grow">${x.html}${x.act?answerBtns(x.kind,x.act.id):''}</div></div>`).join('')}</div><div class="dialog-actions"><button class="button outline" data-action="adm-news-ok">Ok</button>${view.page!=='o-tasks'?`<button class="button" data-action="adm-news-go">Ver cronograma</button>`:''}</div>`);
  document.querySelector('.dialog')?.classList.add('news')}
 // Resumo do dia: na primeira abertura do dia, um popup com o que é de cada um (a gestão vê também atrasos e pendências de todas as áreas).
@@ -939,7 +939,7 @@ function normalizeCounts(){if(!db.countRenames||!Object.keys(db.countRenames).le
 /* ---------- Notificações no aparelho (Web Push) ---------- */
 // O aparelho se inscreve (permissão do navegador + service worker) e fica ligado a quem está logado.
 // O banco põe os avisos na fila e a função gav-push do Supabase entrega, mesmo com o app fechado.
-const PUSH_GO=['o-tasks','o-cash','o-orders','g-asgs','g-fixes','g-counts','g-home','w-home','home'];
+const PUSH_GO=['o-tasks','o-cash','o-orders','o-contracts','o-tickets','g-asgs','g-fixes','g-counts','g-home','w-home','home'];
 let pushInfo={state:'checking'},pushRegP=null,pushKickTimer=null,pendingGo=null;
 const pushSupported=()=>typeof window!=='undefined'&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const pushIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);

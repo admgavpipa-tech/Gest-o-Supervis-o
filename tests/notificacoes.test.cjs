@@ -100,8 +100,50 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   const r=await claim('2026-12-02T10:31:00Z');assert.deepEqual(r.map(x=>who(x.user_id)).sort(),['analista','garcom','gestor','gestor2'],'7h31: todos menos quem desligou');
   const g=r.find(x=>x.user_id===ids.gestor);assert.equal(g.title,'Bom dia, Carlos!');assert.match(g.body,/1 pagamento para transferir/);assert.match(g.body,/1 pedido com pendência/);
   assert.equal(r.find(x=>x.user_id===ids.garcom).body,'Hoje tem a contagem do dia e a da noite.');
+  assert.match(r.find(x=>x.user_id===ids.analista).body,/para hoje|pontua|aceitar|pedido|Nenhuma/,'administrativo recebe o que está pendente');
   assert.equal((await claim('2026-12-02T15:00:00Z')).length,0,'no mesmo dia não repete');
   assert.equal((await claim('2026-12-03T11:00:00Z')).length,4,'no dia seguinte manda de novo')});
+ }finally{await db.close()}
+});
+test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetição do app) e o que está pendente',async()=>{
+ const db=new PGlite();
+ try{
+ await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create schema storage;create schema extensions;
+ create table auth.users(id uuid primary key,email text,encrypted_password text,updated_at timestamptz,email_confirmed_at timestamptz);
+ create table auth.identities(user_id uuid,provider text,identity_data jsonb);
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;grant usage on schema public to anon,authenticated,service_role;
+ create table storage.buckets(id text primary key,name text,public boolean);create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,created_at timestamptz default now());
+ alter table storage.objects enable row level security;create publication supabase_realtime;`);
+ for(const f of ['schema.sql','reliability.sql','equipe.sql','administrativo.sql','notificacoes.sql'])await db.exec(fs.readFileSync(path.join(root,'supabase',f),'utf8'));
+ // Repetição: mesmas respostas do app.
+ const occ=async(start,end,r,d)=>(await db.query('select gav_push_occurs($1,$2,$3,$4) v',[start,end,JSON.stringify(r),d])).rows[0].v;
+ assert.equal(await occ('2026-11-02',null,{type:'daily',every:2},'2026-11-06'),true);assert.equal(await occ('2026-11-02',null,{type:'daily',every:2},'2026-11-05'),false);
+ assert.equal(await occ('2026-11-02',null,{type:'weekly',every:1,weekdays:[1,3]},'2026-12-02'),true,'quarta');assert.equal(await occ('2026-11-02',null,{type:'weekly',every:1,weekdays:[1,3]},'2026-12-03'),false,'quinta');
+ assert.equal(await occ('2026-11-02',null,{type:'weekly',every:2,weekdays:[1]},'2026-11-16'),true);assert.equal(await occ('2026-11-02',null,{type:'weekly',every:2,weekdays:[1]},'2026-11-09'),false);
+ assert.equal(await occ('2026-01-31',null,{type:'monthly',every:1,day:31},'2026-02-28'),true,'fim de fevereiro');assert.equal(await occ('2026-11-02','2026-11-20',{type:'daily',every:1},'2026-11-21'),false,'depois do fim');
+ assert.equal(await occ('2026-12-02',null,{type:'once'},'2026-12-02'),true);
+ const ana='c2222222-2222-4222-8222-222222222222',cris='c3333333-3333-4333-8333-333333333333',chefe='c1111111-1111-4111-8111-111111111111';
+ for(const [id,name,role] of [[chefe,'Carlos','gestor'],[ana,'Ana Souza','analista'],[cris,'Cris Melo','contratos']]){await db.query('insert into auth.users(id,email) values($1,$2)',[id,id+'@x']);await db.query('insert into profiles(id,name,email,role) values($1,$2,$3,$4)',[id,name,id+'@x',role])}
+ const as=async id=>{await db.query(`select set_config('request.jwt.claim.sub',$1,false)`,[id]);await db.exec('set role authenticated')};
+ for(const id of [ana,cris]){await as(id);await db.query('select gav_push_device($1,$2,$3,$4)',['subscribe','https://push.example/'+id,P256DH,AUTH])}
+ await db.exec('reset role');await db.query(`select set_config('request.jwt.claim.sub','',false)`);
+ const ins=(kind,data,by=chefe,at='2026-11-01T12:00:00Z')=>db.query('insert into adm_items(kind,data,created_by,created_at) values($1,$2,$3,$4)',[kind,JSON.stringify(data),by,at]);
+ await ins('tarefa',{title:'Diária',assignees:[ana],repeat:{type:'daily',every:1},start:'2026-11-01'});
+ await ins('tarefa',{title:'Só quinta',assignees:[ana],repeat:{type:'weekly',every:1,weekdays:[4]},start:'2026-11-01'});
+ await ins('tarefa',{title:'Pausada',assignees:[ana],active:false,repeat:{type:'daily',every:1},start:'2026-11-01'});
+ await ins('tarefa',{title:'Pontual',assignees:[ana],mode:'pontual'});
+ await ins('tarefa',{title:'Para aceitar',assignees:[ana],pending:[ana],repeat:{type:'daily',every:1},start:'2026-11-01'});
+ await ins('pedido',{supplier:'F',status:'nao_conforme'});await ins('contrato',{cliente:'Cli'});await ins('chamado',{number:'1',status:'aberto'});
+ await db.exec('set role service_role');const r=(await db.query(`select * from gav_push_daily_claim('2026-12-02T11:00:00Z')`)).rows;await db.exec('reset role');
+ const a=r.find(x=>x.user_id===ana),c=r.find(x=>x.user_id===cris);
+ assert.equal(a.title,'Bom dia, Ana!');assert.equal(a.body,'1 tarefa para hoje · 1 pontual em aberto · 1 para aceitar · 1 pedido com pendência.');
+ assert.equal(c.body,'1 contrato sem auditoria · 1 chamado aberto.','cada uma vê as pendências das áreas dela');
+ // Contrato novo avisa quem audita (não quem lançou nem a analista).
+ await db.query('delete from push_queue');await as(cris);await db.query(`insert into adm_items(kind,data) values('contrato','{"cliente":"Novo"}')`);await db.exec('reset role');
+ assert.equal((await db.query('select count(*)::int n from push_queue')).rows[0].n,0,'quem lançou não recebe');
+ await as(chefe);await db.query(`insert into adm_items(kind,data) values('contrato','{"cliente":"Outro"}')`);await db.exec('reset role');
+ const q=(await db.query('select user_id,title,body from push_queue')).rows;assert.deepEqual(q.map(x=>[x.user_id,x.title,x.body]),[[cris,'Novo contrato para auditar','Outro · lançado por Carlos']]);
  }finally{await db.close()}
 });
 test('função gav-push: mensagem cifrada só abre no aparelho (RFC 8291) e a assinatura VAPID confere',async()=>{const crypto=require('node:crypto'),os=require('node:os');

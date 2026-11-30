@@ -111,6 +111,11 @@ begin
     elsif tg_op = 'UPDATE' and old.data->>'status' = 'pendente' and new.data->>'status' in ('aceita', 'recusada') then
       perform gav_push_add(new.created_by, who || case when new.data->>'status' = 'aceita' then ' aceitou' else ' recusou' end || ' a tarefa', t, 'o-tasks');
     end if;
+  elsif new.kind = 'contrato' and tg_op = 'INSERT' then
+    for u in select p.id::text from profiles p where p.role in ('contratos', 'analista') and p.active and not p.archived and not coalesce(p.pending, false)
+             and 'contratos' = any(coalesce(p.adm_modules, case p.role when 'analista' then array['notas','pedidos','caixas'] else array['contratos','chamados'] end)) loop
+      perform gav_push_add(u::uuid, 'Novo contrato para auditar', coalesce(new.data->>'cliente', '') || ' · lançado por ' || who, 'o-contracts', 'contrato:' || new.id);
+    end loop;
   elsif new.kind = 'pagamento' and tg_op = 'INSERT' and not coalesce((new.data->>'cancelled')::boolean, false) then
     perform gav_push_managers('Novo pagamento para transferir', gav_push_money((new.data->>'value')::numeric) || ' · ' || coalesce(new.data->>'recipient', '') || ' · lançado por ' || who, 'o-cash', 'pagamento:' || new.id);
   elsif new.kind = 'pedido' and new.data->>'status' = 'nao_conforme' and not coalesce((new.data->>'resolved')::boolean, false)
@@ -193,12 +198,35 @@ begin
     returning q.id, q.user_id, q.title, q.body, q.go, q.tag;
 end $$;
 
+-- A mesma regra de repetição do app (uma vez, diária, semanal, mensal), para o bom dia contar as tarefas de hoje.
+create or replace function public.gav_push_occurs(p_start date, p_end date, r jsonb, d date) returns boolean
+language plpgsql immutable set search_path = public as $$
+declare t text := coalesce(r->>'type', 'once'); every int := greatest(1, coalesce(nullif(r->>'every', '')::int, 1)); dayn int; last int;
+begin
+  if p_start is null or d < p_start or (p_end is not null and d > p_end) then return false; end if;
+  if t = 'once' then return d = p_start; end if;
+  if t = 'daily' then return (d - p_start) % every = 0; end if;
+  if t = 'weekly' then
+    if jsonb_array_length(coalesce(r->'weekdays', '[]')) > 0 then
+      if not (r->'weekdays') @> to_jsonb(extract(dow from d)::int) then return false; end if;
+    elsif extract(dow from d) <> extract(dow from p_start) then return false; end if;
+    return ((d - (p_start - extract(dow from p_start)::int)) / 7) % every = 0;
+  end if;
+  if t = 'monthly' then
+    dayn := coalesce(nullif(r->>'day', '')::int, 1);
+    last := extract(day from (date_trunc('month', d) + interval '1 month - 1 day'))::int;
+    if extract(day from d)::int <> least(dayn, last) then return false; end if;
+    return ((extract(year from d) - extract(year from p_start)) * 12 + extract(month from d) - extract(month from p_start))::int % every = 0;
+  end if;
+  return false;
+end $$;
+
 -- Só para a função do servidor: o "bom dia" de cada pessoa, uma vez por dia, a partir das 7h30 (horário de Brasília).
 create or replace function public.gav_push_daily_claim(p_now timestamptz default now())
 returns table(user_id uuid, title text, body text, go text)
 language plpgsql security definer set search_path = public as $$
 declare local timestamp := p_now at time zone 'America/Sao_Paulo'; d date := (p_now at time zone 'America/Sao_Paulo')::date;
-  r record; parts text[]; n int; msg text;
+  r record; parts text[]; n int; msg text; mods text[];
 begin
   if local::time < time '07:30' then return; end if;
   for r in select p.id, p.name, p.role from profiles p
@@ -219,7 +247,27 @@ begin
       select count(*) into n from adm_items where kind = 'pedido' and data->>'status' = 'nao_conforme' and not coalesce((data->>'resolved')::boolean, false);
       if n > 0 then parts := parts || (n || case when n = 1 then ' pedido com pendência' else ' pedidos com pendência' end); end if;
       msg := case when cardinality(parts) > 0 then array_to_string(parts, ' · ') || '. Toque para ver o resumo do dia.' else 'Toque para ver o resumo do dia.' end;
-    elsif r.role in ('analista', 'contratos') then msg := 'Toque para ver as suas tarefas de hoje.';
+    elsif r.role in ('analista', 'contratos') then
+      mods := coalesce((select adm_modules from profiles where id = r.id), case r.role when 'analista' then array['notas','pedidos','caixas'] else array['contratos','chamados'] end);
+      select count(*) into n from adm_items t where t.kind = 'tarefa' and coalesce((t.data->>'active')::boolean, true)
+        and coalesce(t.data->>'mode', '') <> 'pontual' and t.data->'assignees' ? r.id::text and not coalesce(t.data->'pending', '[]') ? r.id::text
+        and d >= greatest(coalesce(nullif(t.data->>'start', '')::date, d), (t.created_at at time zone 'America/Sao_Paulo')::date)
+        and gav_push_occurs(coalesce(nullif(t.data->>'start', '')::date, d), nullif(t.data->>'end', '')::date, t.data->'repeat', d);
+      if n > 0 then parts := parts || (n || case when n = 1 then ' tarefa para hoje' else ' tarefas para hoje' end); end if;
+      select count(*) into n from adm_items t where t.kind = 'tarefa' and coalesce((t.data->>'active')::boolean, true) and t.data->>'mode' = 'pontual'
+        and t.data->'assignees' ? r.id::text and not coalesce(t.data->'pending', '[]') ? r.id::text
+        and not exists(select 1 from adm_items f where f.kind = 'tarefa_feita' and f.data->>'task' = t.id::text);
+      if n > 0 then parts := parts || (n || case when n = 1 then ' pontual em aberto' else ' pontuais em aberto' end); end if;
+      select count(*) into n from adm_items t where (t.kind = 'tarefa' and coalesce(t.data->'pending', '[]') ? r.id::text)
+        or (t.kind = 'tarefa_transf' and t.data->>'to' = r.id::text and t.data->>'status' = 'pendente' and coalesce(nullif(t.data->>'date', '')::date, d) >= d);
+      if n > 0 then parts := parts || (n || ' para aceitar'); end if;
+      if 'contratos' = any(mods) then select count(*) into n from adm_items where kind = 'contrato' and data->'audit' is null;
+        if n > 0 then parts := parts || (n || case when n = 1 then ' contrato sem auditoria' else ' contratos sem auditoria' end); end if; end if;
+      if 'chamados' = any(mods) then select count(*) into n from adm_items where kind = 'chamado' and coalesce(data->>'status', '') <> 'feito';
+        if n > 0 then parts := parts || (n || case when n = 1 then ' chamado aberto' else ' chamados abertos' end); end if; end if;
+      if 'pedidos' = any(mods) then select count(*) into n from adm_items where kind = 'pedido' and data->>'status' = 'nao_conforme' and not coalesce((data->>'resolved')::boolean, false);
+        if n > 0 then parts := parts || (n || case when n = 1 then ' pedido com pendência' else ' pedidos com pendência' end); end if; end if;
+      msg := case when cardinality(parts) > 0 then array_to_string(parts, ' · ') || '.' else 'Nenhuma pendência por enquanto. Toque para ver o dia.' end;
     elsif r.role = 'garcom' then msg := 'Hoje tem a contagem do dia e a da noite.';
     else msg := 'Toque para ver a sua lista de hoje.';
     end if;
@@ -233,6 +281,7 @@ revoke all on function public.gav_push_add(uuid, text, text, text, text) from pu
 revoke all on function public.gav_push_managers(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.gav_push_who() from public, anon, authenticated;
 revoke all on function public.gav_push_money(numeric) from public, anon, authenticated;
+revoke all on function public.gav_push_occurs(date, date, jsonb, date) from public, anon, authenticated;
 revoke all on function public.gav_push_adm() from public, anon, authenticated;
 revoke all on function public.gav_push_profile() from public, anon, authenticated;
 revoke all on function public.gav_push_count() from public, anon, authenticated;

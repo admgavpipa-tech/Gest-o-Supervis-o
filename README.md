@@ -28,11 +28,11 @@ Tocar num item leva direto para a tela certa. No mesmo dia, o resumo não aparec
 
 **Notificações:** cada pessoa ativa no **Perfil** (ou no convite do resumo do dia). Os avisos chegam no celular ou no computador **mesmo com o app fechado**:
 - **todos:** um bom dia às 7h30 com o resumo (dá para desligar no Perfil);
-- **assistentes:** tarefa nova, tarefa criada por uma colega para aceitar, transferência para aceitar e a resposta às que enviaram;
+- **assistentes:** tarefa nova, tarefa criada por uma colega para aceitar, transferência para aceitar, a resposta às que enviaram e contrato novo para auditar (para quem audita). O bom dia diz o que tem: "3 tarefas para hoje · 1 pontual em aberto · 2 contratos sem auditoria";
 - **gestão:** pagamento novo para transferir, pedido com pendência, cadastro aguardando aprovação e correção de contagem; o bom dia já diz quantos de cada estão esperando;
 - **garçons:** a resposta ao pedido de correção da contagem.
 
-Tocar na notificação abre a tela certa. Quem fez a ação não recebe o próprio aviso. Ao sair do app, o aparelho para de receber os avisos daquela pessoa. No **iPhone**, as notificações só funcionam com o GAV na Tela de Início (Safari → Compartilhar → Adicionar à Tela de Início, iOS 16.4 ou mais novo).
+Cada aviso chega **uma vez só** e não se repete no popup do app (lá fica só o que pede resposta, como aceitar uma tarefa). No computador, a notificação aparece no canto da tela, como a de qualquer programa; se o computador estava desligado às 7h30, o bom dia aparece quando ele for ligado e o navegador abrir (até o fim da tarde). Tocar na notificação abre a tela certa. Quem fez a ação não recebe o próprio aviso. Ao sair do app, o aparelho para de receber os avisos daquela pessoa. No **iPhone**, as notificações só funcionam com o GAV na Tela de Início (Safari → Compartilhar → Adicionar à Tela de Início, iOS 16.4 ou mais novo).
 
 ---
 
