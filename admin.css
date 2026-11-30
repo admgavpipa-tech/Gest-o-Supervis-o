@@ -536,3 +536,15 @@ details.team-day{border:1px solid var(--line);border-radius:14px;background:#fff
 .dialog.daily .inbox-empty{margin-top:14px}
 .dialog.daily .dialog-actions{margin-top:18px}
 @media(prefers-reduced-motion:reduce){.day-kpis div{animation:none}}
+/* Notificações */
+.push-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:18px 0 14px}
+.push-card.on{border-color:#cfe6d8}.push-card.warn{background:#fffaf0;border-color:#f0dcae}
+.push-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}.push-head svg{width:20px;height:20px;color:var(--navy)}.push-head strong{font-size:15px;flex:1}
+.push-card p{margin:0 0 12px;font-size:13.5px;color:var(--muted);line-height:1.45}.push-card p:last-child{margin-bottom:0}
+.push-daily{display:flex;align-items:center;gap:10px;font-size:14px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.push-daily input{width:20px;height:20px;accent-color:var(--navy)}
+.push-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:6px}.push-actions .button{width:auto}
+.push-cta{display:flex;align-items:center;gap:12px;background:#eef3fb;border:1px solid #d6e1f3;border-radius:14px;padding:12px 14px;margin:12px 0 4px}
+.push-cta>svg{flex:none;width:22px;height:22px;color:var(--navy)}
+.push-cta .grow{display:flex;flex-direction:column;gap:2px;min-width:0}.push-cta strong{font-size:14px;color:var(--ink)}.push-cta span{font-size:12.5px;color:var(--muted)}
+.push-cta .button{width:auto;flex:none;padding:10px 16px;min-height:0}

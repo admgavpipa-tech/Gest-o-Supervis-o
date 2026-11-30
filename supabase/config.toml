@@ -1,0 +1,4 @@
+# Só para quem publica pela linha de comando (supabase functions deploy gav-push).
+# Pelo painel, desligue "Verify JWT" nos detalhes da função.
+[functions.gav-push]
+verify_jwt = false

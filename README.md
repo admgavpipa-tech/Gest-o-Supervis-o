@@ -26,6 +26,14 @@ A gestão pode liberar outras áreas para uma pessoa específica, se precisar. T
 
 Tocar num item leva direto para a tela certa. No mesmo dia, o resumo não aparece de novo.
 
+**Notificações:** cada pessoa ativa no **Perfil** (ou no convite do resumo do dia). Os avisos chegam no celular ou no computador **mesmo com o app fechado**:
+- **todos:** um bom dia às 7h30 com o resumo (dá para desligar no Perfil);
+- **assistentes:** tarefa nova, tarefa criada por uma colega para aceitar, transferência para aceitar e a resposta às que enviaram;
+- **gestão:** pagamento novo para transferir, pedido com pendência, cadastro aguardando aprovação e correção de contagem; o bom dia já diz quantos de cada estão esperando;
+- **garçons:** a resposta ao pedido de correção da contagem.
+
+Tocar na notificação abre a tela certa. Quem fez a ação não recebe o próprio aviso. Ao sair do app, o aparelho para de receber os avisos daquela pessoa. No **iPhone**, as notificações só funcionam com o GAV na Tela de Início (Safari → Compartilhar → Adicionar à Tela de Início, iOS 16.4 ou mais novo).
+
 ---
 
 ## Como cada parte funciona
@@ -82,6 +90,7 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
   - registros da limpeza, só gestão e ASGs;
   - histórico de contagens, só a gestão;
   - no administrativo, cada pessoa vê só as áreas liberadas para ela.
+- **Notificações:** a mensagem vai cifrada para cada aparelho; a fila e os aparelhos cadastrados não são lidos por ninguém do app, e cada um só cadastra ou remove o próprio aparelho.
 - **Arquivos privados:** fotos, PDFs, notas e recibos ficam em área privada e abrem por um link que expira em poucos minutos.
 - **Senhas:** pelo menos 8 caracteres, com letras e números, inclusive quando a gestão define a senha de alguém. Cadastro feito pelo site só entra depois que a gestão aprova.
 - **Texto digitado é só texto:** nunca vira código na tela, e planilhas exportadas não carregam fórmulas escondidas.
@@ -104,6 +113,14 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
      on conflict (id) do update set role = 'gestor', active = true;
    ```
 4. Publique o site (veja abaixo) e entre com esse login. Os outros gestores e a equipe são cadastrados pelo próprio app.
+
+### Notificações (uma vez)
+1. **SQL Editor:** rode `supabase/notificacoes.sql`.
+2. **Edge Functions → Deploy a new function → Via Editor:** dê o nome `gav-push`, apague o exemplo, cole o conteúdo de `supabase/functions/gav-push/index.ts` e clique em **Deploy**. Nos detalhes da função, desligue **Verify JWT** (o agendador do banco chama a função sem login; a função não revela dados e só entrega o que o banco pôs na fila).
+3. **SQL Editor:** rode `supabase/notificacoes-agenda.sql` (liga o envio a cada minuto e o bom dia).
+4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**.
+
+As chaves de envio (VAPID) são criadas pela própria função na primeira vez e ficam guardadas no banco; não há segredo para copiar.
 
 ## Atualizar
 
@@ -136,6 +153,8 @@ Os testes usam um banco PostgreSQL local (PGlite), montado com os mesmos arquivo
 - `supabase/`: os scripts do banco.
   - `schema.sql`: tudo, para instalar do zero;
   - `administrativo.sql`, `equipe.sql`, `reliability.sql`, `photo-retention.sql`: atualizações por parte.
+- `supabase/notificacoes.sql` e `supabase/notificacoes-agenda.sql`: fila e agenda das notificações; `supabase/functions/gav-push/`: a função que envia.
+- `sw.js`, `manifest.webmanifest` e `icons/`: o que o navegador precisa para receber notificações e instalar o app na tela inicial.
 - `tools/versao.cjs`: atualiza a versão dos arquivos no `index.html`.
 - `tests/`: testes automáticos.
 - `tutorial-garcons.mp4`: vídeo curto de como fazer a contagem.
