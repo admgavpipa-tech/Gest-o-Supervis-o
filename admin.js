@@ -778,7 +778,7 @@ function buyEdits(){try{const v=JSON.parse(localStorage.getItem(buyKey())||'null
 function saveBuyEdits(ed){try{localStorage.setItem(buyKey(),JSON.stringify({at:Date.now(),items:ed}))}catch(e){}}
 function buyQty(r,ed){return ed[r.name]!=null&&ed[r.name]!==''?Number(ed[r.name]):r.suggest}
 function gBuy(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?view.buyMargin:20,P=buyPlan(days,margin),ed=buyEdits(),nextLabel='próximos 30 dias';
- const known=P.rows.filter(r=>r.rate!=null),manual=P.rows.filter(r=>r.source==='sem-base'),risk=known.filter(r=>r.cover!=null&&r.cover<7).sort((a,b)=>a.cover-b.cover),zero=P.rows.filter(r=>r.stock===0),toBuy=P.rows.filter(r=>(buyQty(r,ed)||0)>0);
+ const known=P.rows.filter(r=>r.rate!=null),manual=P.rows.filter(r=>r.source==='sem-base'),risk=known.filter(r=>r.cover!=null&&r.cover<7&&r.stock>0).sort((a,b)=>a.cover-b.cover),zero=P.rows.filter(r=>r.stock===0),toBuy=P.rows.filter(r=>(buyQty(r,ed)||0)>0);
  const top=known.filter(r=>r.rate>0&&!r.durable).sort((a,b)=>b.rate-a.rate).slice(0,8),maxR=top[0]?.rate||1;
  const chip=(act,v,cur,l)=>`<button class="${v===cur?'on':''}" data-action="${act}" data-v="${v}" aria-pressed="${v===cur}">${l}</button>`;
  const trendTxt=t=>t==null?'':Math.abs(t)<.1?'<span class="tr flat" title="Estável em relação ao período anterior">≈ estável</span>':t>0?`<span class="tr up" title="Saída maior que no período anterior">▲ ${Math.round(t*100)}%</span>`:`<span class="tr down" title="Saída menor que no período anterior">▼ ${Math.round(-t*100)}%</span>`;

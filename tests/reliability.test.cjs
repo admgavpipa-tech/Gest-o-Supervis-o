@@ -307,3 +307,8 @@ test('renomear item leva o histórico junto; item novo começa do zero',()=>{con
  assert.deepEqual(r[0],{name:'ÁGUA SEM GÁS 500ML',rate:10,stock:20},'histórico do nome antigo vale para o novo');assert.equal(r[1].stock,null,'item novo sem histórico');
  assert.equal(f.run(`counts[d(2)+':DIA'].items[0]._orig`),'AGUA 500ML','guarda o nome gravado para a correção da gestão');
  f.run(`db.countRenames={'AGUA 500ML':'ÁGUA SEM GÁS 500ML','ÁGUA SEM GÁS 500ML':'ÁGUA 500'};db.countItems=['ÁGUA 500'];normalizeCounts()`);assert.equal(f.run(`counts[d(2)+':DIA'].items[0].name`),'ÁGUA 500','renomear de novo segue a cadeia')});
+test('pedido: item zerado aparece só em "Zerados agora", não em "Podem faltar em 7 dias"',()=>{const f=fixture();
+ f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today(),d=n=>addDays(t,-n);counts={};
+ const put=(n,a,c)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'AGUA',qty:a},{name:'COCA',qty:c}]}};put(6,30,40);put(4,20,30);put(2,0,10);`);
+ const h=f.run('gBuy()'),risk=h.slice(h.indexOf('Podem faltar em 7 dias'),h.indexOf('Zerados agora')),zero=h.slice(h.indexOf('Zerados agora'),h.indexOf('Contagens no período'));
+ assert.match(zero,/AGUA/);assert.doesNotMatch(risk,/AGUA/,'zerado não entra em "pode faltar"');assert.match(risk,/COCA/,'ainda tem estoque e dura menos de 7 dias')});
