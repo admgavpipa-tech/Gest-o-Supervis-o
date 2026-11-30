@@ -18,6 +18,14 @@ Ele nasceu para substituir planilhas, prints e mensagens soltas no WhatsApp. Cad
 
 A gestão pode liberar outras áreas para uma pessoa específica, se precisar. Todo gestor tem o mesmo acesso, inclusive os cadastrados por outro gestor.
 
+**Resumo do dia:** na primeira vez que a pessoa abre o app no dia, aparece um popup com o que é dela:
+- **assistentes:** tarefas de hoje, atrasadas, o que espera o aceite e as pendências das áreas delas;
+- **gestão:** tudo o que precisa de atenção (atrasos, pagamentos aguardando, caixas para repor, contratos, pedidos, contagens), como está cada pessoa do administrativo e o andamento do salão e da limpeza;
+- **garçons:** as contagens do dia;
+- **ASGs:** a lista do dia.
+
+Tocar num item leva direto para a tela certa. No mesmo dia, o resumo não aparece de novo.
+
 ---
 
 ## Como cada parte funciona

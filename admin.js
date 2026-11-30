@@ -25,7 +25,7 @@ const officePeople=()=>db.users.filter(u=>OFFICE_ROLES.includes(u.role)&&!u.arch
 const admErrText=e=>!e?'Não foi possível salvar.':/adm_items|relation|schema cache|PGRST20[05]/i.test(`${e.message} ${e.code}`)?'Falta atualizar o banco: execute supabase/administrativo.sql no Supabase.':/fetch|network/i.test(e.message||'')?'Sem internet. Tente de novo.':/row-level|permission/i.test(e.message||'')?'Seu perfil não pode alterar isso.':'Não foi possível salvar: '+e.message;
 async function loadAdm(){if(!me()||!(isManager()||isOffice())){adm=[];admError='';return}
  try{adm=await fetchAll('adm_items','*',q=>q,'id');admError=''}catch(e){adm=[];admError=/adm_items|relation|PGRST20[05]|schema cache/i.test(`${e.message} ${e.code}`)?'Falta atualizar o banco: execute supabase/administrativo.sql no SQL Editor do Supabase.':'Não foi possível carregar os dados. Confira a internet.'}}
-{const base=loadCounts;loadCounts=async function(){await base();await loadAdm();clearTimeout(admNewsTimer);admNewsTimer=setTimeout(showAdmNews,700)}}
+{const base=loadCounts;loadCounts=async function(){await base();await loadAdm();clearTimeout(admNewsTimer);admNewsTimer=setTimeout(showStart,700)}}
 // Novidades do cronograma em popup: tarefa nova para mim, transferência para aceitar e resposta às que enviei. Cada aviso aparece uma vez.
 let admNewsTimer=null;
 const newsKey=()=>`gav-novidades:${authId}`;
@@ -43,6 +43,49 @@ function showAdmNews(){if(!me()||document.querySelector('.dialog')||document.que
  const fresh=all.filter(x=>!seen.has(x.key));if(!fresh.length)return;for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
  openModal(modalHead('Novidades')+`<div class="news-list">${fresh.map(x=>`<div class="news-item${x.act?' act':''}">${icon(x.act?'swap':'bell')}<div class="grow">${x.html}${x.act?answerBtns(x.kind,x.act.id):''}</div></div>`).join('')}</div><div class="dialog-actions"><button class="button outline" data-action="adm-news-ok">Ok</button>${view.page!=='o-tasks'?`<button class="button" data-action="adm-news-go">Ver cronograma</button>`:''}</div>`);
  document.querySelector('.dialog')?.classList.add('news')}
+// Resumo do dia: na primeira abertura do dia, um popup com o que é de cada um (a gestão vê também atrasos e pendências de todas as áreas).
+const dayKey=()=>`gav-resumo:${authId}`;
+function dayRow(ic,title,detail,go,tone=''){return `<button class="inbox-item ${tone}" data-action="adm-day-go" data-go="${esc(go||'')}"><span class="inbox-ic">${icon(ic)}</span><span class="grow"><strong>${esc(title)}</strong>${detail?`<span>${esc(detail)}</span>`:''}</span>${go?icon('chevron','chevron'):''}</button>`}
+function daySection(title,rows,count){return rows.length?`<div class="day-sec"><div class="section-title"><h2>${title}</h2>${count?`<small>${count}</small>`:''}</div><div class="inbox-list">${rows.join('')}</div></div>`:''}
+function dayTaskRows(who){const d=today(),list=admTasksFor(d,who),rows=[],max=6;
+ for(const t of list.slice(0,max)){const f=doneOf(t.id,d);rows.push(dayRow(f?'check':'clock',t.data.title,f?`Feita${f.created_by!==who?' por '+shortName(f.created_by_name||''):''}`:isPontual(t)?(t.data.due?`Pontual · prazo ${shortDate(t.data.due)}`:'Pontual, até concluir'):'Para hoje','o-tasks',f?'ok':''))}
+ if(list.length>max)rows.push(dayRow('tasks',`E mais ${plural(list.length-max,'tarefa','tarefas')}`,'','o-tasks'));return {list,rows}}
+function dayLateRows(who){const late=lateTasks(who),pl=pontualLate(who),rows=late.slice(0,5).map(x=>dayRow('clock',x.t.data.title,`Era para ${shortDate(x.d)} · há ${plural(Math.round((new Date(today())-new Date(x.d))/864e5),'dia','dias')}`,'o-tasks','late'));
+ for(const t of pl.slice(0,Math.max(0,5-rows.length)))rows.push(dayRow('clock',t.data.title,`Prazo vencido em ${shortDate(t.data.due)}`,'o-tasks','late'));
+ const n=late.length+pl.length;if(n>rows.length)rows.push(dayRow('tasks',`E mais ${plural(n-rows.length,'atrasada','atrasadas')}`,'','o-tasks','late'));return {n,rows}}
+function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
+ if(isManager()){const inbox=typeof homeInbox==='function'?homeInbox():[],people=officePeople().sort(byName);
+  if(typeof admOf==='function'&&!admError){const at=tasksOn(d),done=at.filter(t=>doneOf(t.id,d)).length,late=lateTasks().length+pontualLate().length;kpi.push([`${done}/${at.length}`,'tarefas do adm. hoje'],[late,late===1?'atrasada':'atrasadas',late?'late':''])}
+  kpi.push([inbox.length,inbox.length===1?'pendência':'pendências',inbox.length?'warn':'']);
+  parts.push(daySection('Precisa de você',inbox.map(x=>dayRow(x.ic,x.title,[x.area,x.detail].filter(Boolean).join(' · '),x.action,x.tone)),inbox.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`);
+  if(typeof admOf==='function'&&!admError){parts.push(daySection('Administrativo hoje',people.map(p=>{const s=personTasks(p.id,d);return s.list.length||s.late?dayRow('user',p.name,[s.list.length?`${s.list.length-s.pend} de ${plural(s.list.length,'tarefa feita','tarefas feitas')}`:'Sem tarefa hoje',s.late?plural(s.late,'atrasada','atrasadas'):''].filter(Boolean).join(' · '),'o-tasks',s.late?'late':s.pend?'':'ok'):''}).filter(Boolean)));
+   const mine=dayTaskRows(authId);parts.push(daySection('Suas tarefas',mine.rows,mine.list.length))}
+  const sent=['DIA','NOITE'].map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
+  const all=allToday(),s=stats(all);parts.push(daySection('Salão e limpeza',[dayRow('cloche','Contagens de hoje',sent,'g-counts'),dayRow('spray','Limpeza',s.total?`${s.total-s.pending} de ${plural(s.total,'tarefa','tarefas')} hoje`:'Nenhuma lista com tarefas hoje','g-records')]))}
+ else if(isOffice()){if(admError)parts.push(`<p class="micro">${esc(admError)}</p>`);else{
+  const mine=dayTaskRows(authId),late=dayLateRows(authId),pend=tasksPendingTo(authId).length+transfersPendingTo(authId).length,done=mine.list.filter(t=>doneOf(t.id,d)).length;
+  kpi.push([`${done}/${mine.list.length}`,'tarefas hoje'],[late.n,late.n===1?'atrasada':'atrasadas',late.n?'late':''],[pend,'para aceitar',pend?'warn':'']);
+  if(pend)parts.push(daySection('Para aceitar',[dayRow('swap',plural(pend,'tarefa esperando o seu aceite','tarefas esperando o seu aceite'),'Toque para ver e responder','o-tasks','warn')]));
+  parts.push(daySection('Atrasadas',late.rows,late.n));
+  parts.push(daySection('Suas tarefas de hoje',mine.rows,mine.list.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Nenhuma tarefa para hoje</strong>Quando tiver, ela aparece aqui.</div></div>`);
+  const mods=officeModules(),ex=[];
+  if(mods.includes('contratos')){const n=admOf('contrato').filter(c=>!c.data.audit).length;if(n)ex.push(dayRow('file',plural(n,'contrato sem auditoria','contratos sem auditoria'),'','o-contracts','warn'))}
+  if(mods.includes('chamados')){const n=ticketsOpen().length;if(n)ex.push(dayRow('ticket',plural(n,'chamado aberto','chamados abertos'),'','o-tickets'))}
+  if(mods.includes('notas')){const n=pendingPartners().length;if(n)ex.push(dayRow('receipt',plural(n,'parceiro com nota pendente','parceiros com nota pendente'),'Neste mês','o-notes','warn'))}
+  if(mods.includes('pedidos')){const n=openOrders().length;if(n)ex.push(dayRow('truck',plural(n,'pedido com pendência','pedidos com pendência'),'','o-orders','warn'))}
+  parts.push(daySection('Nas suas áreas',ex))}}
+ else if(isWaiter()){parts.push(daySection('Contagens de hoje',['DIA','NOITE'].map(k=>{const c=countOf(d,k),p=progressOf(d,k);return dayRow(c?'check':'clock',`Contagem ${shiftLabel(k).toLowerCase()}`,c?`Enviada${c.waiter_name?' por '+shortName(c.waiter_name):''}`:p?`${shortName(p.waiter_name)} está contando`:'Ainda não foi feita','',c?'ok':'')})))}
+ else{const lists=asgLists(u),took=new Set(assumedLists(u.id).map(l=>l.id));
+  parts.push(daySection(lists.length>1?'Listas que você pode assumir':'Sua lista de hoje',lists.map(l=>{const ts=tasksForList(l,today(),u.id),late=ts.filter(t=>t.overdue&&!resolved(t)).length,done=ts.filter(t=>resolved(t)).length;return dayRow('clipboard',l.name,[done?`${done} de ${plural(ts.length,'tarefa','tarefas')}`:plural(ts.length,'tarefa','tarefas'),late?plural(late,'atrasada','atrasadas'):'',lists.length>1&&took.has(l.id)?'assumida por você':''].filter(Boolean).join(' · '),'',late?'late':'')}))||`<div class="inbox-empty">${icon('clipboard')}<div><strong>Nenhuma lista liberada</strong>Fale com a gestão.</div></div>`)}
+ return `<p class="eyebrow">${esc(longDate(d))}</p><h2 class="day-hello">${greet(u.name)}</h2>${kpi.length?`<div class="day-kpis">${kpi.map(([v,l,c])=>`<div class="${c||''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`:''}${parts.join('')}`}
+function dayDue(){let v=null;try{v=localStorage.getItem(dayKey())}catch(e){}return v!==today()}
+function showDay(force){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;if(!force&&(!dayDue()||(typeof tourKey==='function'&&TOURS[me().role]&&!readKey(tourKey()))))return false;
+ try{localStorage.setItem(dayKey(),today())}catch(e){}
+ openModal(`<div class="dialog-top"><span class="micro">Resumo do dia</span><button class="icon-btn" data-action="close-modal" aria-label="Fechar janela">${icon('close')}</button></div>${dayContent()}<div class="dialog-actions"><button class="button" data-action="close-modal">${isWaiter()||!(isManager()||isOffice())?'Começar':'Ok, vamos lá'}</button></div>`);
+ document.querySelector('.dialog')?.classList.add('daily');return true}
+function showStart(){if(!showDay())showAdmNews()}
+// Ao fechar o resumo, mostra as novidades (tarefas para aceitar etc.).
+{const c0=closeModal;closeModal=function(...a){const was=!!document.querySelector('.dialog.daily');const r=c0.apply(this,a);if(was)setTimeout(showAdmNews,300);return r}}
 // Duas pessoas no mesmo registro: antes de salvar, junta comentários e histórico da versão mais nova do servidor.
 const entryKey=e=>`${e?.at}|${e?.by}|${e?.text}`;
 function mergeEntries(a=[],b=[]){const seen=new Set(),out=[];for(const e of [...a,...b]){const k=entryKey(e);if(!seen.has(k)){seen.add(k);out.push(e)}}return out.sort((x,y)=>String(x.at).localeCompare(String(y.at)))}
@@ -518,6 +561,7 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-ptask-accept'&&x){b.disabled=true;return answerTask(x,true)}
  if(a==='adm-ptask-decline'&&x){b.disabled=true;return answerTask(x,false)}
  if(a==='adm-transfer-decline'&&x){b.disabled=true;return answerTransfer(x,false)}
+ if(a==='adm-day-go'){const go=b.dataset.go;closeModal();if(go){const t=document.createElement('button');t.dataset.action=go;t.hidden=true;document.body.append(t);t.click();t.remove()}return}
  if(a==='adm-news-ok'){closeModal();return}
  if(a==='adm-news-go'){closeModal();navigate('o-tasks');return}
  if(a==='adm-transfer-undo'&&x)return confirmDialog(x.data.status==='pendente'?'Cancelar a transferência?':'Desfazer a transferência?',x.data.status==='pendente'?'A tarefa continua com quem está.':'A tarefa volta para quem estava antes.','Desfazer',async()=>{if(await admRemove(x.id)){closeModal();render();toast('Transferência desfeita.')}});

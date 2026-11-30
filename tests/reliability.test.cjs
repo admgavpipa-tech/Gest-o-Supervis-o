@@ -222,13 +222,23 @@ test('segurança: texto digitado com código nunca vira HTML em nenhuma tela ou 
  view.cash='cx';view.cashMonth=m;view.order='pe';view.noteMonth=m;view.contractMonth=m;globalThis.__out=[];openModal=x=>__out.push(x);`);
  const bad=h=>/<img src=x|<script>alert/i.test(String(h));
  const views=['oHub()','oTasks()','oTasksManager()','oTickets()','oNotes()','oPartners()','oOrders()','oOrder()','oCash()','oContracts()','gHome()','teamToday(today())','incomingHtml()','orderInvoiceHtml(admById("pe"))','payDocHtml(admById("pg"))','vfileHtml(admById("no").data.steps.vouchers.file)',
-  'receiptHtml(admById("pg"))','JSON.stringify(admNews().map(x=>x.html))'];
+  'receiptHtml(admById("pg"))','JSON.stringify(admNews().map(x=>x.html))','dayContent()'];
  const dialogs=['noteDialog("pa","parceiro","no")','noteDialog("pa","parceiro",null,true)','payDialog(admById("pg"))','refillDialog(admById("cx"))','cashDialog(admById("cx"))','orderDialog(admById("pe"))','orderStepDialog(admById("pe"),"zeevAt")','transferDialog("t1",today(),"a")',
   'historyDialog(admById("pg"))','historyDialog(admById("no"))','admTaskDialog(admById("t1"))','ticketDialog(admById("ch"))','partnerDialog(admById("pa"))','contractDialog(admById("co"))','auditDialog(admById("co"))'];
  for(const role of ['gestor','contratos','analista']){f.run(`db.users[0].role='${role}'`);
   for(const v of views){let h;try{h=f.run(v)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(v+': '+e.message)}assert.ok(!bad(h),`${role} · ${v} deixou passar código`)}}
  f.run(`db.users[0].role='gestor'`);
  for(const d of dialogs){f.run('__out.length=0');try{f.run(d)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(d+': '+e.message)}const h=f.run('__out.join("")');assert.ok(!bad(h),`${d} deixou passar código`)}});
+test('resumo do dia: cada perfil vê o seu dia; a gestão vê pendências, atrasos e a equipe',()=>{const f=fixture();
+ f.run(`var d=today(),ts=addDays(d,-5)+'T12:00:00Z';db.users=[{id:'u',name:'Carlos',role:'gestor',active:true},{id:'a',name:'Ana',role:'analista',active:true},{id:'c',name:'Cris',role:'contratos',active:true}];
+ const it=(id,kind,data,by='u')=>({id,kind,data,created_at:ts,updated_at:ts,created_by:by,created_by_name:'Carlos'});
+ adm=[it('t1','tarefa',{title:'Conferir malote',assignees:['a'],repeat:{type:'daily',every:1},start:addDays(d,-3)}),it('t2','tarefa',{title:'Ligar fornecedor',mode:'pontual',due:addDays(d,-1),assignees:['a']}),
+  it('t3','tarefa',{title:'Arquivo',assignees:['c'],repeat:{type:'daily',every:1},start:d}),it('f3','tarefa_feita',{task:'t3',date:d},'c'),
+  it('cx','caixa',{name:'Caixa ADM',teams:[{id:'e',name:'Eq',amount:1000}]}),it('pg','pagamento',{caixa:'cx',team:'e',month:d.slice(0,7),date:d,recipient:'Fulano',value:50,action:'x'},'a')];`);
+ let h=f.run('dayContent()');assert.match(h,/Precisa de você/);assert.match(h,/pagamento aguardando/);assert.match(h,/4 atrasadas/);assert.match(h,/Ana/);assert.match(h,/Cris/);assert.match(h,/1 de 1 tarefa feita/);assert.match(h,/Contagens de hoje/);
+ f.run(`db.users[0].role='analista';db.users[1].role='gestor';adm.forEach(x=>{if(x.data.assignees)x.data.assignees=x.data.assignees.map(i=>i==='a'?'u':i)})`);
+ h=f.run('dayContent()');assert.match(h,/Suas tarefas de hoje/);assert.match(h,/Conferir malote/);assert.match(h,/Era para/);assert.match(h,/Prazo vencido/);assert.doesNotMatch(h,/Arquivo/,'não mostra tarefa da colega');assert.doesNotMatch(h,/Precisa de você/);
+ f.run(`db.users[0].role='garcom'`);h=f.run('dayContent()');assert.match(h,/Contagem dia/);assert.match(h,/Contagem noite/);assert.doesNotMatch(h,/malote/)});
 test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
  assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
  const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});
