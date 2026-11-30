@@ -312,3 +312,10 @@ test('pedido: item zerado aparece só em "Zerados agora", não em "Podem faltar 
  const put=(n,a,c)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'AGUA',qty:a},{name:'COCA',qty:c}]}};put(6,30,40);put(4,20,30);put(2,0,10);`);
  const h=f.run('gBuy()'),risk=h.slice(h.indexOf('Podem faltar em 7 dias'),h.indexOf('Zerados agora')),zero=h.slice(h.indexOf('Zerados agora'),h.indexOf('Contagens no período'));
  assert.match(zero,/AGUA/);assert.doesNotMatch(risk,/AGUA/,'zerado não entra em "pode faltar"');assert.match(risk,/COCA/,'ainda tem estoque e dura menos de 7 dias')});
+test('tarefa de uma vez só já feita sai de "Todas as tarefas" e continua no dia em que foi feita',()=>{const f=fixture();f.run(`var d=today(),y=addDays(d,-1);db.users[0].role='gestor';adm=[
+ {id:'o1',kind:'tarefa',data:{title:'AUDITORIA UNICA',assignees:['x'],repeat:{type:'once'},start:y},created_at:y+'T12:00:00Z',created_by:'x'},
+ {id:'o2',kind:'tarefa',data:{title:'AINDA NAO FEITA',assignees:['x'],repeat:{type:'once'},start:d},created_at:d+'T12:00:00Z',created_by:'x'},
+ {id:'r1',kind:'tarefa',data:{title:'CHECKLIST DIARIO',assignees:['x'],repeat:{type:'daily',every:1},start:y},created_at:y+'T12:00:00Z'},
+ {id:'f1',kind:'tarefa_feita',data:{task:'o1',date:y},created_at:y+'T15:00:00Z',created_by_name:'Ana'}]`);
+ const h=f.run('oTasksManager()'),todas=h.slice(h.indexOf('Todas as tarefas'));assert.doesNotMatch(todas,/AUDITORIA UNICA/);assert.match(todas,/AINDA NAO FEITA/);assert.match(todas,/CHECKLIST DIARIO/);
+ f.run(`view.admDay=addDays(today(),-1)`);const ontem=f.run('oTasksManager()');assert.match(ontem.slice(0,ontem.indexOf('Todas as tarefas')),/AUDITORIA UNICA/,'aparece feita no dia')});
