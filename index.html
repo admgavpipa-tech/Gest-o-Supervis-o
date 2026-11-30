@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=e6b60ea012">
+<link rel="stylesheet" href="admin.css?v=354c3ea868">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -237,7 +237,7 @@ function readKey(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch
 // Dados no Supabase: perfis (logins), app_state (cômodos, tarefas e listas, editados pela gestão),
 // records, picks e closed (uma linha por chave). persist() compara com a última versão salva e envia só o que mudou.
 let db={users:[],rooms:[],tasks:[],lists:[],picks:{},records:{},closed:{}},authId=null,synced=null,saving=0,channel=null;
-function snapshot(){const m=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,JSON.stringify(v)]));return {cfg:JSON.stringify({rooms:db.rooms,tasks:db.tasks,lists:db.lists,...(Array.isArray(db.countItems)?{countItems:db.countItems}:{}),...(db.countGroups&&typeof db.countGroups==='object'?{countGroups:db.countGroups}:{})}),records:m(db.records),picks:m(db.picks),closed:m(db.closed)}}
+function snapshot(){const m=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,JSON.stringify(v)]));return {cfg:JSON.stringify({rooms:db.rooms,tasks:db.tasks,lists:db.lists,...(Array.isArray(db.countItems)?{countItems:db.countItems}:{}),...(db.countGroups&&typeof db.countGroups==='object'?{countGroups:db.countGroups}:{}),...(db.countRenames&&typeof db.countRenames==='object'?{countRenames:db.countRenames}:{})}),records:m(db.records),picks:m(db.picks),closed:m(db.closed)}}
 function rowFor(table,key,v){const now=new Date().toISOString();if(table==='records')return {key,data:v,date:v.date||null,updated_at:now};if(table==='picks')return {key,asg_id:key.slice(11),date:key.slice(0,10),lists:v.lists,at:v.at||now};return {key,asg_id:key.slice(11),date:key.slice(0,10),time:v.time||null}}
 
 
@@ -621,7 +621,7 @@ async function endCiDrag(){if(!ciDrag)return;const {row,list,start}=ciDrag;ciDra
  const all=[...countItems()],set=new Set(order),slots=all.map((n,i)=>set.has(n)?i:-1).filter(i=>i>=0);slots.forEach((pos,k)=>{all[pos]=order[k]});await saveCountItems(all,'Ordem atualizada.')}
 document.addEventListener('pointerup',endCiDrag);document.addEventListener('pointercancel',endCiDrag);
 function countItemDialog(i){const old=i==null?'':countItems()[i],cur=old?groupOf(old):'';openModal(modalHead(i==null?'Novo item da contagem':'Editar item')+`<form id="ci-form" data-i="${i??''}" autocomplete="off"><label class="field"><span>Nome do item</span><input name="name" required maxlength="80" value="${esc(old)}" placeholder="Ex.: ÁGUA TÔNICA LATA"></label><label class="field"><span>Tipo</span><select name="group"><option value="">Sugerir pelo nome</option>${COUNT_GROUPS.map(([g])=>`<option value="${g}" ${cur===g&&db.countGroups?.[old]?'selected':''}>${g}</option>`).join('')}</select></label><p class="micro">${old?`Hoje está em <b>${cur}</b>.`:'Os garçons veem o item dentro do tipo escolhido.'}</p><p class="form-error" role="alert"></p><button class="button" type="submit">Salvar</button></form>`)}
-async function saveCountItems(list,msg,groups){const old=db.countItems,oldG=db.countGroups;db.countItems=list;if(groups)db.countGroups=groups;if(!await persist()){db.countItems=old;db.countGroups=oldG;render();return}closeModal();render();if(msg)toast(msg)}
+async function saveCountItems(list,msg,groups,renames){const old=db.countItems,oldG=db.countGroups,oldR=db.countRenames;db.countItems=list;if(groups)db.countGroups=groups;if(renames)db.countRenames=renames;if(!await persist()){db.countItems=old;db.countGroups=oldG;db.countRenames=oldR;render();return}if(typeof normalizeCounts==='function')normalizeCounts();closeModal();render();if(msg)toast(msg)}
 function countNames(cols){const names=[...countItems()];for(const x of cols)for(const it of x.c?.items||[])if(!names.includes(it.name))names.push(it.name);return names}
 const qtyOf=(c,n)=>c?.items.find(x=>x.name===n)?.qty??null;
 // Contagem anterior a esta: a do dia é comparada com a da noite anterior; a da noite, com a do dia.
@@ -638,7 +638,7 @@ function gCounts(){const month=view.cMonth||today().slice(0,7),sel=view.cDay||to
  const inMonth=days.filter(d=>d.slice(0,7)===month&&d<=today()&&firstDay&&d>=firstDay),full=inMonth.filter(d=>shifts.every(k=>countOf(d,k))).length,none=inMonth.filter(d=>!shifts.some(k=>countOf(d,k))).length;
  const cols=shifts.map(k=>({k,c:countOf(sel,k)})),present=cols.filter(x=>x.c),names=countNames(cols),only=view.cChanged;
  const vars=present.map(x=>({...x,prev:prevCount(x.c)})),itOf=(c,n)=>c?.items.find(y=>y.name===n),varOf=(x,n)=>{const q=qtyOf(x.c,n),pq=x.prev?qtyOf(x.prev,n):null,it=itOf(x.c,n);if(q==null||pq==null||it?.fix)return null;return q-pq-(Number(it?.in)||0)};
- const rows=names.filter(n=>!only||vars.some(x=>varOf(x,n))).map(n=>`<tr><td>${esc(n)}</td>${cols.map(x=>{const q=qtyOf(x.c,n);if(!x.c)return '<td class="na">–</td>';const v=varOf(vars.find(y=>y.k===x.k),n);const ed=(x.c.history||[]).filter(e=>e.status==='gestao'&&e.item===n).at(-1);return `<td><button class="qty-btn${ed?' edited':''}" data-action="adm-count-item" data-key="${esc(x.c.key)}" data-item="${esc(n)}" title="${ed?`Ajustado por ${esc(shortName(ed.by))}: ${ed.from??'–'} → ${ed.to}. `:''}Tocar para corrigir" aria-label="Corrigir ${esc(n)} (${shiftLabel(x.k)}): ${q??'sem número'}"><b>${q??'–'}</b>${icon('edit','qty-ic')}</button>${varPill(v)}${(()=>{const it=itOf(x.c,n);return it?.in?`<small class="arr-tag">+${it.in} chegou</small>`:it?.fix?'<small class="arr-tag">anterior corrigida</small>':''})()}</td>`}).join('')}</tr>`).join('');
+ const rows=names.filter(n=>!only||vars.some(x=>varOf(x,n))).map(n=>`<tr><td>${esc(n)}</td>${cols.map(x=>{const q=qtyOf(x.c,n);if(!x.c)return '<td class="na">–</td>';const v=varOf(vars.find(y=>y.k===x.k),n);const ed=(x.c.history||[]).filter(e=>e.status==='gestao'&&(typeof countCanon==='function'?countCanon(e.item):e.item)===n).at(-1);return `<td><button class="qty-btn${ed?' edited':''}" data-action="adm-count-item" data-key="${esc(x.c.key)}" data-item="${esc(n)}" title="${ed?`Ajustado por ${esc(shortName(ed.by))}: ${ed.from??'–'} → ${ed.to}. `:''}Tocar para corrigir" aria-label="Corrigir ${esc(n)} (${shiftLabel(x.k)}): ${q??'sem número'}"><b>${q??'–'}</b>${icon('edit','qty-ic')}</button>${varPill(v)}${(()=>{const it=itOf(x.c,n);return it?.in?`<small class="arr-tag">+${it.in} chegou</small>`:it?.fix?'<small class="arr-tag">anterior corrigida</small>':''})()}</td>`}).join('')}</tr>`).join('');
  const moves=vars.flatMap(x=>names.map(n=>({n,k:x.k,v:varOf(x,n)}))).filter(x=>x.v),drops=moves.filter(x=>x.v<0).sort((a,b)=>a.v-b.v).slice(0,5),ups=vars.flatMap(x=>names.map(n=>({n,k:x.k,v:Number(itOf(x.c,n)?.in)||0}))).filter(x=>x.v>0).sort((a,b)=>b.v-a.v).slice(0,5);
  const moveList=(list,cls,title)=>`<div class="move-card ${cls}"><h3>${title}</h3>${list.length?list.map(x=>`<p><span>${esc(x.n)}<small>${shiftLabel(x.k)}</small></span>${varPill(x.v)}</p>`).join(''):'<p class="none">Nenhum item.</p>'}</div>`;
  const summary=present.length&&vars.some(x=>x.prev)?`<div class="move-grid">${moveList(drops,'down','▼ Maiores quedas')}${moveList(ups,'up','▲ Maiores reposições')}</div>`:'';
@@ -782,7 +782,9 @@ document.addEventListener('submit',async e=>{if(saving){e.preventDefault();retur
  if(id==='ci-form'){const name=String(f.get('name')||'').trim().toUpperCase().replace(/\s+/g,' '),group=String(f.get('group')||''),raw=e.target.dataset.i,i=raw===''?null:Number(raw),list=[...countItems()],old=i==null?null:list[i];if(!name){err('Informe o nome do item.');return}
   if(list.some((x,k)=>k!==i&&x.toUpperCase()===name)){err(i==null?'Este item já está na lista.':'Já existe um item com este nome.');return}
   const groups={...(db.countGroups||{})};if(old&&old!==name)delete groups[old];if(group)groups[name]=group;else delete groups[name];
-  if(i==null)list.push(name);else list[i]=name;await saveCountItems(list,i==null?`Item incluído em ${group||groupOf(name)}.`:'Item atualizado.',groups);return}
+  // Renomear leva o histórico junto (as contagens antigas passam a valer para o nome novo); incluir um item novo começa do zero.
+  let renames=null;if(old&&old!==name){renames={...(db.countRenames||{})};for(const k of Object.keys(renames))if(renames[k]===old)renames[k]=name;renames[old]=name;delete renames[name]}
+  if(i==null)list.push(name);else list[i]=name;await saveCountItems(list,i==null?`Item incluído em ${group||groupOf(name)}.`:old!==name?`Item renomeado. O histórico de “${old}” agora vale para “${name}”.`:'Item atualizado.',groups,renames);return}
  if(id==='name-form'){const name=String(f.get('name')||'').trim();if(!name)return;const fn=modalAction,res=fn&&await fn(name);if(typeof res==='string')toast(res)}
  if(id==='task-form'){const title=String(f.get('title')||'').trim();if(!title){err('Informe o que será feito.');return}const x=readRepeat(e.target.querySelector('.repeat-box'));if(x.repeat.type==='weekly'&&!x.repeat.weekdays.length){err('Escolha pelo menos um dia da semana.');return}
   const data={title,instructions:String(f.get('instructions')||'').trim(),materials:String(f.get('materials')||'').trim(),photoRequired:f.get('photoRequired')==='on',repeat:x.repeat};let t=taskById(e.target.dataset.id);if(t)Object.assign(t,data);else db.tasks.push({id:uid('tar'),roomId:view.room,...data});if(!await persist())return;closeModal();render();toast(t?'Tarefa atualizada.':'Tarefa criada.')}
@@ -836,6 +838,6 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches?.('
 
 </script>
 <script src="reliability.js?v=546dad82ff"></script>
-<script src="admin.js?v=c08748510e"></script>
+<script src="admin.js?v=0ad241c193"></script>
 <script>render();boot();</script>
 </body></html>

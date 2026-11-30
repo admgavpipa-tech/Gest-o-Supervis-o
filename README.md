@@ -40,6 +40,8 @@ Em **Salão → Pedido do mês**, a gestão vê, com base nos **últimos 30 dias
 - a tendência em relação aos 30 dias anteriores;
 - a **sugestão de compra para o mês seguinte**, com margem de segurança ajustável.
 
+**Louças e taças** não são consumidas, voltam da lavagem: queda na contagem é **quebra**. Para elas, a compra repõe o que quebrou até o maior nível dos últimos 30 dias, mais a quebra prevista do mês.
+
 A quantidade pode ser editada antes de **copiar o pedido** ou **baixar a planilha**. A base é sempre só os últimos 30 dias: enquanto não houver 30 dias de contagem, o app usa o que já tem, e a média vai se firmando a cada contagem. Ficam fora da média os intervalos em que chegou reposição e os dias em que o item estava zerado (não tinha como sair). Item que ficou zerado o período todo aparece destacado para a gestão definir a quantidade.
 
 **Reposição:** se o número de um item **sobe** em relação à contagem anterior, o app pergunta na hora quantas unidades chegaram e mostra a saída do período (anterior + chegou − agora). Também dá para marcar que a contagem anterior estava errada. Sem responder, não envia. Assim a saída do dia não some quando chega mercadoria, e a gestão vê "+300 chegou" e a saída real.
