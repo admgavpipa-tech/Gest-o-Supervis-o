@@ -236,22 +236,36 @@ test('pedido do mês: média de saída ignora o intervalo com reposição e suge
  f.run(`db.users[0].role='gestor';db.countItems=['AGUA 500ML','COCA LATA'];var t=today(),d=n=>addDays(t,-n);counts={};
  const put=(n,shift,agua,coca)=>{const date=d(n);counts[date+':'+shift]={key:date+':'+shift,date,shift,items:[{name:'AGUA 500ML',qty:agua},{name:'COCA LATA',qty:coca}]}};
  put(10,'DIA',100,10);put(9,'DIA',90,8);put(8,'DIA',80,6);put(7,'DIA',150,4);put(6,'DIA',140,2);put(5,'DIA',130,0);`);
- const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows.map(({name,rate,stock,inflow,zeros,cover,suggest,need})=>({name,rate,stock,inflow,zeros,cover,suggest,need})))`));
+ const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows.map(({name,rate,stock,inflow,zeros,cover,suggest,need,stockNow})=>({name,rate,stock,inflow,zeros,cover,suggest,need,stockNow})))`));
  const agua=r.find(x=>x.name==='AGUA 500ML'),coca=r.find(x=>x.name==='COCA LATA');
- assert.equal(agua.rate,10,'cai 10 por dia; o dia da reposição (80→150) fica fora');assert.equal(agua.stock,130);assert.equal(agua.inflow,70);assert.equal(Math.round(agua.cover),13);
+ // Água: 100→90→80 (−10/dia), 80→150 reposição (fora), 150→140→130 (−10/dia) ⇒ 10 por dia; entrada de 70.
+ assert.equal(agua.rate,10);assert.equal(agua.stock,130);assert.equal(agua.inflow,70);
  assert.equal(coca.rate,2);assert.equal(coca.zeros,1);assert.equal(coca.stock,0);
- const P=JSON.parse(f.run(`(()=>{const p=buyPlan(30,20);return JSON.stringify({daysNext:p.daysNext,daysLeft:p.daysLeft})})()`));
- assert.equal(agua.suggest,Math.max(0,Math.ceil(10*P.daysNext*1.2-Math.max(0,130-10*P.daysLeft))));assert.equal(coca.suggest,Math.ceil(2*P.daysNext*1.2));
- const h=f.run('gBuy()');assert.match(h,/Pedido do mês/);assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.doesNotMatch(h,/60 dias/,'base fixa de 30 dias');
+ // Conta à mão: última contagem há 5 dias (manhã). Até o fim do mês: dias restantes desde a última contagem.
+ const now=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date())+'T12:00:00Z'),y=now.getUTCFullYear(),m=now.getUTCMonth();
+ const lastDay=new Date(Date.UTC(y,m+1,0)).getUTCDate(),toEnd=(lastDay-now.getUTCDate())+1+5,daysNext=new Date(Date.UTC(y,m+2,0)).getUTCDate();
+ assert.equal(agua.need,10*daysNext);assert.equal(agua.suggest,Math.ceil(10*daysNext*1.2-Math.max(0,130-10*toEnd)),'precisa do mês + 20% − o que sobra no fim do mês');
+ assert.equal(coca.suggest,Math.ceil(2*daysNext*1.2),'zerada: compra o mês todo + margem');
+ const h=f.run('gBuy()');assert.match(h,/Pedido do mês/);assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
  assert.match(f.run('buyText()'),/\*Pedido do salão — .*\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/)});
-test('pedido do mês: item zerado no mês usa a média anterior; sem histórico, pede quantidade manual',()=>{const f=fixture();
+test('pedido do mês: dias com o item zerado não entram como "saída zero"',()=>{const f=fixture();
+ f.run(`db.users[0].role='gestor';db.countItems=['CAFE'];var t=today(),d=n=>addDays(t,-n);counts={};
+ const put=(n,q)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'CAFE',qty:q}]}};
+ put(20,20);put(18,10);put(16,0);put(12,0);put(8,0);put(6,30);put(4,20);`);
+ const c=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows[0])`));
+ // 20→10→0 em 4 dias (−5/dia); 0→0→0 zerado (fora); 0→30 reposição (fora); 30→20 em 2 dias (−5/dia) ⇒ 5 por dia, não 2,5.
+ assert.equal(c.rate,5);assert.equal(c.zeroDays,8);assert.equal(c.source,'periodo')});
+test('pedido do mês: base só nos últimos 30 dias; zerado o período todo pede quantidade manual; poucos dias usa o que tem',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['COCA LATA','NOVO'];var t=today(),d=n=>addDays(t,-n);counts={};
  const put=(n,coca,novo)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'COCA LATA',qty:coca},{name:'NOVO',qty:novo}]}};
- put(50,40,5);put(45,30,5);put(40,20,5);put(25,0,0);put(20,0,0);put(10,0,0);put(1,0,0);`);
- const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows.map(({name,rate,source,suggest})=>({name,rate,source,suggest})))`));
+ put(50,40,9);put(45,30,9);put(40,20,9);put(25,0,9);put(20,0,8);put(10,0,8);put(1,0,8);`);
+ const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows.map(({name,rate,source,suggest,baseDays})=>({name,rate,source,suggest,baseDays})))`));
  const coca=r.find(x=>x.name==='COCA LATA'),novo=r.find(x=>x.name==='NOVO');
- assert.equal(coca.source,'anterior');assert.equal(coca.rate,2,'média de quando tinha estoque');assert.ok(coca.suggest>0);
- assert.equal(novo.source,'sem-base');assert.equal(novo.suggest,null);assert.match(f.run('gBuy()'),/defina a quantidade/i)});
+ assert.equal(coca.source,'sem-base','zerado nos 30 dias: não usa dados de antes');assert.equal(coca.suggest,null);
+ assert.equal(novo.source,'periodo');assert.equal(novo.rate,1/24,'mede só dentro dos 30 dias (25→1 dias atrás)');
+ assert.match(f.run('gBuy()'),/defina a quantidade/i);
+ f.run(`counts={};const p2=(n,q)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'COCA LATA',qty:q},{name:'NOVO',qty:5}]}};p2(3,30);p2(2,24);`);
+ const c2=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows[0])`));assert.equal(c2.rate,6,'só 1 dia medido: já usa o que tem');assert.match(f.run('gBuy()'),/ainda se firmando/)});
 test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{const f=fixture(),html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');
  const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-buy'));
  const group=[...html.matchAll(/\[([^\]]*)\]\.includes\(a\)\)navigate\(a/g)].flatMap(m=>m[1].split(',').map(x=>x.trim().replace(/'/g,'')));

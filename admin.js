@@ -725,55 +725,66 @@ document.addEventListener('input',e=>{const f=e.target.closest?.('#signup-form')
  window.addEventListener?.('blur',()=>guard(true));window.addEventListener?.('focus',()=>guard(false));window.addEventListener?.('pagehide',()=>guard(true));window.addEventListener?.('pageshow',()=>guard(false))}
 
 /* ---------- Salão: Pedido do mês (média de saída e sugestão de compra) ---------- */
-// Consumo = queda entre contagens seguidas. Quando a quantidade sobe houve reposição: esse intervalo
-// fica fora da média (o consumo dele está misturado com a entrada). Dia = metade do dia por turno.
+// Saída = queda entre duas contagens seguidas, dividida pelo tempo entre elas (cada turno = meio dia).
+// Ficam FORA da média os intervalos em que:
+//  - a quantidade subiu (chegou reposição: a saída daquele intervalo está misturada com a entrada);
+//  - o item já estava zerado no início (não tinha como sair, então não é "saída zero").
+// Base: as contagens dos últimos 30 dias (de ontem para trás 30 dias, sem sobrepor o período anterior).
 const BUY_DAYS=30,BUY_MARGINS=[0,10,20,30];
 const countT=c=>Math.round(Date.parse(c.date+'T12:00:00Z')/864e5)+(c.shift==='NOITE'?.5:0);
 const fmt1=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:v<10?1:0});
-function countSeries(from,to){return Object.values(counts).filter(c=>c.date>=from&&c.date<=to&&Array.isArray(c.items)).sort((a,b)=>countT(a)-countT(b))}
-function itemFlow(name,series){let cons=0,days=0,inflow=0,zeros=0,obs=0,prev=null,last=null,peak=0;
+function countSeries(from,to){return Object.values(counts).filter(c=>c.date>from&&c.date<=to&&Array.isArray(c.items)).sort((a,b)=>countT(a)-countT(b))}
+function itemFlow(name,series){let cons=0,days=0,inflow=0,zeros=0,obs=0,prev=null,last=null,peak=0,zeroDays=0;
  for(const c of series){const it=c.items.find(x=>x.name===name);if(!it||!Number.isFinite(Number(it.qty)))continue;const q=Number(it.qty),t=countT(c);obs++;if(q===0)zeros++;
-  if(prev){const dt=Math.max(.5,t-prev.t),d=prev.q-q;if(d>=0){cons+=d;days+=dt;peak=Math.max(peak,d/dt)}else inflow+=-d}
-  prev={q,t};last={q,date:c.date,shift:c.shift}}
- return {rate:days>=1?cons/days:null,cons,inflow,zeros,obs,peak,stock:last?last.q:null,lastAt:last}}
+  if(prev){const dt=Math.max(.5,t-prev.t),d=prev.q-q;
+   if(d<0)inflow+=-d;                      // subiu: reposição, fora da média
+   else if(prev.q===0)zeroDays+=dt;          // estava zerado: não tinha o que sair, fora da média
+   else{cons+=d;days+=dt;peak=Math.max(peak,d/dt)}}
+  prev={q,t};last={q,t,date:c.date,shift:c.shift}}
+ return {rate:days>0?cons/days:null,baseDays:days,cons,inflow,zeros,zeroDays,obs,peak,stock:last?last.q:null,lastAt:last}}
 function buyPlan(days,margin){const end=today(),start=addDays(end,-days),series=countSeries(start,end),prevSeries=countSeries(addDays(start,-days),start);
- const m=end.slice(0,7),next=shiftMonth(m,1),[ny,nm]=next.split('-').map(Number),daysNext=new Date(ny,nm,0).getDate(),[cy,cm]=m.split('-').map(Number),daysLeft=new Date(cy,cm,0).getDate()-Number(end.slice(8));
- const rows=countItems().map(name=>{const f=itemFlow(name,series),p=itemFlow(name,prevSeries);let trend=f.rate!=null&&p.rate>0?(f.rate-p.rate)/p.rate:null;
-  // Item que passou boa parte do período zerado não mostra a saída real (faltou produto): usa a média anterior, se houver.
-  const short=f.obs>0&&f.zeros/f.obs>=.3;let source='periodo';if(short&&p.rate>(f.rate||0)){f.rate=p.rate;source='anterior';trend=null}else if(short&&!(f.rate>0)){source='sem-base'}
-  const cover=f.rate>0&&f.stock!=null?f.stock/f.rate:null,startNext=f.rate!=null&&f.stock!=null?Math.max(0,f.stock-f.rate*daysLeft):null,need=f.rate!=null?f.rate*daysNext:null;
-  const suggest=need!=null&&startNext!=null?Math.max(0,Math.ceil(need*(1+margin/100)-startNext)):null;
-  return {name,group:groupOf(name),...f,trend,cover,need,suggest:source==='sem-base'?null:suggest,startNext,short,source}});
- const shifts=new Set(series.map(c=>c.date+':'+c.shift)).size;
- return {rows,series,days,margin,next,daysNext,daysLeft,shifts,expected:days*2}}
+ const m=end.slice(0,7),next=shiftMonth(m,1),[ny,nm]=next.split('-').map(Number),daysNext=new Date(ny,nm,0).getDate(),[cy,cm]=m.split('-').map(Number);
+ const monthEndT=countT({date:`${m}-${String(new Date(cy,cm,0).getDate()).padStart(2,'0')}`,shift:'DIA'})+1,nowT=countT({date:end,shift:spHour()<15?'DIA':'NOITE'});
+ const rows=countItems().map(name=>{const f=itemFlow(name,series),p=itemFlow(name,prevSeries);let trend=f.rate!=null&&f.baseDays>=3&&p.rate>0&&p.baseDays>=3?(f.rate-p.rate)/p.rate:null,source='periodo';
+  // Base só nos últimos 30 dias. Sem nenhum intervalo para medir: zerado → a gestão define; senão, aguarda mais contagens.
+  if(f.rate==null)source=f.stock===0||f.zeros?'sem-base':'aguardando';
+  const since=f.lastAt?Math.max(0,nowT-f.lastAt.t):0,toEnd=f.lastAt?Math.max(0,monthEndT-f.lastAt.t):0;
+  const stockNow=f.rate!=null&&f.stock!=null?Math.max(0,f.stock-f.rate*since):f.stock;          // estimado agora
+  const cover=f.rate>0&&stockNow!=null?stockNow/f.rate:null;
+  const startNext=f.rate!=null&&f.stock!=null?Math.max(0,f.stock-f.rate*toEnd):null;             // deve sobrar no fim do mês
+  const need=f.rate!=null?f.rate*daysNext:null;
+  const suggest=source!=='periodo'||need==null||startNext==null?null:Math.max(0,Math.ceil(need*(1+margin/100)-startNext));
+  return {name,group:groupOf(name),...f,trend,stockNow,cover,need,suggest,startNext,source,short:f.zeroDays>=1}});
+ const shifts=new Set(series.map(c=>c.date+':'+c.shift)).size,lastCount=series.at(-1);
+ return {rows,series,days,margin,next,daysNext,daysLeft:Math.max(0,Math.round(monthEndT-nowT)),shifts,expected:days*2,lastCount}}
 const buyKey=next=>`gav-pedido-salao:${authId}:${next}`;
 function buyEdits(next){try{return JSON.parse(localStorage.getItem(buyKey(next))||'{}')||{}}catch(e){return {}}}
 function buyQty(r,ed){return ed[r.name]!=null&&ed[r.name]!==''?Number(ed[r.name]):r.suggest}
 function gBuy(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?view.buyMargin:20,P=buyPlan(days,margin),ed=buyEdits(P.next),nextLabel=monthLabel(P.next);
- const known=P.rows.filter(r=>r.rate!=null),manual=P.rows.filter(r=>r.source==='sem-base'),risk=known.filter(r=>r.cover!=null&&r.cover<7).sort((a,b)=>a.cover-b.cover),zero=P.rows.filter(r=>r.stock===0),toBuy=P.rows.filter(r=>(buyQty(r,ed)||0)>0),total=known.reduce((a,r)=>a+r.rate,0);
+ const known=P.rows.filter(r=>r.rate!=null),manual=P.rows.filter(r=>r.source==='sem-base'),risk=known.filter(r=>r.cover!=null&&r.cover<7).sort((a,b)=>a.cover-b.cover),zero=P.rows.filter(r=>r.stock===0),toBuy=P.rows.filter(r=>(buyQty(r,ed)||0)>0);
  const top=known.filter(r=>r.rate>0).sort((a,b)=>b.rate-a.rate).slice(0,8),maxR=top[0]?.rate||1;
  const chip=(act,v,cur,l)=>`<button class="${v===cur?'on':''}" data-action="${act}" data-v="${v}" aria-pressed="${v===cur}">${l}</button>`;
  const trendTxt=t=>t==null?'':Math.abs(t)<.1?'<span class="tr flat" title="Estável em relação ao período anterior">≈ estável</span>':t>0?`<span class="tr up" title="Saída maior que no período anterior">▲ ${Math.round(t*100)}%</span>`:`<span class="tr down" title="Saída menor que no período anterior">▼ ${Math.round(-t*100)}%</span>`;
  const coverTxt=r=>r.cover==null?'<span class="muted">—</span>':r.cover<3?`<b class="st-crit">${icon('info')}${fmt1(r.cover)} dias</b>`:r.cover<7?`<b class="st-warn">${fmt1(r.cover)} dias</b>`:`${fmt1(r.cover)} dias`;
- const row=r=>`<div class="buy-row${r.rate==null?' nodata':''}${r.source==='sem-base'?' manual':''}"><div class="br-name"><strong>${esc(r.name)}</strong>${r.source==='anterior'?'<span class="br-flag warn">faltou no mês · usando a média de quando tinha estoque</span>':r.source==='sem-base'?'<span class="br-flag crit">ficou zerado, sem histórico: defina a quantidade</span>':''}<small>${r.source==='sem-base'?'<b class="st-crit">Ficou zerado e não há histórico: defina a quantidade</b>':r.rate==null?'dados insuficientes no período':`${r.source==='anterior'?'<b class="st-warn">faltou no mês; média de quando tinha estoque</b> · ':''}estoque ${r.stock} · ${fmt1(r.rate)}/dia · dura ${r.cover==null?'—':fmt1(r.cover)+' dias'}${r.zeros?` · <b class="st-warn">zerou ${plural(r.zeros,'vez','vezes')}</b>`:''}`}</small></div>
-  <div class="br-cells"><span><small>Estoque</small><b>${r.stock??'—'}</b></span><span><small>Média/dia</small><b>${fmt1(r.rate)}</b></span><span><small>Dura</small><b>${coverTxt(r)}</b></span><span><small>Tendência</small><b>${trendTxt(r.trend)||'<span class="muted">—</span>'}</b></span><span><small>Precisa em ${esc(nextLabel.split(' ')[0].toLowerCase())}</small><b>${r.need==null?'—':Math.ceil(r.need)}</b></span></div>
+ const row=r=>`<div class="buy-row${r.rate==null?' nodata':''}${r.source==='sem-base'?' manual':''}"><div class="br-name"><strong>${esc(r.name)}</strong>${r.source==='sem-base'?'<span class="br-flag crit">ficou zerado no período: defina a quantidade</span>':r.source==='aguardando'?'<span class="br-flag">ainda sem contagens suficientes</span>':r.baseDays<7?`<span class="br-flag">média de ${fmt1(r.baseDays)} ${r.baseDays<2?'dia':'dias'}: ainda se firmando</span>`:''}<small>${r.source==='sem-base'?'<b class="st-crit">Ficou zerado no período: defina a quantidade</b>':r.rate==null?'ainda sem contagens suficientes':`${r.baseDays<7?`média de ${fmt1(r.baseDays)} ${r.baseDays<2?'dia':'dias'} · `:''}estoque ${r.stock} · ${fmt1(r.rate)}/dia · dura ${r.cover==null?'—':fmt1(r.cover)+' dias'}${r.zeros?` · <b class="st-warn">zerou ${plural(r.zeros,'vez','vezes')}</b>`:''}`}</small></div>
+  <div class="br-cells"><span title="Na última contagem${r.lastAt?' ('+dateBR(r.lastAt.date)+')':''}"><small>Estoque</small><b>${r.stock??'—'}</b></span><span><small>Média/dia</small><b>${fmt1(r.rate)}</b></span><span><small>Dura</small><b>${coverTxt(r)}</b></span><span><small>Tendência</small><b>${trendTxt(r.trend)||'<span class="muted">—</span>'}</b></span><span><small>Precisa em ${esc(nextLabel.split(' ')[0].toLowerCase())}</small><b>${r.need==null?'—':Math.ceil(r.need)}</b></span></div>
   <label class="br-buy"><small>Comprar</small><input type="number" min="0" step="1" inputmode="numeric" data-buy-item="${esc(r.name)}" value="${buyQty(r,ed)??''}" placeholder="—" aria-label="Quantidade a comprar de ${esc(r.name)}">${ed[r.name]!=null&&ed[r.name]!==''&&Number(ed[r.name])!==r.suggest?`<em title="Sugestão do app">sugestão ${r.suggest??'—'}</em>`:''}</label></div>`;
  const groups=COUNT_GROUPS.map(([g])=>({g,rows:P.rows.filter(r=>r.group===g)})).filter(x=>x.rows.length);
  return sectorTabs('garcom')+pageHead('Salão','Pedido do mês',`Média de saída de cada item, quanto o estoque dura e a sugestão de compra para ${nextLabel.toLowerCase()}, calculadas a partir das contagens.`,`<div class="head-actions"><button class="text-btn" data-action="buy-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="buy-export">${icon('download')}Baixar planilha</button></div>`)+`
  <div class="buy-ctrl"><div><small>Margem de segurança</small><div class="seg" role="group" aria-label="Margem">${BUY_MARGINS.map(x=>chip('buy-margin',x,margin,x?`+${x}%`:'Sem')).join('')}</div></div></div>
- <p class="micro buy-base">${icon('info')}Base: ${plural(P.shifts,'contagem','contagens')} nos últimos ${days} dias${P.shifts<P.expected?` (${P.expected-P.shifts} turnos sem contagem)`:''}. Faltam ${plural(P.daysLeft,'dia','dias')} para acabar o mês; ${nextLabel.toLowerCase()} tem ${P.daysNext} dias.${P.series.length<4?' <b>Ainda há poucas contagens: os números ficam mais confiáveis com o tempo.</b>':''}</p>
- <div class="buy-kpis"><div><small>Itens para comprar</small><strong>${toBuy.length}</strong><span>de ${P.rows.length} itens</span></div><div class="${risk.length?'warn':''}"><small>Podem faltar em 7 dias</small><strong>${risk.length}</strong><span>${risk.length?esc(risk.slice(0,3).map(r=>r.name).join(', '))+(risk.length>3?'…':''):'nenhum'}</span></div><div class="${zero.length?'crit':''}"><small>Zerados agora</small><strong>${zero.length}</strong><span>${zero.length?esc(zero.slice(0,3).map(r=>r.name).join(', '))+(zero.length>3?'…':''):'nenhum'}</span></div><div><small>Saída média total</small><strong>${fmt1(total)}</strong><span>unidades por dia</span></div></div>
- ${manual.length?`<p class="buy-alert">${icon('info')}<span><b>${plural(manual.length,'item ficou','itens ficaram')} zerado${manual.length>1?'s':''} no mês sem histórico para calcular:</b> ${esc(manual.map(r=>r.name).join(', '))}. Defina a quantidade em “Comprar”.</span></p>`:''}
+ <p class="micro buy-base">${icon('info')}Base: ${plural(P.shifts,'contagem','contagens')} nos últimos ${days} dias${P.shifts<P.expected?` (${plural(P.expected-P.shifts,'turno','turnos')} sem contagem)`:''}. ${P.daysLeft===1?'Falta':'Faltam'} ${plural(P.daysLeft,'dia','dias')} para acabar o mês; ${nextLabel.toLowerCase()} tem ${P.daysNext} dias.${P.series.length<4?' <b>Ainda há poucas contagens: os números ficam mais confiáveis com o tempo.</b>':''}</p>
+ <div class="buy-kpis"><div><small>Itens para comprar</small><strong>${toBuy.length}</strong><span>de ${P.rows.length} itens</span></div><div class="${risk.length?'warn':''}"><small>Podem faltar em 7 dias</small><strong>${risk.length}</strong><span>${risk.length?esc(risk.slice(0,3).map(r=>r.name).join(', '))+(risk.length>3?'…':''):'nenhum'}</span></div><div class="${zero.length?'crit':''}"><small>Zerados agora</small><strong>${zero.length}</strong><span>${zero.length?esc(zero.slice(0,3).map(r=>r.name).join(', '))+(zero.length>3?'…':''):'nenhum'}</span></div><div class="${P.shifts<P.expected*.8?'warn':''}"><small>Contagens no período</small><strong>${P.shifts}<em>/${P.expected}</em></strong><span>${P.lastCount?`última: ${dateBR(P.lastCount.date)} (${shiftLabel(P.lastCount.shift).toLowerCase()})`:'nenhuma ainda'}</span></div></div>
+ ${manual.length?`<p class="buy-alert">${icon('info')}<span><b>${plural(manual.length,'item ficou','itens ficaram')} zerado${manual.length>1?'s':''} no período, sem como medir a saída:</b> ${esc(manual.map(r=>r.name).join(', '))}. Defina a quantidade em “Comprar”.</span></p>`:''}
  ${top.length?`<div class="section-title"><h2>O que mais sai</h2><small>média por dia</small></div><div class="buy-rank" role="list">${top.map(r=>`<div class="rk" role="listitem" title="${esc(r.name)}: ${fmt1(r.rate)} por dia · ${r.cons} no período · estoque ${r.stock}"><span class="rk-name">${esc(r.name)}</span><span class="rk-bar"><i style="width:${Math.max(2,Math.round(r.rate/maxR*100))}%"></i></span><span class="rk-val">${fmt1(r.rate)}</span></div>`).join('')}</div>`:''}
  <div class="section-title"><h2>Sugestão de compra · ${esc(nextLabel)}</h2><small>edite a quantidade se precisar</small></div>
  ${groups.map(x=>`<h3 class="buy-group">${esc(x.g)}</h3><div class="buy-list">${x.rows.map(row).join('')}</div>`).join('')}
  <details class="buy-how"><summary>Como os números são calculados</summary><ul>
-  <li><b>Média/dia:</b> quanto o item caiu entre uma contagem e a seguinte, dividido pelos dias. Quando a quantidade sobe (chegou reposição), aquele intervalo fica fora da média.</li>
-  <li><b>Dura:</b> estoque atual ÷ média por dia. Abaixo de 7 dias fica em amarelo; abaixo de 3, em vermelho.</li>
+  <li><b>Média/dia:</b> quanto o item caiu entre uma contagem e a seguinte, dividido pelo tempo entre elas (cada turno vale meio dia). Ficam fora da média os intervalos em que a quantidade subiu (chegou reposição) e os em que o item já estava zerado (não tinha como sair).</li>
+  <li><b>Dura:</b> estoque estimado agora (última contagem menos o que deve ter saído desde então) ÷ média por dia. Abaixo de 7 dias fica em amarelo; abaixo de 3, em vermelho.</li>
   <li><b>Precisa no mês:</b> média por dia × dias do próximo mês.</li>
-  <li><b>Comprar:</b> o que precisa no mês + a margem de segurança, menos o que deve sobrar no fim deste mês.</li>
-  <li><b>Base:</b> sempre as contagens dos últimos 30 dias.</li><li><b>Tendência:</b> média dos últimos 30 dias comparada com os 30 dias anteriores.</li>
-  <li><b>Zerou:</b> vezes em que o item estava em 0 na contagem. Se ficou zerado em boa parte do mês, a saída medida fica baixa (faltou produto): o app usa a média dos 30 dias anteriores, de quando tinha estoque. Sem esse histórico, o item fica destacado para você definir a quantidade.</li></ul></details>`}
+  <li><b>Comprar:</b> o que precisa no mês + a margem de segurança, menos o que deve sobrar no fim deste mês (estoque da última contagem menos a saída prevista até o fim do mês).</li>
+  <li><b>Tendência:</b> só informativa (não entra no cálculo): média dos últimos 30 dias comparada com os 30 dias anteriores.</li>
+  <li><b>Base:</b> só os últimos 30 dias. Enquanto ainda não houver 30 dias de contagem, o app usa o que já tem e a média vai se firmando a cada contagem (itens com menos de 7 dias medidos aparecem com o aviso “ainda se firmando”).</li><li><b>Zerou:</b> vezes em que o item estava em 0 na contagem. Se ficou zerado o período todo, não dá para medir a saída: o item fica destacado para você definir a quantidade. Enquanto faltou, a saída real pode ter sido maior que a medida.</li></ul></details>`}
 function buyCurrent(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?view.buyMargin:20,P=buyPlan(days,margin);return {P,ed:buyEdits(P.next)}}
 function buyText(){const {P,ed}=buyCurrent(),items=P.rows.map(r=>[r.name,buyQty(r,ed)]).filter(([,q])=>q>0);
  return [`*Pedido do salão — ${monthLabel(P.next)}*`,'',...items.map(([n,q])=>`• ${n}: ${q}`),'',`Base: média dos últimos ${P.days} dias + margem de ${P.margin}%.`].join('\n')}
