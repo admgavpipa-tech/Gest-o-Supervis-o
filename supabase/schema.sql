@@ -856,6 +856,42 @@ do $$ declare f record; logged boolean; begin
     if logged then execute format('grant execute on function %s to authenticated', f.sig); end if;
   end loop;
 end $$;
+-- Endurecimento pedido pelo Security Advisor do Supabase:
+-- 1) Toda função do public com search_path fixo.
+do $$ declare f record; begin
+  for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and not exists(select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c where c like 'search_path=%') loop
+    execute format('alter function %s set search_path = public', f.sig);
+  end loop;
+end $$;
+-- 2) Funções de gatilho não são chamadas por ninguém (o gatilho dispara sozinho).
+revoke execute on function public.gav_adm_stamp() from public, anon, authenticated;
+revoke execute on function public.gav_adm_task_guard() from public, anon, authenticated;
+do $$ begin revoke execute on function public.gav_config_history() from public, anon, authenticated; exception when undefined_function then null; end $$;
+-- 3) As verificações de permissão usadas pelas regras de acesso ficam no schema "private", que a API não expõe.
+--    No public fica só uma ponte simples (sem privilégio especial) com o mesmo nome, então as regras continuam iguais.
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+do $$ declare h text; o oid; def text; args text; params text; rt text; begin
+  foreach h in array array['is_member','is_manager','gav_cleaning','gav_adm_modules','gav_adm_office','gav_adm_office_assigned','gav_adm_can','gav_adm_task_mine','gav_adm_task_office'] loop
+    select p.oid into o from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = h;
+    if o is null then continue; end if;
+    if (select prosecdef from pg_proc where oid = o) then
+      -- cópia fiel (com SECURITY DEFINER) no schema private
+      def := pg_get_functiondef(o);
+      def := regexp_replace(def, 'FUNCTION public\.' || h || '\(', 'FUNCTION private.' || h || '(');
+      execute def;
+      args := pg_get_function_arguments(o); rt := pg_get_function_result(o);
+      select coalesce(string_agg(quote_ident(a), ', ' order by i), '') into params from unnest((select proargnames from pg_proc where oid = o)) with ordinality t(a, i);
+      execute format('create or replace function public.%I(%s) returns %s language sql stable security invoker set search_path = public as $w$ select private.%I(%s) $w$', h, args, rt, h, params);
+    end if;
+    execute format('revoke all on function private.%I(%s) from public, anon', h, pg_get_function_identity_arguments(o));
+    execute format('grant execute on function private.%I(%s) to authenticated', h, pg_get_function_identity_arguments(o));
+    execute format('revoke all on function public.%I(%s) from public, anon', h, pg_get_function_identity_arguments(o));
+    execute format('grant execute on function public.%I(%s) to authenticated', h, pg_get_function_identity_arguments(o));
+  end loop;
+end $$;
 -- Primeiro gestor: sem e-mail fixo no código (o repositório é público). A gestão já existe; remove a regra antiga.
 drop trigger if exists gav_first_manager on auth.users;
 drop function if exists public.gav_first_manager();
