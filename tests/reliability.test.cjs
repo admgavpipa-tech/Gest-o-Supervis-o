@@ -232,7 +232,7 @@ test('segurança: texto digitado com código nunca vira HTML em nenhuma tela ou 
 test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
  assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
  const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});
-test('pedido do mês: média de saída ignora o intervalo com reposição e sugere a compra do próximo mês',()=>{const f=fixture();
+test('pedido do mês: média de saída ignora o intervalo com reposição e sugere a compra dos próximos 30 dias',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['AGUA 500ML','COCA LATA'];var t=today(),d=n=>addDays(t,-n);counts={};
  const put=(n,shift,agua,coca)=>{const date=d(n);counts[date+':'+shift]={key:date+':'+shift,date,shift,items:[{name:'AGUA 500ML',qty:agua},{name:'COCA LATA',qty:coca}]}};
  put(10,'DIA',100,10);put(9,'DIA',90,8);put(8,'DIA',80,6);put(7,'DIA',150,4);put(6,'DIA',140,2);put(5,'DIA',130,0);`);
@@ -241,13 +241,12 @@ test('pedido do mês: média de saída ignora o intervalo com reposição e suge
  // Água: 100→90→80 (−10/dia), 80→150 reposição (fora), 150→140→130 (−10/dia) ⇒ 10 por dia; entrada de 70.
  assert.equal(agua.rate,10);assert.equal(agua.stock,130);assert.equal(agua.inflow,70);
  assert.equal(coca.rate,2);assert.equal(coca.zeros,1);assert.equal(coca.stock,0);
- // Conta à mão: última contagem há 5 dias (manhã). Até o fim do mês: dias restantes desde a última contagem.
- const now=new Date(new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date())+'T12:00:00Z'),y=now.getUTCFullYear(),m=now.getUTCMonth();
- const lastDay=new Date(Date.UTC(y,m+1,0)).getUTCDate(),toEnd=(lastDay-now.getUTCDate())+1+5,daysNext=new Date(Date.UTC(y,m+2,0)).getUTCDate();
- assert.equal(agua.need,10*daysNext);assert.equal(agua.suggest,Math.ceil(10*daysNext*1.2-Math.max(0,130-10*toEnd)),'precisa do mês + 20% − o que sobra no fim do mês');
- assert.equal(coca.suggest,Math.ceil(2*daysNext*1.2),'zerada: compra o mês todo + margem');
+ // Conta à mão: última contagem há 5 dias (manhã); agora = manhã ou noite de hoje. Estoque estimado agora = 130 − 10 × dias desde a contagem.
+ const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())),since=5+(hour<15?0:.5),now=Math.max(0,130-10*since);
+ assert.equal(agua.need,300,'10 por dia × 30 dias');assert.equal(agua.suggest,Math.ceil(300*1.2-now),'sai em 30 dias + 20% − estoque estimado agora');
+ assert.equal(coca.suggest,Math.ceil(2*30*1.2),'zerada: compra os 30 dias + margem');
  const h=f.run('gBuy()');assert.match(h,/Pedido do mês/);assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
- assert.match(f.run('buyText()'),/\*Pedido do salão — .*\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/)});
+ assert.match(f.run('buyText()'),/\*Pedido do salão — próximos 30 dias \(a partir de \d\d\/\d\d\/\d{4}\)\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/);assert.doesNotMatch(h,/dezembro|janeiro|próximo mês/i,'sem mês fixo')});
 test('pedido do mês: dias com o item zerado não entram como "saída zero"',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['CAFE'];var t=today(),d=n=>addDays(t,-n);counts={};
  const put=(n,q)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'CAFE',qty:q}]}};
@@ -298,7 +297,7 @@ test('louças e taças: queda = quebra; compra repõe até o maior nível + queb
  const put=(n,q)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'XÍCARA',qty:q}]}};put(10,30);put(8,28);put(6,28);put(4,27);put(2,26);`);
  const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,0).rows[0])`));
  assert.equal(r.durable,true);assert.equal(r.group,'Louças e taças');assert.equal(r.cons,4,'quebrou 4');assert.equal(r.rate,0.5,'4 em 8 dias');assert.equal(r.maxQ,30);assert.equal(r.restore,4);
- const next=JSON.parse(f.run(`JSON.stringify(buyPlan(30,0).daysNext)`));assert.equal(r.suggest,Math.ceil(4+0.5*next),'repõe 4 + quebra prevista do mês');
+ assert.equal(r.suggest,Math.ceil(4+0.5*30),'repõe 4 + quebra prevista em 30 dias (0,5 × 30)');
  const h=f.run('gBuy()');assert.match(h,/Quebrou \(30 dias\)/);assert.doesNotMatch(h.slice(h.indexOf('O que mais sai'),h.indexOf('Sugestão de compra')),/XÍCARA/,'louça fora do ranking de saída')});
 test('renomear item leva o histórico junto; item novo começa do zero',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['AGUA 500ML'];var t=today(),d=n=>addDays(t,-n);counts={};
