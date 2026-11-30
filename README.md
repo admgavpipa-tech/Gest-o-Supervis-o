@@ -32,6 +32,8 @@ São duas contagens por dia, uma por turno, e todo item precisa de número, incl
 
 A gestão vê o calendário do mês, a variação de cada item e os itens que zeraram (com botão para copiar e mandar para compras).
 
+Em **Itens da contagem**, renomear um item leva o histórico junto (as contagens antigas passam a valer para o nome novo); incluir um item novo começa do zero. A gestão também pode corrigir a quantidade de um item específico numa contagem enviada, tocando no número em Contagens (fica no histórico).
+
 Em **Salão → Pedido do mês**, a gestão vê, com base nos **últimos 30 dias** de contagem:
 - a média de saída por dia de cada item;
 - quantos dias o estoque dura;
