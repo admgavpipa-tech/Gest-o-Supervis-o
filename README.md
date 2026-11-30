@@ -42,6 +42,10 @@ Em **Salão → Pedido do mês**, a gestão vê, com base nos **últimos 30 dias
 
 A quantidade pode ser editada antes de **copiar o pedido** ou **baixar a planilha**. A base é sempre só os últimos 30 dias: enquanto não houver 30 dias de contagem, o app usa o que já tem, e a média vai se firmando a cada contagem. Ficam fora da média os intervalos em que chegou reposição e os dias em que o item estava zerado (não tinha como sair). Item que ficou zerado o período todo aparece destacado para a gestão definir a quantidade.
 
+**Reposição:** se o número de um item **sobe** em relação à contagem anterior, o app pergunta na hora quantas unidades chegaram e mostra a saída do período (anterior + chegou − agora). Também dá para marcar que a contagem anterior estava errada. Sem responder, não envia. Assim a saída do dia não some quando chega mercadoria, e a gestão vê "+300 chegou" e a saída real.
+
+**Turno certo:** se o garçom for fazer a contagem da noite sem a do dia ter sido enviada, o app confirma antes (e, se era a do dia, leva os números digitados para lá).
+
 Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome do garçom e o app avisa quando os números ficam iguais demais aos da contagem anterior.
 
 ### Administrativo

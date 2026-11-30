@@ -273,3 +273,17 @@ test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{
 test('contagem: a gestão corrige item a item; o item ajustado fica marcado',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today();counts={};counts[t+':DIA']={key:t+':DIA',date:t,shift:'DIA',waiter_name:'Bruno',items:[{name:'AGUA',qty:10},{name:'COCA',qty:5}],history:[{status:'gestao',item:'AGUA',from:10,to:12,by:'Carlos',at:t+'T12:00:00Z'}]};view.cDay=t;globalThis.__m='';openModal=x=>{__m=x}`);
  const h=f.run('gCounts()');assert.match(h,/data-action="adm-count-item"[^>]*data-item="AGUA"/);assert.match(h,/class="qty-btn edited"[^>]*data-item="AGUA"/);assert.match(h,/1 item ajustado pela gestão/);
  f.run(`countQtyDialog(today()+':DIA','AGUA')`);assert.match(f.run('__m'),/Corrigir item[\s\S]*name="qty"[\s\S]*Ajustes deste item[\s\S]*10 → <b>12<\/b>/)});
+test('reposição informada: a gestão vê a saída real (▼ 5) e o pedido do mês usa anterior + chegou − agora',()=>{const f=fixture();
+ f.run(`db.users[0].role='gestor';db.countItems=['AGUA'];var t=today(),d=n=>addDays(t,-n);counts={};
+ const put=(n,shift,q,extra={})=>{const date=d(n);counts[date+':'+shift]={key:date+':'+shift,date,shift,waiter_name:'B',items:[{name:'AGUA',qty:q,...extra}]}};
+ put(3,'DIA',22);put(2,'DIA',12);put(1,'DIA',307,{in:300});put(0,'DIA',297);view.cDay=d(1)`);
+ const h=f.run('gCounts()');assert.match(h,/<b>307<\/b>[\s\S]*?<i class="var down">▼ 5<\/i><small class="arr-tag">\+300 chegou<\/small>/);assert.match(h,/Maiores reposições[\s\S]*AGUA[\s\S]*▲ 300/);
+ const r=JSON.parse(f.run(`JSON.stringify(buyPlan(30,0).rows[0])`));assert.equal(r.rate,(10+5+10)/3,'22→12 (10), 12+300→307 (5), 307→297 (10) em 3 dias');assert.equal(r.inflow,300);
+ f.run(`counts[d(1)+':DIA'].items[0]={name:'AGUA',qty:307,fix:true}`);const r2=JSON.parse(f.run(`JSON.stringify(buyPlan(30,0).rows[0])`));assert.equal(r2.rate,10,'anterior errada: intervalo fora');assert.doesNotMatch(f.run('gCounts()'),/▲ 295/)});
+test('garçom: número maior que o anterior exige informar quanto chegou (ou que a anterior estava errada)',()=>{const f=fixture();
+ f.run(`db.users[0].role='garcom';db.countItems=['AGUA','COCA'];prevCountsW={DIA:{items:[{name:'AGUA',qty:12},{name:'COCA',qty:40}]}};var ak=arrKey('DIA')`);
+ assert.match(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})?.msg||''`),/subiu de 12 para 307/);
+ f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{in:290}}))`);assert.match(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})?.msg||''`),/chegaram 290, mas o número subiu 295/);
+ f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{in:300}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','AGUA',307))`),'{"in":300}');assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','COCA',33))`),'{}');
+ f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{fix:true}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);
+ f.run(`prevCountsW={DIA:null}`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null,'sem contagem anterior (ou banco antigo): não trava')});

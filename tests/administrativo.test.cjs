@@ -85,7 +85,7 @@ test('banco: área administrativa',async t=>{
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and not exists(select 1 from unnest(coalesce(proconfig,'{}'::text[])) c where c like 'search_path=%')`),[],'security definer sem search_path');
   assert.deepEqual(await q(`select id from storage.buckets where public`),[],'bucket público');
   assert.deepEqual(await q(`select policyname from pg_policies where schemaname in ('public','storage') and not ('authenticated'=any(roles))`),[],'política sem login');
-  const rpc=['admin_delete_user','admin_set_login','gav_adm_task_answer','gav_apply_changes','gav_count_progress','gav_count_set_item','gav_profile_emails','gav_request_access','gav_review_correction','gav_save_count'];
+  const rpc=['admin_delete_user','admin_set_login','gav_adm_task_answer','gav_apply_changes','gav_count_previous','gav_count_progress','gav_count_progress_release','gav_count_set_item','gav_profile_emails','gav_request_access','gav_review_correction','gav_save_count'];
   const exposed=(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and has_function_privilege('authenticated',p.oid,'execute') order by 1`)).map(r=>r.proname);
   assert.deepEqual(exposed,rpc,'só as ações do app ficam como SECURITY DEFINER chamáveis (o resto vai para o schema private)');
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists(select 1 from unnest(coalesce(proconfig,'{}'::text[])) c where c like 'search_path=%')`),[],'função sem search_path');
@@ -102,6 +102,16 @@ test('banco: área administrativa',async t=>{
   assert.deepEqual(c.items,[{name:'AGUA',qty:12},{name:'COCA',qty:5},{name:'NOVO',qty:3}]);
   assert.equal(c.history[0].status,'gestao');assert.equal(c.history[0].from,10);assert.equal(c.history[0].to,12);assert.equal(c.history[0].reason,'digitou 10 em vez de 12');assert.equal(c.history[0].by,'Pessoa gestor');
   await db.query(`delete from counts where key='2026-11-30:DIA'`)});
+ await t.test('contagem com reposição: garçom informa quanto chegou; vê só os números da contagem anterior',async()=>{await owner();
+  await db.query(`insert into counts(key,date,shift,waiter_id,waiter_name,items) values((gav_today()-1)::text||':NOITE',gav_today()-1,'NOITE',$1,'G','[{"name":"AGUA","qty":12}]')`,[ids.garcom]);
+  await actor(ids.garcom);const prev=(await db.query(`select gav_count_previous('DIA') p`)).rows[0].p;assert.deepEqual(prev.items,[{name:'AGUA',qty:12}]);
+  await actor(ids.analista);await assert.rejects(()=>db.query(`select gav_count_previous('DIA')`),/Acesso não autorizado/);
+  await owner();const clean=(await db.query(`select gav_count_items('[{"name":"AGUA","qty":307,"in":300},{"name":"COCA","qty":9,"fix":true},{"name":"X","qty":1,"in":0,"lixo":"z"}]'::jsonb,1) c`)).rows[0].c;
+  assert.deepEqual(clean,[{name:'AGUA',qty:307,in:300},{name:'COCA',qty:9,fix:true},{name:'X',qty:1}]);
+  await assert.rejects(()=>db.query(`select gav_count_items('[{"name":"AGUA","qty":3,"in":-5}]'::jsonb,1)`),/Reposição inválida/);
+  await actor(ids.garcom);await db.query(`select gav_count_progress('NOITE','[{"name":"AGUA","qty":5}]'::jsonb,null,false)`);await db.query(`select gav_count_progress_release('NOITE')`);
+  await owner();assert.equal((await db.query(`select count(*)::int n from count_progress where key=gav_today()::text||':NOITE'`)).rows[0].n,0,'andamento da noite liberado');
+  await db.query(`delete from counts where date=gav_today()-1`)});
  await t.test('privacidade: e-mail só para a gestão e a própria pessoa; sem login nada é lido; sem regra de gestor automático',async()=>{
   for(const who of ['garcom','analista','contratos']){await actor(ids[who]);await assert.rejects(()=>db.query('select email from profiles'),/permission denied/,who+' não lê e-mails');await assert.rejects(()=>db.query('select * from profiles'),/permission denied/);
    if(who!=='contratos')assert.ok((await db.query('select id,name,role from profiles')).rows.length>3,who+' ainda vê nomes');const m=(await db.query('select * from gav_profile_emails()')).rows;assert.deepEqual(m.map(x=>x.id),[ids[who]],who+' recebe só o próprio e-mail')}

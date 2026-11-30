@@ -312,6 +312,57 @@ begin
 end $$;
 revoke all on function public.gav_count_set_item(text, text, integer, text) from public, anon;
 grant execute on function public.gav_count_set_item(text, text, integer, text) to authenticated;
+-- Contagem com reposição: em cada item o garçom pode informar quanto chegou desde a contagem anterior ("in")
+-- ou que a contagem anterior estava errada ("fix"). Assim a saída do dia não some quando a quantidade sobe.
+create or replace function public.gav_count_items(p_items jsonb, p_min int)
+returns jsonb language plpgsql immutable set search_path = public as $$
+declare it jsonb; q numeric; a numeric; clean jsonb := '[]'; row jsonb;
+begin
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) < p_min or jsonb_array_length(p_items) > 200 then raise exception 'Contagem inválida.'; end if;
+  for it in select x from jsonb_array_elements(p_items) x loop
+    if jsonb_typeof(it->'name') is distinct from 'string' or length(trim(it->>'name')) = 0 or length(it->>'name') > 80 then raise exception 'Item inválido.'; end if;
+    if jsonb_typeof(it->'qty') is distinct from 'number' then raise exception 'Quantidade inválida em %.', it->>'name'; end if;
+    q := (it->>'qty')::numeric;
+    if q < 0 or q > 1000000 or q <> trunc(q) then raise exception 'Quantidade inválida em %.', it->>'name'; end if;
+    row := jsonb_build_object('name', trim(it->>'name'), 'qty', q::bigint);
+    if it ? 'in' and jsonb_typeof(it->'in') = 'number' then
+      a := (it->>'in')::numeric;
+      if a < 0 or a > 1000000 or a <> trunc(a) then raise exception 'Reposição inválida em %.', it->>'name'; end if;
+      if a > 0 then row := row || jsonb_build_object('in', a::bigint); end if;
+    end if;
+    if jsonb_typeof(it->'fix') = 'boolean' and (it->>'fix')::boolean then row := row || jsonb_build_object('fix', true); end if;
+    clean := clean || jsonb_build_array(row);
+  end loop;
+  return clean;
+end $$;
+revoke all on function public.gav_count_items(jsonb, int) from public, anon, authenticated;
+
+-- A contagem anterior ao turno (para o garçom ver se o número subiu). Só os números, só para garçom e gestão.
+create or replace function public.gav_count_previous(p_shift text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare d date := gav_today(); r record;
+begin
+  if not exists(select 1 from profiles where id = auth.uid() and active and not archived and role in ('garcom','gestor')) then
+    raise exception 'Acesso não autorizado.' using errcode = '42501'; end if;
+  if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
+  select key, date, shift, items into r from counts
+   where date < d or (date = d and p_shift = 'NOITE' and shift = 'DIA')
+   order by date desc, (shift = 'NOITE') desc limit 1;
+  if not found then return null; end if;
+  return jsonb_build_object('key', r.key, 'date', r.date, 'shift', r.shift, 'items', r.items);
+end $$;
+revoke all on function public.gav_count_previous(text) from public, anon;
+grant execute on function public.gav_count_previous(text) to authenticated;
+-- O garçom desiste do turno que abriu (ex.: era a contagem do dia, não a da noite): libera o andamento dele naquele turno.
+create or replace function public.gav_count_progress_release(p_shift text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists(select 1 from profiles where id = auth.uid() and active and not archived and role = 'garcom') then
+    raise exception 'Somente garçons registram a contagem.' using errcode = '42501'; end if;
+  delete from count_progress where key = gav_today()::text || ':' || p_shift and waiter_id = auth.uid();
+end $$;
+revoke all on function public.gav_count_progress_release(text) from public, anon;
+grant execute on function public.gav_count_progress_release(text) to authenticated;
 -- Nenhuma função do app pode ser chamada sem login. Quem tem login continua com o que já tinha.
 do $$ declare f record; logged boolean; begin
   for f in select p.oid, p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace

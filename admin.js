@@ -556,6 +556,8 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-history'&&x)return historyDialog(x);
  if(a==='adm-pay-del'&&x)return confirmDialog(`Cancelar o pagamento de ${brl(x.data.value)}?`,`${x.data.recipient} · ${x.data.action||''}. O valor volta para o saldo e o lançamento fica no histórico como cancelado.`,'Cancelar pagamento',async()=>{if(await admSave('pagamento',withLog(x.data,{...x.data,cancelled:{at:new Date().toISOString(),by:me().name}},'Cancelou o pagamento'),x.id)){closeModal();render();toast('Pagamento cancelado. Ele continua no histórico.')}});
  if(a==='adm-cash-export')return exportCash();
+ if(a==='adm-night-to-day'){if(countOf(today(),'DIA')){closeModal();toast('A contagem do dia já foi enviada.');return}const mv=(from,to)=>{try{const v=localStorage.getItem(from);if(v!=null)localStorage.setItem(to,v);localStorage.removeItem(from)}catch(e){}};
+  for(const suf of ['',':obs',':in'])mv(draftKey('NOITE')+suf,draftKey('DIA')+suf);try{sb.rpc('gav_count_progress_release',{p_shift:'NOITE'}).then(()=>{delete liveCounts[today()+':NOITE']}).catch(()=>{})}catch(e){}delete prevCountsW.NOITE;delete prevCountsW.DIA;closeModal();view.shift='DIA';view.editing=null;render();window.scrollTo({top:0,behavior:'instant'});toast('Números levados para a contagem do dia. Confira e envie.');return}
  if(a==='adm-count-item'){if(!isManager())return;return countQtyDialog(b.dataset.key,b.dataset.item)}
  if(a==='buy-margin'){view.buyMargin=Number(b.dataset.v);render();return}
  if(a==='buy-copy'){const ok=await copyText(buyText());toast(ok===false?'Não foi possível copiar.':'Pedido copiado. É só colar no WhatsApp ou no e-mail.');return}
@@ -731,8 +733,10 @@ document.addEventListener('input',e=>{const f=e.target.closest?.('#signup-form')
 
 /* ---------- Salão: Pedido do mês (média de saída e sugestão de compra) ---------- */
 // Saída = queda entre duas contagens seguidas, dividida pelo tempo entre elas (cada turno = meio dia).
+// Quando o garçom informa quanto chegou, a saída do intervalo é anterior + chegou − agora.
 // Ficam FORA da média os intervalos em que:
-//  - a quantidade subiu (chegou reposição: a saída daquele intervalo está misturada com a entrada);
+//  - a quantidade subiu sem a reposição informada (contagens antigas);
+//  - o garçom avisou que a contagem anterior estava errada;
 //  - o item já estava zerado no início (não tinha como sair, então não é "saída zero").
 // Base: as contagens dos últimos 30 dias (de ontem para trás 30 dias, sem sobrepor o período anterior).
 const BUY_DAYS=30,BUY_MARGINS=[0,10,20,30];
@@ -741,10 +745,12 @@ const fmt1=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDig
 function countSeries(from,to){return Object.values(counts).filter(c=>c.date>from&&c.date<=to&&Array.isArray(c.items)).sort((a,b)=>countT(a)-countT(b))}
 function itemFlow(name,series){let cons=0,days=0,inflow=0,zeros=0,obs=0,prev=null,last=null,peak=0,zeroDays=0;
  for(const c of series){const it=c.items.find(x=>x.name===name);if(!it||!Number.isFinite(Number(it.qty)))continue;const q=Number(it.qty),t=countT(c);obs++;if(q===0)zeros++;
-  if(prev){const dt=Math.max(.5,t-prev.t),d=prev.q-q;
-   if(d<0)inflow+=-d;                      // subiu: reposição, fora da média
-   else if(prev.q===0)zeroDays+=dt;          // estava zerado: não tinha o que sair, fora da média
-   else{cons+=d;days+=dt;peak=Math.max(peak,d/dt)}}
+  if(prev){const dt=Math.max(.5,t-prev.t),got=Number(it.in)||0;
+   if(it.fix){}                                       // garçom avisou que a contagem anterior estava errada: intervalo fora
+   else if(got>0){const out=prev.q+got-q;inflow+=got;if(out>=0){cons+=out;days+=dt;peak=Math.max(peak,out/dt)}}  // chegou reposição informada: saída = anterior + chegou − agora
+   else if(q>prev.q)inflow+=q-prev.q;                 // subiu sem informar: reposição, fora da média
+   else if(prev.q===0)zeroDays+=dt;                   // estava zerado: não tinha o que sair, fora da média
+   else{const d=prev.q-q;cons+=d;days+=dt;peak=Math.max(peak,d/dt)}}
   prev={q,t};last={q,t,date:c.date,shift:c.shift}}
  return {rate:days>0?cons/days:null,baseDays:days,cons,inflow,zeros,zeroDays,obs,peak,stock:last?last.q:null,lastAt:last}}
 function buyPlan(days,margin){const end=today(),start=addDays(end,-days),series=countSeries(start,end),prevSeries=countSeries(addDays(start,-days),start);
@@ -784,7 +790,7 @@ function gBuy(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?
  <div class="section-title"><h2>Sugestão de compra · ${esc(nextLabel)}</h2><small>edite a quantidade se precisar</small></div>
  ${groups.map(x=>`<h3 class="buy-group">${esc(x.g)}</h3><div class="buy-list">${x.rows.map(row).join('')}</div>`).join('')}
  <details class="buy-how"><summary>Como os números são calculados</summary><ul>
-  <li><b>Média/dia:</b> quanto o item caiu entre uma contagem e a seguinte, dividido pelo tempo entre elas (cada turno vale meio dia). Ficam fora da média os intervalos em que a quantidade subiu (chegou reposição) e os em que o item já estava zerado (não tinha como sair).</li>
+  <li><b>Média/dia:</b> quanto saiu entre uma contagem e a seguinte, dividido pelo tempo entre elas (cada turno vale meio dia). Quando chega reposição, o garçom informa quanto chegou e a saída é: anterior + chegou − agora. Ficam fora da média os intervalos em que a quantidade subiu sem a reposição informada e os em que o item já estava zerado (não tinha como sair).</li>
   <li><b>Dura:</b> estoque estimado agora (última contagem menos o que deve ter saído desde então) ÷ média por dia. Abaixo de 7 dias fica em amarelo; abaixo de 3, em vermelho.</li>
   <li><b>Precisa no mês:</b> média por dia × dias do próximo mês.</li>
   <li><b>Comprar:</b> o que precisa no mês + a margem de segurança, menos o que deve sobrar no fim deste mês (estoque da última contagem menos a saída prevista até o fim do mês).</li>
@@ -815,3 +821,43 @@ function countQtyDialog(key,item){const c=counts[key];if(!c)return;const it=(c.i
  <p class="micro">A mudança vale na hora para relatórios, variação e pedido do mês, e fica registrada no histórico da contagem.</p>
  <p class="form-error" role="alert"></p><button class="button" type="submit">Salvar correção</button></form>
  ${hist.length?`<div class="section-title"><h2>Ajustes deste item</h2></div><div class="history">${hist.map(h=>`<p><span>${h.from??'–'} → <b>${h.to}</b>${h.reason?' · '+esc(h.reason):''}</span><small>${esc(h.by||'')} · ${dateBR(h.at)} às ${timeOf(h.at)}</small></p>`).join('')}</div>`:''}`)}
+
+/* ---------- Contagem com reposição (garçom) ---------- */
+// Se o número de um item SOBE em relação à contagem anterior, o app pergunta quantas unidades chegaram
+// (ou se a contagem anterior estava errada). Assim a saída do período aparece: anterior + chegou − agora.
+let prevCountsW={},prevLoadingW={};
+async function ensurePrevCount(shift){if(prevCountsW[shift]!==undefined||prevLoadingW[shift])return;prevLoadingW[shift]=1;
+ let data=null;try{const r=await sb.rpc('gav_count_previous',{p_shift:shift});data=r.error?null:(r.data||null)}catch(e){data=null}
+ prevLoadingW[shift]=0;prevCountsW[shift]=data;decorateArrivals()}
+const arrKey=shift=>draftKey(shift)+':in';
+function arrivalsOf(shift){try{return JSON.parse(localStorage.getItem(arrKey(shift))||'{}')||{}}catch(e){return {}}}
+function saveArrivals(shift,a){try{localStorage.setItem(arrKey(shift),JSON.stringify(a))}catch(e){}}
+function prevQtyW(shift,name){const it=prevCountsW[shift]?.items?.find(x=>x.name===name);return it&&Number.isFinite(Number(it.qty))?Number(it.qty):null}
+function arrivalFor(shift,name,q){const p=prevQtyW(shift,name),a=arrivalsOf(shift)[name];if(p==null||q==null||q<=p||!a)return {};if(a.fix)return {fix:true};return Number(a.in)>0?{in:Number(a.in)}:{}}
+function arrivalProblem(shift,vals){if(!prevCountsW[shift])return null;const ar=arrivalsOf(shift);
+ for(const name of countItems()){const q=vals[name],p=prevQtyW(shift,name);if(q==null||p==null||q<=p)continue;const a=ar[name]||{};
+  if(a.fix)continue;if(!(Number(a.in)>0))return {name,msg:`${name}: subiu de ${p} para ${q}. Informe quantas chegaram (ou marque que a contagem anterior estava errada).`};
+  if(p+Number(a.in)-q<0)return {name,msg:`${name}: chegaram ${a.in}, mas o número subiu ${q-p}. Confira a contagem ou a reposição.`}}
+ return null}
+function arrivalTag(shift,name,q){const a=arrivalFor(shift,name,q),p=prevQtyW(shift,name);return a.in?` <small class="arr-mini">chegaram ${a.in} · saiu ${p+a.in-q}</small>`:a.fix?' <small class="arr-mini">anterior estava errada</small>':''}
+function arrivalOutText(p,q,a){if(a.fix)return '<span class="arr-ok">Ok: vale o número de agora.</span>';const n=Number(a.in);if(!(n>0))return '';const out=p+n-q;return out<0?`<span class="arr-bad">${icon('info')}Chegaram ${n}, mas subiu ${q-p}. Confira.</span>`:`<span class="arr-ok">${icon('check')}Saiu no período: <b>${out}</b></span>`}
+function arrivalRow(inp,shift,ar){const row=inp.closest('.count-row');if(!row)return;const name=inp.dataset.item,v=String(inp.value).trim(),q=/^\d{1,7}$/.test(v)?Number(v):null,p=prevQtyW(shift,name);
+ let box=row.nextElementSibling&&row.nextElementSibling.classList.contains('arrival')?row.nextElementSibling:null;
+ if(q==null||p==null||q<=p){if(box)box.remove();row.classList.remove('has-arrival');return}
+ const a=ar[name]||{},sig=`${p}|${q}|${a.fix?1:0}`;if(!box){box=document.createElement('div');box.className='arrival';row.after(box)}row.classList.add('has-arrival');
+ if(box.dataset.sig!==sig){box.dataset.sig=sig;box.dataset.item=name;
+  box.innerHTML=`<p class="arr-q">${icon('truck')}<span><b>Subiu de ${p} para ${q}.</b> Chegou reposição desde a contagem anterior?</span></p>
+  <div class="arr-f"><label><span>Quantas chegaram?</span><input data-arrival="1" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" value="${esc(a.in??'')}" placeholder="ex.: ${q-p}" ${a.fix?'disabled':''}></label><span class="arr-out">${arrivalOutText(p,q,a)}</span></div>
+  <label class="arr-fix"><input type="checkbox" data-arrfix="1" ${a.fix?'checked':''}><span>Não chegou nada: a contagem anterior estava errada</span></label>`}
+ else{const o=box.querySelector('.arr-out');if(o)o.innerHTML=arrivalOutText(p,q,a)}}
+function decorateArrivals(){const form=document.getElementById('count-form');if(!form||!isWaiter())return;const shift=form.dataset.shift;
+ if(prevCountsW[shift]===undefined){ensurePrevCount(shift);return}if(!prevCountsW[shift])return;const ar=arrivalsOf(shift);for(const inp of form.querySelectorAll('input[data-item]'))arrivalRow(inp,shift,ar)}
+document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.hasAttribute('data-arrival'))return;const form=t.closest('#count-form'),box=t.closest('.arrival');if(!form||!box)return;
+ const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift),v=t.value.replace(/\D/g,'').slice(0,7);if(v!==t.value)t.value=v;ar[name]=v?{in:Number(v)}:{};saveArrivals(shift,ar);
+ const inp=[...form.querySelectorAll('input[data-item]')].find(x=>x.dataset.item===name);if(inp)arrivalRow(inp,shift,ar)});
+document.addEventListener('change',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.hasAttribute('data-arrfix'))return;const form=t.closest('#count-form'),box=t.closest('.arrival');if(!form||!box)return;
+ const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift);ar[name]=t.checked?{fix:true}:{};saveArrivals(shift,ar);const inp=[...form.querySelectorAll('input[data-item]')].find(x=>x.dataset.item===name);if(inp)arrivalRow(inp,shift,ar)});
+{const r0=render;render=function(...a){const out=r0.apply(this,a);try{decorateArrivals()}catch(e){}return out}}
+{const o0=onCountInput;onCountInput=function(form){const out=o0(form);try{decorateArrivals()}catch(e){}return out}}
+{const d0=dropCountDraft;dropCountDraft=function(x){d0(x);try{localStorage.removeItem(arrKey(x))}catch(e){}delete prevCountsW[x]}}
+function focusArrival(name){const box=[...document.querySelectorAll('.arrival')].find(b=>b.dataset.item===name);if(box){box.scrollIntoView({block:'center',behavior:'smooth'});box.classList.add('flash');setTimeout(()=>box.classList.remove('flash'),1200);box.querySelector('[data-arrival]:not([disabled])')?.focus({preventScroll:true})}}
