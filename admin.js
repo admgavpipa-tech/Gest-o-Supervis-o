@@ -556,6 +556,10 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-history'&&x)return historyDialog(x);
  if(a==='adm-pay-del'&&x)return confirmDialog(`Cancelar o pagamento de ${brl(x.data.value)}?`,`${x.data.recipient} · ${x.data.action||''}. O valor volta para o saldo e o lançamento fica no histórico como cancelado.`,'Cancelar pagamento',async()=>{if(await admSave('pagamento',withLog(x.data,{...x.data,cancelled:{at:new Date().toISOString(),by:me().name}},'Cancelou o pagamento'),x.id)){closeModal();render();toast('Pagamento cancelado. Ele continua no histórico.')}});
  if(a==='adm-cash-export')return exportCash();
+ if(a==='buy-margin'){view.buyMargin=Number(b.dataset.v);render();return}
+ if(a==='buy-copy'){const ok=await copyText(buyText());toast(ok===false?'Não foi possível copiar.':'Pedido copiado. É só colar no WhatsApp ou no e-mail.');return}
+ if(a==='buy-export')return exportBuy();
+ if(a==='buy-reset'){try{localStorage.removeItem(buyKey(buyCurrent().P.next))}catch(e){}render();return}
  if(a==='adm-refill-new'){if(!isManager())return;const c=cashes().find(y=>y.id===view.cash)||cashes()[0];if(c)refillDialog(c);return}
  if(a==='adm-refill-del'&&x&&isManager())return confirmDialog('Desfazer esta reposição?',`${brl(x.data.value)} em ${dateBR(x.data.date)}. O saldo volta a não contar com esse valor.`,'Desfazer',async()=>{if(await admRemove(x.id)){closeModal();render();toast('Reposição desfeita.')}});
  if(a==='adm-contract-month'){view.contractMonth=shiftMonth(view.contractMonth||today().slice(0,7),Number(b.dataset.step));render();return}
@@ -719,3 +723,69 @@ document.addEventListener('input',e=>{const f=e.target.closest?.('#signup-form')
 {const guard=on=>{if(typeof isWaiter==='function'&&isWaiter())document.body?.classList.toggle('privacy',on)};
  document.addEventListener('visibilitychange',()=>guard(document.visibilityState==='hidden'));
  window.addEventListener?.('blur',()=>guard(true));window.addEventListener?.('focus',()=>guard(false));window.addEventListener?.('pagehide',()=>guard(true));window.addEventListener?.('pageshow',()=>guard(false))}
+
+/* ---------- Salão: Pedido do mês (média de saída e sugestão de compra) ---------- */
+// Consumo = queda entre contagens seguidas. Quando a quantidade sobe houve reposição: esse intervalo
+// fica fora da média (o consumo dele está misturado com a entrada). Dia = metade do dia por turno.
+const BUY_DAYS=30,BUY_MARGINS=[0,10,20,30];
+const countT=c=>Math.round(Date.parse(c.date+'T12:00:00Z')/864e5)+(c.shift==='NOITE'?.5:0);
+const fmt1=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:v<10?1:0});
+function countSeries(from,to){return Object.values(counts).filter(c=>c.date>=from&&c.date<=to&&Array.isArray(c.items)).sort((a,b)=>countT(a)-countT(b))}
+function itemFlow(name,series){let cons=0,days=0,inflow=0,zeros=0,obs=0,prev=null,last=null,peak=0;
+ for(const c of series){const it=c.items.find(x=>x.name===name);if(!it||!Number.isFinite(Number(it.qty)))continue;const q=Number(it.qty),t=countT(c);obs++;if(q===0)zeros++;
+  if(prev){const dt=Math.max(.5,t-prev.t),d=prev.q-q;if(d>=0){cons+=d;days+=dt;peak=Math.max(peak,d/dt)}else inflow+=-d}
+  prev={q,t};last={q,date:c.date,shift:c.shift}}
+ return {rate:days>=1?cons/days:null,cons,inflow,zeros,obs,peak,stock:last?last.q:null,lastAt:last}}
+function buyPlan(days,margin){const end=today(),start=addDays(end,-days),series=countSeries(start,end),prevSeries=countSeries(addDays(start,-days),start);
+ const m=end.slice(0,7),next=shiftMonth(m,1),[ny,nm]=next.split('-').map(Number),daysNext=new Date(ny,nm,0).getDate(),[cy,cm]=m.split('-').map(Number),daysLeft=new Date(cy,cm,0).getDate()-Number(end.slice(8));
+ const rows=countItems().map(name=>{const f=itemFlow(name,series),p=itemFlow(name,prevSeries);let trend=f.rate!=null&&p.rate>0?(f.rate-p.rate)/p.rate:null;
+  // Item que passou boa parte do período zerado não mostra a saída real (faltou produto): usa a média anterior, se houver.
+  const short=f.obs>0&&f.zeros/f.obs>=.3;let source='periodo';if(short&&p.rate>(f.rate||0)){f.rate=p.rate;source='anterior';trend=null}else if(short&&!(f.rate>0)){source='sem-base'}
+  const cover=f.rate>0&&f.stock!=null?f.stock/f.rate:null,startNext=f.rate!=null&&f.stock!=null?Math.max(0,f.stock-f.rate*daysLeft):null,need=f.rate!=null?f.rate*daysNext:null;
+  const suggest=need!=null&&startNext!=null?Math.max(0,Math.ceil(need*(1+margin/100)-startNext)):null;
+  return {name,group:groupOf(name),...f,trend,cover,need,suggest:source==='sem-base'?null:suggest,startNext,short,source}});
+ const shifts=new Set(series.map(c=>c.date+':'+c.shift)).size;
+ return {rows,series,days,margin,next,daysNext,daysLeft,shifts,expected:days*2}}
+const buyKey=next=>`gav-pedido-salao:${authId}:${next}`;
+function buyEdits(next){try{return JSON.parse(localStorage.getItem(buyKey(next))||'{}')||{}}catch(e){return {}}}
+function buyQty(r,ed){return ed[r.name]!=null&&ed[r.name]!==''?Number(ed[r.name]):r.suggest}
+function gBuy(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?view.buyMargin:20,P=buyPlan(days,margin),ed=buyEdits(P.next),nextLabel=monthLabel(P.next);
+ const known=P.rows.filter(r=>r.rate!=null),manual=P.rows.filter(r=>r.source==='sem-base'),risk=known.filter(r=>r.cover!=null&&r.cover<7).sort((a,b)=>a.cover-b.cover),zero=P.rows.filter(r=>r.stock===0),toBuy=P.rows.filter(r=>(buyQty(r,ed)||0)>0),total=known.reduce((a,r)=>a+r.rate,0);
+ const top=known.filter(r=>r.rate>0).sort((a,b)=>b.rate-a.rate).slice(0,8),maxR=top[0]?.rate||1;
+ const chip=(act,v,cur,l)=>`<button class="${v===cur?'on':''}" data-action="${act}" data-v="${v}" aria-pressed="${v===cur}">${l}</button>`;
+ const trendTxt=t=>t==null?'':Math.abs(t)<.1?'<span class="tr flat" title="Estável em relação ao período anterior">≈ estável</span>':t>0?`<span class="tr up" title="Saída maior que no período anterior">▲ ${Math.round(t*100)}%</span>`:`<span class="tr down" title="Saída menor que no período anterior">▼ ${Math.round(-t*100)}%</span>`;
+ const coverTxt=r=>r.cover==null?'<span class="muted">—</span>':r.cover<3?`<b class="st-crit">${icon('info')}${fmt1(r.cover)} dias</b>`:r.cover<7?`<b class="st-warn">${fmt1(r.cover)} dias</b>`:`${fmt1(r.cover)} dias`;
+ const row=r=>`<div class="buy-row${r.rate==null?' nodata':''}${r.source==='sem-base'?' manual':''}"><div class="br-name"><strong>${esc(r.name)}</strong>${r.source==='anterior'?'<span class="br-flag warn">faltou no mês · usando a média de quando tinha estoque</span>':r.source==='sem-base'?'<span class="br-flag crit">ficou zerado, sem histórico: defina a quantidade</span>':''}<small>${r.source==='sem-base'?'<b class="st-crit">Ficou zerado e não há histórico: defina a quantidade</b>':r.rate==null?'dados insuficientes no período':`${r.source==='anterior'?'<b class="st-warn">faltou no mês; média de quando tinha estoque</b> · ':''}estoque ${r.stock} · ${fmt1(r.rate)}/dia · dura ${r.cover==null?'—':fmt1(r.cover)+' dias'}${r.zeros?` · <b class="st-warn">zerou ${plural(r.zeros,'vez','vezes')}</b>`:''}`}</small></div>
+  <div class="br-cells"><span><small>Estoque</small><b>${r.stock??'—'}</b></span><span><small>Média/dia</small><b>${fmt1(r.rate)}</b></span><span><small>Dura</small><b>${coverTxt(r)}</b></span><span><small>Tendência</small><b>${trendTxt(r.trend)||'<span class="muted">—</span>'}</b></span><span><small>Precisa em ${esc(nextLabel.split(' ')[0].toLowerCase())}</small><b>${r.need==null?'—':Math.ceil(r.need)}</b></span></div>
+  <label class="br-buy"><small>Comprar</small><input type="number" min="0" step="1" inputmode="numeric" data-buy-item="${esc(r.name)}" value="${buyQty(r,ed)??''}" placeholder="—" aria-label="Quantidade a comprar de ${esc(r.name)}">${ed[r.name]!=null&&ed[r.name]!==''&&Number(ed[r.name])!==r.suggest?`<em title="Sugestão do app">sugestão ${r.suggest??'—'}</em>`:''}</label></div>`;
+ const groups=COUNT_GROUPS.map(([g])=>({g,rows:P.rows.filter(r=>r.group===g)})).filter(x=>x.rows.length);
+ return sectorTabs('garcom')+pageHead('Salão','Pedido do mês',`Média de saída de cada item, quanto o estoque dura e a sugestão de compra para ${nextLabel.toLowerCase()}, calculadas a partir das contagens.`,`<div class="head-actions"><button class="text-btn" data-action="buy-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="buy-export">${icon('download')}Baixar planilha</button></div>`)+`
+ <div class="buy-ctrl"><div><small>Margem de segurança</small><div class="seg" role="group" aria-label="Margem">${BUY_MARGINS.map(x=>chip('buy-margin',x,margin,x?`+${x}%`:'Sem')).join('')}</div></div></div>
+ <p class="micro buy-base">${icon('info')}Base: ${plural(P.shifts,'contagem','contagens')} nos últimos ${days} dias${P.shifts<P.expected?` (${P.expected-P.shifts} turnos sem contagem)`:''}. Faltam ${plural(P.daysLeft,'dia','dias')} para acabar o mês; ${nextLabel.toLowerCase()} tem ${P.daysNext} dias.${P.series.length<4?' <b>Ainda há poucas contagens: os números ficam mais confiáveis com o tempo.</b>':''}</p>
+ <div class="buy-kpis"><div><small>Itens para comprar</small><strong>${toBuy.length}</strong><span>de ${P.rows.length} itens</span></div><div class="${risk.length?'warn':''}"><small>Podem faltar em 7 dias</small><strong>${risk.length}</strong><span>${risk.length?esc(risk.slice(0,3).map(r=>r.name).join(', '))+(risk.length>3?'…':''):'nenhum'}</span></div><div class="${zero.length?'crit':''}"><small>Zerados agora</small><strong>${zero.length}</strong><span>${zero.length?esc(zero.slice(0,3).map(r=>r.name).join(', '))+(zero.length>3?'…':''):'nenhum'}</span></div><div><small>Saída média total</small><strong>${fmt1(total)}</strong><span>unidades por dia</span></div></div>
+ ${manual.length?`<p class="buy-alert">${icon('info')}<span><b>${plural(manual.length,'item ficou','itens ficaram')} zerado${manual.length>1?'s':''} no mês sem histórico para calcular:</b> ${esc(manual.map(r=>r.name).join(', '))}. Defina a quantidade em “Comprar”.</span></p>`:''}
+ ${top.length?`<div class="section-title"><h2>O que mais sai</h2><small>média por dia</small></div><div class="buy-rank" role="list">${top.map(r=>`<div class="rk" role="listitem" title="${esc(r.name)}: ${fmt1(r.rate)} por dia · ${r.cons} no período · estoque ${r.stock}"><span class="rk-name">${esc(r.name)}</span><span class="rk-bar"><i style="width:${Math.max(2,Math.round(r.rate/maxR*100))}%"></i></span><span class="rk-val">${fmt1(r.rate)}</span></div>`).join('')}</div>`:''}
+ <div class="section-title"><h2>Sugestão de compra · ${esc(nextLabel)}</h2><small>edite a quantidade se precisar</small></div>
+ ${groups.map(x=>`<h3 class="buy-group">${esc(x.g)}</h3><div class="buy-list">${x.rows.map(row).join('')}</div>`).join('')}
+ <details class="buy-how"><summary>Como os números são calculados</summary><ul>
+  <li><b>Média/dia:</b> quanto o item caiu entre uma contagem e a seguinte, dividido pelos dias. Quando a quantidade sobe (chegou reposição), aquele intervalo fica fora da média.</li>
+  <li><b>Dura:</b> estoque atual ÷ média por dia. Abaixo de 7 dias fica em amarelo; abaixo de 3, em vermelho.</li>
+  <li><b>Precisa no mês:</b> média por dia × dias do próximo mês.</li>
+  <li><b>Comprar:</b> o que precisa no mês + a margem de segurança, menos o que deve sobrar no fim deste mês.</li>
+  <li><b>Base:</b> sempre as contagens dos últimos 30 dias.</li><li><b>Tendência:</b> média dos últimos 30 dias comparada com os 30 dias anteriores.</li>
+  <li><b>Zerou:</b> vezes em que o item estava em 0 na contagem. Se ficou zerado em boa parte do mês, a saída medida fica baixa (faltou produto): o app usa a média dos 30 dias anteriores, de quando tinha estoque. Sem esse histórico, o item fica destacado para você definir a quantidade.</li></ul></details>`}
+function buyCurrent(){const days=BUY_DAYS,margin=BUY_MARGINS.includes(view.buyMargin)?view.buyMargin:20,P=buyPlan(days,margin);return {P,ed:buyEdits(P.next)}}
+function buyText(){const {P,ed}=buyCurrent(),items=P.rows.map(r=>[r.name,buyQty(r,ed)]).filter(([,q])=>q>0);
+ return [`*Pedido do salão — ${monthLabel(P.next)}*`,'',...items.map(([n,q])=>`• ${n}: ${q}`),'',`Base: média dos últimos ${P.days} dias + margem de ${P.margin}%.`].join('\n')}
+async function exportBuy(){const {P,ed}=buyCurrent();let X;try{toast('Gerando a planilha…');X=await loadExcel()}catch(e){toast('Não foi possível gerar a planilha. Confira a internet e tente de novo.');return}
+ const wb=new X.Workbook(),ws=wb.addWorksheet('Pedido '+P.next),navy={type:'pattern',pattern:'solid',fgColor:{argb:'FF160678'}},white={argb:'FFFFFFFF'},line={style:'thin',color:{argb:'FFBFBFBF'}};
+ ws.columns=[{width:34},{width:16},{width:11},{width:12},{width:11},{width:12},{width:14},{width:12},{width:12}];
+ ws.mergeCells('A1:I1');const t=ws.getCell('A1');t.value=`PEDIDO DO SALÃO — ${monthLabel(P.next).toUpperCase()}`;t.font={name:'Arial',size:14,bold:true,color:white};t.fill=navy;t.alignment={vertical:'middle'};ws.getRow(1).height=24;
+ ws.getCell('A2').value=`Base: últimos ${P.days} dias (${P.shifts} contagens) · margem de segurança ${P.margin}% · gerado em ${dateBR(today())}`;ws.getCell('A2').font={name:'Arial',size:9,italic:true};
+ const head=['ITEM','GRUPO','ESTOQUE','MÉDIA/DIA','DURA (DIAS)','ZEROU (VEZES)',`PRECISA NO MÊS`,'SUGESTÃO','COMPRAR'];head.forEach((h,i)=>{const c=ws.getCell(4,i+1);c.value=h;c.font={name:'Arial',size:10,bold:true,color:white};c.fill=navy;c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(4).height=28;
+ P.rows.forEach((r,k)=>{const row=ws.getRow(5+k);row.values=[r.name,r.group,r.stock,r.rate==null?null:Math.round(r.rate*10)/10,r.cover==null?null:Math.round(r.cover*10)/10,r.zeros,r.need==null?null:Math.ceil(r.need),r.suggest,buyQty(r,ed)];
+  row.eachCell({includeEmpty:true},(c,i)=>{c.font={name:'Arial',size:10,bold:i===9};c.border={bottom:line};if(i>2)c.alignment={horizontal:'center'};if(i===4||i===5)c.numFmt='0.0'})});
+ ws.views=[{state:'frozen',ySplit:4}];ws.autoFilter={from:'A4',to:'I4'};
+ const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=`pedido-salao-${P.next}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);toast('Planilha do pedido baixada.')}
+document.addEventListener('input',e=>{const i=e.target;if(!(i instanceof HTMLInputElement)||!i.hasAttribute('data-buy-item'))return;const {P}=buyCurrent(),ed=buyEdits(P.next),r=P.rows.find(x=>x.name===i.dataset.buyItem);
+ if(i.value===''||Number(i.value)===r?.suggest)delete ed[i.dataset.buyItem];else ed[i.dataset.buyItem]=Math.max(0,Math.round(Number(i.value)||0));try{localStorage.setItem(buyKey(P.next),JSON.stringify(ed))}catch(err){}});

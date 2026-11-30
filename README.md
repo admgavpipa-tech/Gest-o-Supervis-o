@@ -32,6 +32,16 @@ São duas contagens por dia, uma por turno, e todo item precisa de número, incl
 
 A gestão vê o calendário do mês, a variação de cada item e os itens que zeraram (com botão para copiar e mandar para compras).
 
+Em **Salão → Pedido do mês**, a gestão vê, com base nos **últimos 30 dias** de contagem:
+- a média de saída por dia de cada item;
+- quantos dias o estoque dura;
+- o que pode faltar na semana;
+- o ranking do que mais sai;
+- a tendência em relação aos 30 dias anteriores;
+- a **sugestão de compra para o mês seguinte**, com margem de segurança ajustável.
+
+A quantidade pode ser editada antes de **copiar o pedido** ou **baixar a planilha**. Quando um item ficou zerado boa parte do mês, o app usa a média de quando ele tinha estoque.
+
 Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome do garçom e o app avisa quando os números ficam iguais demais aos da contagem anterior.
 
 ### Administrativo
