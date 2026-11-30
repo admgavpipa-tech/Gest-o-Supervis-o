@@ -76,10 +76,12 @@ Cada perfil vê só a própria parte; a gestão vê e configura tudo (Setores �
 - **E-mails**: só a gestão vê o e-mail de todos; cada pessoa vê apenas o próprio. Os demais veem só nome e função.
 - **Limpeza**: registros, fotos e histórico da programação só para a gestão e as ASGs. Garçons e administrativo não leem.
 - **Contagens**: o garçom vê só as contagens do dia; o histórico é da gestão.
-- **Administrativo**: cada pessoa vê só as áreas liberadas para ela; o cronograma, só as próprias tarefas. Autoria e horário são gravados pelo servidor.
-- **Sem login**, nenhuma tabela é lida. Toda gravação da limpeza e da contagem passa por funções do banco que conferem quem está gravando.
+- **Administrativo**: cada pessoa vê só as áreas liberadas para ela; no cronograma, as assistentes veem as tarefas do dia da equipe do administrativo (não as só da gestão). Autoria e horário são gravados pelo servidor.
+- **Sem login**, nenhuma tabela é lida e nenhuma função do banco responde. Todos os arquivos (fotos, PDFs de vouchers, notas de pedidos, notas e recibos dos caixas) ficam em espaços privados. Toda gravação da limpeza e da contagem passa por funções do banco que conferem quem está gravando.
 - **Planilhas exportadas**: texto que começa com `=`, `+`, `-` ou `@` não vira fórmula no Excel.
 - Textos digitados aparecem sempre como texto (nunca como código) em telas, recibos e relatórios.
+- Testes automáticos conferem a cada mudança: toda tabela com RLS, nada aberto sem login, arquivos privados e nenhum texto digitado virando código nas telas.
+- O repositório é público: não há e-mail, senha nem chave secreta no código. A chave do site é a “publishable”, que sozinha não lê nada.
 - Recomendado no painel do Supabase (Authentication): senha mínima de 8 caracteres e proteção contra senhas vazadas.
 
 ## Como funciona
@@ -112,7 +114,7 @@ Nada é atribuído direto a uma ASG: as tarefas entram em **listas**, e cada lis
 Os dados ficam no Supabase (projeto `lwegjqiavjfprrapxjle`): login, cômodos, tarefas, listas, registros e fotos. Qualquer aparelho com o mesmo login vê as mesmas informações, e as telas se atualizam sozinhas quando alguém registra algo.
 
 - A chave usada no `index.html` é a chave pública (publishable). As permissões ficam nas regras do banco (`supabase/schema.sql`): somente gestores alteram cômodos, listas e cadastros; a equipe registra tarefas e escolhe a própria lista.
-- O primeiro gestor é `gestor@empresa.com.br`. Outros gestores e as ASGs são cadastrados pelo sistema.
+- O primeiro gestor é criado uma vez pelo SQL Editor (veja abaixo). Outros gestores e as equipes são cadastrados pelo sistema.
 - As fotos ficam no bucket privado `fotos`. O aplicativo pede uma URL temporária de 2 minutos para exibir cada comprovante. Links públicos antigos são convertidos em caminhos para leitura autenticada.
 - Conclusões, escolhas e fechamentos são validados no banco por `gav_apply_changes`, em uma transação. A interface só confirma o sucesso após a resposta do servidor. Uma falha de conexão mantém a edição pendente neste aparelho para nova tentativa.
 - Alterações da programação exigem a versão que o gestor carregou. Um conflito é recusado, a versão atual é recarregada e a edição local fica disponível para baixar e conferir.
@@ -123,7 +125,12 @@ Os dados ficam no Supabase (projeto `lwegjqiavjfprrapxjle`): login, cômodos, ta
 
 1. **SQL Editor > New query**: colar todo o conteúdo de `supabase/schema.sql` e clicar em **Run**.
 2. **Authentication > Sign In / Providers > Email**: desligar **Confirm email** e salvar. Sem isso, o cadastro de ASGs e gestores pelo sistema não funciona.
-3. **Authentication > Users > Add user > Create new user**: e-mail `gestor@empresa.com.br`, a senha do gestor e **Auto Confirm User** marcado. Ele vira gestor automaticamente.
+3. **Authentication > Users > Add user > Create new user**: e-mail e senha do primeiro gestor, com **Auto Confirm User** marcado. Depois, no SQL Editor (troque o nome e o e-mail):
+   ```sql
+   insert into public.profiles(id, name, email, role)
+     select id, 'Nome do Gestor', lower(email), 'gestor' from auth.users where lower(email) = 'gestor@empresa.com.br'
+     on conflict (id) do update set role = 'gestor', active = true;
+   ```
 
 No primeiro acesso do gestor, o sistema cria os cômodos e as tarefas da planilha. Se o navegador tinha dados da versão anterior, que guardava tudo localmente, os cômodos, tarefas e listas dessa versão são aproveitados. As ASGs precisam ser cadastradas de novo, porque as senhas antigas ficavam só no aparelho.
 

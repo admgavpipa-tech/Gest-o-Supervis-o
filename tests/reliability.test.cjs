@@ -202,3 +202,30 @@ test('caixa de valor fixo: a sobra passa para o mês seguinte e a reposição co
  f.run(`view.cashMonth='2026-12'`);const h=f.run('oCash()');assert.match(h,/Saldo anterior/);assert.match(h,/reposto em 05\/12\/2026/);assert.match(h,/Registrar reposição/);
  f.run(`view.cashMonth='2027-01'`);assert.match(f.run('oCash()'),/Falta repor R\$\s?300,00/);
  f.run(`db.users[0].role='analista'`);assert.doesNotMatch(f.run('oCash()'),/data-action="adm-refill-new"/,'analista não registra reposição')});
+test('segurança: texto digitado com código nunca vira HTML em nenhuma tela ou janela da área administrativa',()=>{const f=fixture();
+ const X='"\'><img src=x onerror=alert(1)><script>alert(2)</script>';f.run(`globalThis.X=${JSON.stringify(X)}`);
+ f.run(`var d=today(),m=d.slice(0,7),ts=d+'T12:00:00Z';db.users=[{id:'u',name:'Gestor'+X,role:'gestor',active:true},{id:'a',name:'Ana'+X,role:'contratos',active:true},{id:'e',name:'Eli'+X,role:'analista',active:true}];
+ const file={path:'p/'+X,name:'nota'+X+'.pdf',by:'Quem'+X,at:ts,size:10};const log=[{at:ts,by:'Q'+X,text:'mudou'+X}],cm=[{at:ts,by:'B'+X,text:'c'+X},{at:ts,by:'S'+X,text:'s'+X,sys:true}];
+ const it=(id,kind,data,by='u')=>({id,kind,data,created_at:ts,updated_at:ts,created_by:by,created_by_name:'Autor'+X,updated_by_name:'Ed'+X});
+ adm=[it('t1','tarefa',{title:'T'+X,notes:'N'+X,assignees:['u','a','e'],pending:['e'],answers:[{id:'a',name:'Ana'+X,ok:false}],repeat:{type:'daily',every:1},start:d,log},'a'),
+  it('t2','tarefa',{title:'P'+X,mode:'pontual',due:'2020-01-01',assignees:['a'],log}),it('tf','tarefa_feita',{task:'t1',date:d,title:'T'+X}),
+  it('x1','tarefa_transf',{task:'t2',title:'P'+X,date:d,from:'a',to:'u',status:'pendente',note:X},'a'),it('x2','tarefa_transf',{task:'t1',title:'T'+X,date:d,from:'e',to:'a',status:'recusada',answeredAt:ts},'u'),
+  it('ch','chamado',{number:'1'+X,openedAt:d,description:'D'+X,status:'aberto',log}),
+  it('co','contrato',{cliente:'C'+X,aprovador:'A'+X,dataVenda:d,turno:'DIURNO',cotas:1,lancamento:{name:'L'+X,id:'a'},audit:{date:d,by:'Au'+X},checks:{erro:{level:'grave',note:'n'+X},uau:{level:'medio',note:'m'+X}},log}),
+  it('pa','parceiro',{name:'Par'+X,type:'parceiro',types:['parceiro','alimentacao'],info:'i'+X,since:'2020-01'}),
+  it('no','nota',{partner:'pa',month:m,type:'parceiro',number:'9'+X,obs:'o'+X,problem:{text:'p'+X},steps:{recebida:{date:d,reason:X},vouchers:{date:d,file}},log}),
+  it('no2','nota',{partner:'pa',month:m,type:'parceiro',number:'8'+X,steps:{recebida:{date:d}}}),
+  it('pe','pedido',{month:m,supplier:'F'+X,arrivedAt:d,invoiceAt:d,zeevAt:d,payAt:d,status:'nao_conforme',issues:'i'+X,invoiceFile:file,comments:cm,log}),
+  it('cx','caixa',{name:'Cx'+X,payer:'Pg'+X,payerDoc:'1'+X,city:'Ci'+X,teams:[{id:'a1',name:'Eq'+X,amount:1000},{id:'b1',name:'Eq2'+X,amount:1000}]}),
+  it('pg','pagamento',{caixa:'cx',team:'a1',month:m,date:d,recipient:'R'+X,recipientDoc:'9'+X,value:10,action:'Ac'+X,obs:'Ob'+X,docFile:file,log}),
+  it('rp','reposicao',{caixa:'cx',team:'a1',date:d,value:50,note:'Nt'+X})];
+ view.cash='cx';view.cashMonth=m;view.order='pe';view.noteMonth=m;view.contractMonth=m;globalThis.__out=[];openModal=x=>__out.push(x);`);
+ const bad=h=>/<img src=x|<script>alert/i.test(String(h));
+ const views=['oHub()','oTasks()','oTasksManager()','oTickets()','oNotes()','oPartners()','oOrders()','oOrder()','oCash()','oContracts()','gHome()','teamToday(today())','incomingHtml()','orderInvoiceHtml(admById("pe"))','payDocHtml(admById("pg"))','vfileHtml(admById("no").data.steps.vouchers.file)',
+  'receiptHtml(admById("pg"))','JSON.stringify(admNews().map(x=>x.html))'];
+ const dialogs=['noteDialog("pa","parceiro","no")','noteDialog("pa","parceiro",null,true)','payDialog(admById("pg"))','refillDialog(admById("cx"))','cashDialog(admById("cx"))','orderDialog(admById("pe"))','orderStepDialog(admById("pe"),"zeevAt")','transferDialog("t1",today(),"a")',
+  'historyDialog(admById("pg"))','historyDialog(admById("no"))','admTaskDialog(admById("t1"))','ticketDialog(admById("ch"))','partnerDialog(admById("pa"))','contractDialog(admById("co"))','auditDialog(admById("co"))'];
+ for(const role of ['gestor','contratos','analista']){f.run(`db.users[0].role='${role}'`);
+  for(const v of views){let h;try{h=f.run(v)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(v+': '+e.message)}assert.ok(!bad(h),`${role} · ${v} deixou passar código`)}}
+ f.run(`db.users[0].role='gestor'`);
+ for(const d of dialogs){f.run('__out.length=0');try{f.run(d)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(d+': '+e.message)}const h=f.run('__out.join("")');assert.ok(!bad(h),`${d} deixou passar código`)}});

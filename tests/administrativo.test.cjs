@@ -78,7 +78,14 @@ test('banco: área administrativa',async t=>{
  await t.test('reposição do caixa: só a gestão registra; quem cuida dos caixas vê',async()=>{await actor(ids.gestor);const r=await add('reposicao',{caixa:'c',value:300,date:'2026-12-02'});assert.equal(r.created_by,ids.gestor);
   await actor(ids.analista);assert.equal(await n('reposicao'),1);await assert.rejects(()=>add('reposicao',{value:1}),/row-level security/);await db.query('delete from adm_items where id=$1',[r.id]);await db.query(`update adm_items set data=data||'{"value":9}' where id=$1`,[r.id]);
   await owner();assert.equal((await db.query('select data->>$2 v from adm_items where id=$1',[r.id,'value'])).rows[0].v,'300','analista não altera nem apaga');await actor(ids.garcom);assert.equal(await n('reposicao'),0)});
- await t.test('privacidade: e-mail só para a gestão e a própria pessoa; sem login nada é lido; gestor automático não volta',async()=>{
+ await t.test('auditoria: toda tabela com RLS, nada liberado sem login, arquivos privados',async()=>{await owner();const q=async s=>(await db.query(s)).rows;
+  assert.deepEqual(await q(`select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and relkind='r' and not relrowsecurity`),[],'tabela sem RLS');
+  assert.deepEqual(await q(`select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and relkind='r' and (has_table_privilege('anon',c.oid,'select') or has_table_privilege('anon',c.oid,'insert') or has_table_privilege('anon',c.oid,'update') or has_table_privilege('anon',c.oid,'delete'))`),[],'tabela aberta sem login');
+  assert.deepEqual(await q(`select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and has_function_privilege('anon',p.oid,'execute')`),[],'função aberta sem login');
+  assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prosecdef and not exists(select 1 from unnest(coalesce(proconfig,'{}'::text[])) c where c like 'search_path=%')`),[],'security definer sem search_path');
+  assert.deepEqual(await q(`select id from storage.buckets where public`),[],'bucket público');
+  assert.deepEqual(await q(`select policyname from pg_policies where schemaname in ('public','storage') and not ('authenticated'=any(roles))`),[],'política sem login')});
+ await t.test('privacidade: e-mail só para a gestão e a própria pessoa; sem login nada é lido; sem regra de gestor automático',async()=>{
   for(const who of ['garcom','analista','contratos']){await actor(ids[who]);await assert.rejects(()=>db.query('select email from profiles'),/permission denied/,who+' não lê e-mails');await assert.rejects(()=>db.query('select * from profiles'),/permission denied/);
    if(who!=='contratos')assert.ok((await db.query('select id,name,role from profiles')).rows.length>3,who+' ainda vê nomes');const m=(await db.query('select * from gav_profile_emails()')).rows;assert.deepEqual(m.map(x=>x.id),[ids[who]],who+' recebe só o próprio e-mail')}
   await owner();await db.query(`insert into records(key,data,date) values('k1','{}','2026-11-25') on conflict do nothing`);await db.query(`insert into storage.objects(bucket_id,name) values('fotos','x/1.jpg')`);
@@ -88,7 +95,8 @@ test('banco: área administrativa',async t=>{
   await db.query(`update profiles set name='Pessoa gestor' where id=$1`,[ids.gestor]);
   await owner();await db.exec('set role anon');for(const tb of ['profiles','app_state','records','counts','adm_items'])await assert.rejects(()=>db.query(`select 1 from ${tb} limit 1`),/permission denied/,'anon '+tb);
   await assert.rejects(()=>db.query('select * from gav_profile_emails()'),/permission denied/);
-  await owner();const intruso='a7777777-7777-4777-8777-777777777777';await db.query(`insert into auth.users(id,email) values($1,'gestor@empresa.com.br')`,[intruso]);
-  assert.equal((await db.query('select count(*)::int n from profiles where id=$1',[intruso])).rows[0].n,0,'com gestão ativa, o e-mail do primeiro gestor não vira gestor')});
+  await owner();const intruso='a7777777-7777-4777-8777-777777777777';await db.query(`insert into auth.users(id,email) values($1,'qualquer@empresa.com.br')`,[intruso]);
+  assert.equal((await db.query('select count(*)::int n from profiles where id=$1',[intruso])).rows[0].n,0,'login novo não vira perfil sozinho');
+  assert.equal((await db.query(`select count(*)::int n from pg_trigger where tgname='gav_first_manager'`)).rows[0].n,0,'regra do primeiro gestor removida')});
  }finally{await db.close()}
 });

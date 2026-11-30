@@ -263,15 +263,16 @@ drop policy if exists "caixas: envio" on storage.objects;
 create policy "caixas: envio" on storage.objects for insert to authenticated with check (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
 drop policy if exists "caixas: exclusão" on storage.objects;
 create policy "caixas: exclusão" on storage.objects for delete to authenticated using (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
--- Primeiro gestor automático só enquanto não existir nenhuma gestão ativa (evita que alguém assuma esse e-mail depois).
-create or replace function public.gav_first_manager() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  if lower(new.email) = 'gestor@empresa.com.br'
-     and not exists(select 1 from public.profiles where role = 'gestor' and active and not archived) then
-    insert into public.profiles(id, name, email, role) values (new.id, 'Carlos Santos', lower(new.email), 'gestor')
-    on conflict (id) do update set role = 'gestor', active = true;
-  end if;
-  return new;
+-- Nenhuma função do app pode ser chamada sem login. Quem tem login continua com o que já tinha.
+do $$ declare f record; logged boolean; begin
+  for f in select p.oid, p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and (p.proname like 'gav%' or p.proname in ('is_member','is_manager','admin_set_login','admin_delete_user')) loop
+    logged := has_function_privilege('authenticated', f.oid, 'execute');
+    execute format('revoke execute on function %s from public, anon', f.sig);
+    if logged then execute format('grant execute on function %s to authenticated', f.sig); end if;
+  end loop;
 end $$;
+-- Primeiro gestor: sem e-mail fixo no código (o repositório é público). A gestão já existe; remove a regra antiga.
+drop trigger if exists gav_first_manager on auth.users;
+drop function if exists public.gav_first_manager();
 commit;
