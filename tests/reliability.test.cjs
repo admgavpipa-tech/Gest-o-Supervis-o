@@ -229,3 +229,6 @@ test('segurança: texto digitado com código nunca vira HTML em nenhuma tela ou 
   for(const v of views){let h;try{h=f.run(v)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(v+': '+e.message)}assert.ok(!bad(h),`${role} · ${v} deixou passar código`)}}
  f.run(`db.users[0].role='gestor'`);
  for(const d of dialogs){f.run('__out.length=0');try{f.run(d)}catch(e){if(/is not defined/.test(e.message))continue;throw new Error(d+': '+e.message)}const h=f.run('__out.join("")');assert.ok(!bad(h),`${d} deixou passar código`)}});
+test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
+ assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
+ const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});

@@ -90,6 +90,8 @@ test('banco: área administrativa',async t=>{
   assert.deepEqual(exposed,rpc,'só as ações do app ficam como SECURITY DEFINER chamáveis (o resto vai para o schema private)');
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists(select 1 from unnest(coalesce(proconfig,'{}'::text[])) c where c like 'search_path=%')`),[],'função sem search_path');
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prorettype='trigger'::regtype and has_function_privilege('authenticated',p.oid,'execute')`),[],'função de gatilho chamável')});
+ await t.test('senha definida pela gestão também precisa ser forte',async()=>{await actor(ids.gestor);
+  for(const w of ['abc123','abcdefgh','12345678'])await assert.rejects(()=>db.query('select admin_set_login($1,null,$2)',[ids.analista,w]),/8 caracteres, com letras e números/,w)});
  await t.test('privacidade: e-mail só para a gestão e a própria pessoa; sem login nada é lido; sem regra de gestor automático',async()=>{
   for(const who of ['garcom','analista','contratos']){await actor(ids[who]);await assert.rejects(()=>db.query('select email from profiles'),/permission denied/,who+' não lê e-mails');await assert.rejects(()=>db.query('select * from profiles'),/permission denied/);
    if(who!=='contratos')assert.ok((await db.query('select id,name,role from profiles')).rows.length>3,who+' ainda vê nomes');const m=(await db.query('select * from gav_profile_emails()')).rows;assert.deepEqual(m.map(x=>x.id),[ids[who]],who+' recebe só o próprio e-mail')}

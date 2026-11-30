@@ -847,6 +847,25 @@ drop policy if exists "caixas: envio" on storage.objects;
 create policy "caixas: envio" on storage.objects for insert to authenticated with check (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
 drop policy if exists "caixas: exclusão" on storage.objects;
 create policy "caixas: exclusão" on storage.objects for delete to authenticated using (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
+-- Senha definida pela gestão segue a mesma regra do login: pelo menos 8 caracteres, com letras e números.
+create or replace function public.admin_set_login(target uuid, new_email text default null, new_password text default null)
+returns void language plpgsql security definer set search_path = public, auth, extensions as $$
+begin
+  if not public.is_manager() then raise exception 'Somente a gestão pode alterar acessos.'; end if;
+  if new_password is not null and new_password <> '' and (length(new_password) < 8 or new_password !~ '[A-Za-z]' or new_password !~ '[0-9]') then
+    raise exception 'A senha precisa ter pelo menos 8 caracteres, com letras e números.' using errcode = '22023';
+  end if;
+  if new_email is not null and new_email <> '' then
+    update auth.users set email = lower(new_email), updated_at = now() where id = target;
+    update auth.identities set identity_data = identity_data || jsonb_build_object('email', lower(new_email)) where user_id = target and provider = 'email';
+  end if;
+  if new_password is not null and new_password <> '' then
+    update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')), updated_at = now() where id = target;
+  end if;
+  update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = target;
+end $$;
+revoke all on function public.admin_set_login(uuid, text, text) from public, anon;
+grant execute on function public.admin_set_login(uuid, text, text) to authenticated;
 -- Nenhuma função do app pode ser chamada sem login. Quem tem login continua com o que já tinha.
 do $$ declare f record; logged boolean; begin
   for f in select p.oid, p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -82,7 +82,7 @@ Cada perfil vê só a própria parte; a gestão vê e configura tudo (Setores �
 - Textos digitados aparecem sempre como texto (nunca como código) em telas, recibos e relatórios.
 - Testes automáticos conferem a cada mudança: toda tabela com RLS, nada aberto sem login, arquivos privados e nenhum texto digitado virando código nas telas.
 - O repositório é público: não há e-mail, senha nem chave secreta no código. A chave do site é a “publishable”, que sozinha não lê nada.
-- Recomendado no painel do Supabase (Authentication): senha mínima de 8 caracteres e proteção contra senhas vazadas.
+- Senhas: pelo menos 8 caracteres, com letras e números — no Supabase (Authentication), nos formulários do app e também quando a gestão define a senha de alguém. A proteção contra senhas vazadas só existe no plano Pro.
 
 ## Como funciona
 
