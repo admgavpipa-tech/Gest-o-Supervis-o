@@ -504,3 +504,8 @@ details.team-day{border:1px solid var(--line);border-radius:14px;background:#fff
 .tr.up,.tr.down{color:var(--ink,#1d2433)}.br-flag{display:block;margin-top:2px;font-size:11.5px;font-weight:700}.br-flag.warn{color:#8a5a08}.br-flag.crit{color:#a3361f}@media(max-width:760px){.br-flag{display:none}}
 .buy-kpis strong em{font-size:16px;font-style:normal;color:var(--muted,#6b7280)}
 .br-flag{color:var(--muted,#6b7280)}.br-flag.crit{color:#a3361f}
+.qty-btn{display:inline-flex;align-items:center;gap:5px;padding:3px 6px;margin:-3px -6px;border:1px solid transparent;border-radius:8px;background:none;font:inherit;color:inherit;cursor:pointer}.qty-btn:hover,.qty-btn:focus-visible{border-color:#c9d3e3;background:#f3f6fb}
+.qty-btn .qty-ic{width:13px;height:13px;color:#9aa3b5;opacity:0;transition:opacity .15s}.qty-btn:hover .qty-ic,.qty-btn:focus-visible .qty-ic{opacity:1}@media(hover:none){.qty-btn .qty-ic{opacity:.6}}
+.qty-btn.edited{background:#fff4de;border-color:#f0d9b5}.qty-btn.edited .qty-ic{opacity:1;color:#8a5a08}
+.qty-now{padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#f5f6f8;font-size:18px;font-weight:700;color:var(--muted,#6b7280)}
+.qty-btn{margin:-3px 6px -3px -6px}

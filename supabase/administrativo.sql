@@ -282,6 +282,36 @@ begin
 end $$;
 revoke all on function public.admin_set_login(uuid, text, text) from public, anon;
 grant execute on function public.admin_set_login(uuid, text, text) to authenticated;
+-- Contagem do salão: a gestão corrige a quantidade de um item específico de uma contagem enviada.
+-- Fica no histórico da contagem (quem, quando, de quanto para quanto e o motivo).
+create or replace function public.gav_count_set_item(p_key text, p_item text, p_qty integer, p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare cur record; who text; old_qty integer; had boolean; new_items jsonb; saved record;
+begin
+  if not public.is_manager() then raise exception 'Somente a gestão pode alterar a contagem.' using errcode = '42501'; end if;
+  if p_qty is null or p_qty < 0 or p_qty > 1000000 then raise exception 'Quantidade inválida.' using errcode = '22023'; end if;
+  if length(trim(coalesce(p_item, ''))) = 0 or length(p_item) > 80 then raise exception 'Item inválido.' using errcode = '22023'; end if;
+  select * into cur from counts where key = p_key for update;
+  if not found then raise exception 'Contagem não encontrada.'; end if;
+  select exists(select 1 from jsonb_array_elements(cur.items) x where x->>'name' = p_item),
+         (select (x->>'qty')::integer from jsonb_array_elements(cur.items) x where x->>'name' = p_item limit 1)
+    into had, old_qty;
+  if had and old_qty = p_qty then return to_jsonb(cur); end if;
+  if had then
+    select jsonb_agg(case when x->>'name' = p_item then jsonb_set(x, '{qty}', to_jsonb(p_qty)) else x end order by o)
+      into new_items from jsonb_array_elements(cur.items) with ordinality t(x, o);
+  else
+    new_items := cur.items || jsonb_build_array(jsonb_build_object('name', p_item, 'qty', p_qty));
+  end if;
+  select name into who from profiles where id = auth.uid();
+  update counts set items = new_items, updated_at = now(),
+    history = coalesce(history, '[]'::jsonb) || jsonb_build_array(jsonb_build_object('status', 'gestao', 'item', p_item, 'from', old_qty, 'to', p_qty,
+      'reason', nullif(left(trim(coalesce(p_reason, '')), 200), ''), 'by', who, 'by_id', auth.uid(), 'at', now()))
+    where key = p_key returning * into saved;
+  return to_jsonb(saved);
+end $$;
+revoke all on function public.gav_count_set_item(text, text, integer, text) from public, anon;
+grant execute on function public.gav_count_set_item(text, text, integer, text) to authenticated;
 -- Nenhuma função do app pode ser chamada sem login. Quem tem login continua com o que já tinha.
 do $$ declare f record; logged boolean; begin
   for f in select p.oid, p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace

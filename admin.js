@@ -556,6 +556,7 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-history'&&x)return historyDialog(x);
  if(a==='adm-pay-del'&&x)return confirmDialog(`Cancelar o pagamento de ${brl(x.data.value)}?`,`${x.data.recipient} · ${x.data.action||''}. O valor volta para o saldo e o lançamento fica no histórico como cancelado.`,'Cancelar pagamento',async()=>{if(await admSave('pagamento',withLog(x.data,{...x.data,cancelled:{at:new Date().toISOString(),by:me().name}},'Cancelou o pagamento'),x.id)){closeModal();render();toast('Pagamento cancelado. Ele continua no histórico.')}});
  if(a==='adm-cash-export')return exportCash();
+ if(a==='adm-count-item'){if(!isManager())return;return countQtyDialog(b.dataset.key,b.dataset.item)}
  if(a==='buy-margin'){view.buyMargin=Number(b.dataset.v);render();return}
  if(a==='buy-copy'){const ok=await copyText(buyText());toast(ok===false?'Não foi possível copiar.':'Pedido copiado. É só colar no WhatsApp ou no e-mail.');return}
  if(a==='buy-export')return exportBuy();
@@ -572,6 +573,10 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
 /* ---------- Formulários ---------- */
 async function admSubmit(form,f,err){const kind=form.dataset.kind,id=form.dataset.id||null,x=id&&admById(id),btn=form.querySelector('button[type=submit]'),str=k=>String(f.get(k)??'').trim(),done=msg=>{closeModal();render();if(msg)toast(msg)};
  const lock=on=>{if(btn)btn.disabled=on};
+ if(kind==='count-item'){if(!isManager())return err('Só a gestão corrige a contagem.');const v=String(f.get('qty')??'').trim();if(!/^\d{1,7}$/.test(v))return err('Informe a quantidade (número inteiro, 0 ou mais).');
+  lock(true);const {data,error}=await sb.rpc('gav_count_set_item',{p_key:form.dataset.key,p_item:form.dataset.item,p_qty:Number(v),p_reason:str('reason')||null});lock(false);
+  if(error)return err(/gav_count_set_item|PGRST202/.test(error.message+error.code)?'Falta atualizar o banco: execute supabase/administrativo.sql.':error.message||'Não foi possível salvar.');
+  if(data&&data.key)counts[data.key]=data;done(`${form.dataset.item}: ${v}.`);return}
  if(kind==='reposicao'){if(!isManager())return err('Só a gestão registra reposição.');const v=parseMoney(str('value'));if(!Number.isFinite(v)||v<=0)return err('Informe o valor depositado.');if(!str('date'))return err('Informe a data do depósito.');
   lock(true);const ok=await admSave('reposicao',withLog(null,{caixa:form.dataset.caixa,team:str('team'),value:v,date:str('date'),note:str('note')},`Registrou reposição de ${brl(v)}`),null);lock(false);if(ok){view.cashMonth=str('date').slice(0,7);done(`Reposição de ${brl(v)} registrada.`)}return}
  if(kind==='tarefa_transf'){const to=str('to'),t=admById(form.dataset.task);if(!to||!t)return err('Escolha para quem transferir.');const u=userById(to);
@@ -800,3 +805,13 @@ async function exportBuy(){const {P,ed}=buyCurrent();let X;try{toast('Gerando a 
  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=`pedido-salao-${P.next}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);toast('Planilha do pedido baixada.')}
 document.addEventListener('input',e=>{const i=e.target;if(!(i instanceof HTMLInputElement)||!i.hasAttribute('data-buy-item'))return;const {P}=buyCurrent(),ed=buyEdits(P.next),r=P.rows.find(x=>x.name===i.dataset.buyItem);
  if(i.value===''||Number(i.value)===r?.suggest)delete ed[i.dataset.buyItem];else ed[i.dataset.buyItem]=Math.max(0,Math.round(Number(i.value)||0));try{localStorage.setItem(buyKey(P.next),JSON.stringify(ed))}catch(err){}});
+
+// Contagem do salão: a gestão corrige a quantidade de um item específico (fica no histórico da contagem).
+function countQtyDialog(key,item){const c=counts[key];if(!c)return;const it=(c.items||[]).find(x=>x.name===item),hist=(c.history||[]).filter(h=>h.status==='gestao'&&h.item===item).slice().reverse();
+ openModal(modalHead('Corrigir item')+`<p class="subtitle"><b>${esc(item)}</b><br>Contagem ${c.shift==='NOITE'?'da noite':'do dia'} de ${dateBR(c.date)} · por ${esc(c.waiter_name||'')}</p>
+ <form id="adm-form" data-kind="count-item" data-key="${esc(key)}" data-item="${esc(item)}" autocomplete="off">
+ <div class="field-grid"><div class="field"><span>Valor atual</span><div class="qty-now">${it?.qty??'–'}</div></div><label class="field"><span>Valor correto</span><input name="qty" type="number" min="0" max="1000000" step="1" inputmode="numeric" required value="${it?.qty??''}" autofocus></label></div>
+ <label class="field"><span>Motivo <em>(opcional)</em></span><input name="reason" maxlength="200" placeholder="Ex.: garçom digitou 10 em vez de 12"></label>
+ <p class="micro">A mudança vale na hora para relatórios, variação e pedido do mês, e fica registrada no histórico da contagem.</p>
+ <p class="form-error" role="alert"></p><button class="button" type="submit">Salvar correção</button></form>
+ ${hist.length?`<div class="section-title"><h2>Ajustes deste item</h2></div><div class="history">${hist.map(h=>`<p><span>${h.from??'–'} → <b>${h.to}</b>${h.reason?' · '+esc(h.reason):''}</span><small>${esc(h.by||'')} · ${dateBR(h.at)} às ${timeOf(h.at)}</small></p>`).join('')}</div>`:''}`)}
