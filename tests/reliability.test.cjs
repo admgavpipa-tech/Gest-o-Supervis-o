@@ -252,3 +252,6 @@ test('pedido do mês: item zerado no mês usa a média anterior; sem histórico,
  const coca=r.find(x=>x.name==='COCA LATA'),novo=r.find(x=>x.name==='NOVO');
  assert.equal(coca.source,'anterior');assert.equal(coca.rate,2,'média de quando tinha estoque');assert.ok(coca.suggest>0);
  assert.equal(novo.source,'sem-base');assert.equal(novo.suggest,null);assert.match(f.run('gBuy()'),/defina a quantidade/i)});
+test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{const f=fixture(),html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');
+ const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-buy'));
+ for(const k of keys)assert.ok(html.includes(`a==='${k}'`),`botão ${k} sem ação de abrir`)});
