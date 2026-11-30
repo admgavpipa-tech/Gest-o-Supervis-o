@@ -319,3 +319,14 @@ test('tarefa de uma vez só já feita sai de "Todas as tarefas" e continua no di
  {id:'f1',kind:'tarefa_feita',data:{task:'o1',date:y},created_at:y+'T15:00:00Z',created_by_name:'Ana'}]`);
  const h=f.run('oTasksManager()'),todas=h.slice(h.indexOf('Todas as tarefas'));assert.doesNotMatch(todas,/AUDITORIA UNICA/);assert.match(todas,/AINDA NAO FEITA/);assert.match(todas,/CHECKLIST DIARIO/);
  f.run(`view.admDay=addDays(today(),-1)`);const ontem=f.run('oTasksManager()');assert.match(ontem.slice(0,ontem.indexOf('Todas as tarefas')),/AUDITORIA UNICA/,'aparece feita no dia')});
+test('tarefa de várias pessoas concluída fica só com quem concluiu; tarefa de uma pessoa concluída por colega continua com o dono',()=>{const f=fixture();
+ f.run(`var d=today();db.users=[{id:'g',name:'Carlos',role:'gestor',active:true},{id:'a',name:'Ana',role:'contratos',active:true},{id:'e',name:'Elisa',role:'contratos',active:true},{id:'i',name:'Iris',role:'analista',active:true}];authId='g';
+ adm=[{id:'all',kind:'tarefa',data:{title:'RONDA NA SALA',assignees:['a','e','i'],repeat:{type:'daily',every:1},start:d},created_at:d+'T09:00:00Z',created_by:'g'},
+  {id:'solo',kind:'tarefa',data:{title:'RELATORIO DA ANA',assignees:['a'],repeat:{type:'daily',every:1},start:d},created_at:d+'T09:00:00Z',created_by:'g'},
+  {id:'f1',kind:'tarefa_feita',data:{task:'all',date:d},created_at:d+'T17:48:00Z',created_by:'g',created_by_name:'Carlos'},
+  {id:'f2',kind:'tarefa_feita',data:{task:'solo',date:d},created_at:d+'T18:00:00Z',created_by:'e',created_by_name:'Elisa'}]`);
+ const ids=w=>JSON.parse(f.run(`JSON.stringify(admTasksFor(today(),'${w}').map(t=>t.id))`));
+ assert.deepEqual(ids('a'),['solo'],'Ana: a de todos sumiu (Carlos concluiu); a dela continua, feita pela Elisa');
+ assert.deepEqual(ids('e'),[],'Elisa: não ganha a tarefa da Ana que ela concluiu');assert.deepEqual(ids('i'),[]);assert.deepEqual(ids('g'),['all'],'Carlos fica com a de todos que concluiu');
+ const h=f.run('oTasksManager()');const sec=n=>{const i=h.indexOf(`<h2>${n}</h2>`);return i<0?'':h.slice(i,h.indexOf('<div class="section-title">',i+5))};
+ assert.match(sec('Carlos'),/RONDA NA SALA/);assert.doesNotMatch(sec('Elisa'),/RONDA/);assert.match(sec('Ana'),/RELATORIO DA ANA[\s\S]*Feita por Elisa/)});
