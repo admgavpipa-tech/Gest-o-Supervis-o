@@ -858,16 +858,23 @@ do $$ declare f record; logged boolean; begin
 end $$;
 -- Endurecimento pedido pelo Security Advisor do Supabase:
 -- 1) Toda função do public com search_path fixo.
+--    Só as funções do app (gav_*, is_member, is_manager, admin_*); funções de extensões ficam como estão.
 do $$ declare f record; begin
   for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-           where n.nspname = 'public' and not exists(select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c where c like 'search_path=%') loop
-    execute format('alter function %s set search_path = public', f.sig);
+           where n.nspname = 'public' and (p.proname like 'gav%' or p.proname in ('is_member','is_manager','admin_set_login','admin_delete_user'))
+             and not exists(select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+             and not exists(select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c where c like 'search_path=%') loop
+    begin execute format('alter function %s set search_path = public', f.sig);
+    exception when others then raise notice 'search_path não ajustado em %: %', f.sig, sqlerrm; end;
   end loop;
 end $$;
 -- 2) Funções de gatilho não são chamadas por ninguém (o gatilho dispara sozinho).
-revoke execute on function public.gav_adm_stamp() from public, anon, authenticated;
-revoke execute on function public.gav_adm_task_guard() from public, anon, authenticated;
-do $$ begin revoke execute on function public.gav_config_history() from public, anon, authenticated; exception when undefined_function then null; end $$;
+do $$ declare f record; begin
+  for f in select p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+           where n.nspname = 'public' and p.prorettype = 'trigger'::regtype and p.proname like 'gav%' loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f.sig);
+  end loop;
+end $$;
 -- 3) As verificações de permissão usadas pelas regras de acesso ficam no schema "private", que a API não expõe.
 --    No public fica só uma ponte simples (sem privilégio especial) com o mesmo nome, então as regras continuam iguais.
 create schema if not exists private;
