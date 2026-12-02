@@ -247,6 +247,13 @@ test('notificação já entregue no aparelho não se repete no popup do app; o q
  const h=f.run('__m.join("")');assert.match(h,/Para aceitar/);assert.doesNotMatch(h,/Nova informativa/);
  f.run(`__m.length=0;showAdmNews()`);assert.equal(f.run('__m.length'),0,'não reaparece');
  f.run(`localStorage.setItem(newsKey(),'[]');pushInfo={state:'off'};showAdmNews()`);assert.match(f.run('__m.join("")'),/Nova informativa/,'sem notificação no aparelho, o popup mostra tudo')});
+test('atrasada de tarefa com várias pessoas aparece uma vez só na visão da gestão',()=>{const f=fixture();
+ f.run(`var d=today(),ts=addDays(d,-3)+'T12:00:00Z';db.users=[{id:'u',name:'Carlos',role:'gestor',active:true},{id:'f',name:'Francisco',role:'analista',active:true}];
+ adm=[{id:'t1',kind:'tarefa',data:{title:'Nota Lava-Jato',assignees:['f','u'],repeat:{type:'once'},start:addDays(d,-1)},created_at:ts,created_by:'u',created_by_name:'Carlos'},
+  {id:'t2',kind:'tarefa',data:{title:'Pontual vencida',mode:'pontual',due:addDays(d,-1),assignees:['f','u']},created_at:ts,created_by:'u',created_by_name:'Carlos'}];view.admDay=null;view.taskPerson=null;`);
+ const h=f.run('oTasksManager()'),late=h.split('<h2>Atrasadas</h2>')[1].split('section-title')[0];
+ const rows=late.split('class="adm-task').slice(1);assert.equal(rows.length,2,'duas tarefas, uma linha cada');assert.equal(rows.filter(r=>/<strong>Nota Lava-Jato/.test(r)).length,1);assert.equal(rows.filter(r=>/<strong>Pontual vencida/.test(r)).length,1);
+ assert.match(h,/<h2>Atrasadas<\/h2><small>2<\/small>/)});
 test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
  assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
  const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});
