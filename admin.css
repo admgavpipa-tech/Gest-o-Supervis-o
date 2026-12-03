@@ -603,3 +603,6 @@ details.team-day{border:1px solid var(--line);border-radius:14px;background:#fff
 .empty .button{display:inline-flex;width:auto;min-height:44px;padding:10px 18px;margin-top:14px;font-size:14px}.empty .button svg{display:inline;width:18px;height:18px;margin:0;color:currentColor}
 .st-empty{background:#fff;border:1px dashed #cfd6e0;border-radius:14px;margin-top:6px}
 @media(max-width:560px){.st-mode{flex-direction:column;align-items:center;text-align:center;gap:4px;padding:10px 6px;min-height:0}.st-mode small{display:none}.st-mode b{font-size:13px}}
+.push-daily{justify-content:space-between;flex-wrap:wrap;cursor:default}.push-daily label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.push-daily .push-time{gap:6px;color:var(--muted)}.push-daily .push-time input{width:auto;height:40px;border:1px solid #d6dce5;border-radius:10px;padding:0 10px;font-size:15px;font-weight:600;color:var(--navy);background:#fff}
+.push-daily .push-time.off{opacity:.5}

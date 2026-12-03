@@ -4,7 +4,7 @@
 -- Como funciona:
 --  * cada aparelho que ativa as notificações fica registrado em push_subs, ligado a quem está logado;
 --  * quando algo acontece (tarefa nova, transferência, pagamento, cadastro...), um gatilho põe o aviso em push_queue;
---  * a função gav-push (Edge Function) pega a fila e entrega nos aparelhos; de manhã, manda o "bom dia" com o resumo.
+--  * a função gav-push (Edge Function) pega a fila e entrega nos aparelhos; no horário de cada um, manda o resumo do dia.
 -- Ninguém do app lê essas tabelas diretamente: só a função do servidor (service_role) e as funções abaixo.
 begin;
 
@@ -17,6 +17,8 @@ create table if not exists public.push_subs(
   created_at timestamptz not null default now()
 );
 create index if not exists push_subs_user on public.push_subs(user_id);
+-- Horário do resumo do dia de cada pessoa (Brasília).
+alter table public.push_subs add column if not exists daily_at time not null default '07:30';
 
 create table if not exists public.push_queue(
   id bigserial primary key,
@@ -28,6 +30,8 @@ create table if not exists public.push_queue(
   created_at timestamptz not null default now(),
   sent_at timestamptz
 );
+-- Aviso só para um aparelho (o teste vai só para onde foi pedido).
+alter table public.push_queue add column if not exists endpoint text;
 create index if not exists push_queue_pending on public.push_queue(id) where sent_at is null;
 
 create table if not exists public.push_daily(
@@ -156,8 +160,9 @@ end $$;
 drop trigger if exists gav_push_count on public.counts;
 create trigger gav_push_count after update of correction on public.counts for each row execute function public.gav_push_count();
 
--- O aparelho de quem está logado: ativar, desativar, bom dia sim/não, teste e situação.
-create or replace function public.gav_push_device(p_op text, p_endpoint text default null, p_p256dh text default null, p_auth text default null, p_daily boolean default null)
+-- O aparelho de quem está logado: ativar, desativar, resumo do dia (sim/não e horário), teste e situação.
+drop function if exists public.gav_push_device(text, text, text, text, boolean);
+create or replace function public.gav_push_device(p_op text, p_endpoint text default null, p_p256dh text default null, p_auth text default null, p_daily boolean default null, p_time text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid();
 begin
@@ -167,38 +172,45 @@ begin
     if coalesce(p_endpoint, '') !~ '^https://' or length(p_endpoint) > 1000 or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{80,100}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{16,30}$' then
       raise exception 'Aparelho inválido para notificações.' using errcode = '22023'; end if;
     -- Um aparelho é de quem está logado nele agora.
-    insert into push_subs(endpoint, user_id, p256dh, auth, daily)
-      values (p_endpoint, me, p_p256dh, p_auth, coalesce(p_daily, (select bool_or(daily) from push_subs where user_id = me), true))
+    insert into push_subs(endpoint, user_id, p256dh, auth, daily, daily_at)
+      values (p_endpoint, me, p_p256dh, p_auth, coalesce(p_daily, (select bool_or(daily) from push_subs where user_id = me), true),
+              coalesce((select max(daily_at) from push_subs where user_id = me), time '07:30'))
       on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth,
-        daily = case when push_subs.user_id = excluded.user_id then push_subs.daily else excluded.daily end;
+        daily = case when push_subs.user_id = excluded.user_id then push_subs.daily else excluded.daily end,
+        daily_at = case when push_subs.user_id = excluded.user_id then push_subs.daily_at else excluded.daily_at end;
   elsif p_op = 'unsubscribe' then
     delete from push_subs where endpoint = p_endpoint and user_id = me;
   elsif p_op = 'daily' then
-    update push_subs set daily = coalesce(p_daily, true) where user_id = me;
+    if p_time is not null and p_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Horário inválido.' using errcode = '22023'; end if;
+    update push_subs set daily = coalesce(p_daily, daily), daily_at = coalesce(p_time::time, daily_at) where user_id = me;
   elsif p_op = 'test' then
-    if not exists(select 1 from push_subs where user_id = me) then raise exception 'Ative as notificações neste aparelho primeiro.'; end if;
-    insert into push_queue(user_id, title, body, go) values (me, 'Notificações ativadas ✓', 'É assim que os avisos do GAV vão chegar.', '');
+    if not exists(select 1 from push_subs where user_id = me and (p_endpoint is null or endpoint = p_endpoint)) then raise exception 'Ative as notificações neste aparelho primeiro.'; end if;
+    -- Um teste de cada vez: o novo substitui os que ainda não saíram (não empilha se a entrega atrasar).
+    delete from push_queue q where q.user_id = me and q.tag = 'teste' and q.sent_at is null;
+    insert into push_queue(user_id, title, body, go, tag, endpoint) values (me, 'Notificações ativadas ✓', 'É assim que os avisos do GAV vão chegar.', '', 'teste', p_endpoint);
   elsif p_op is distinct from 'status' then
     raise exception 'Operação inválida.' using errcode = '22023';
   end if;
   return jsonb_build_object('devices', (select count(*) from push_subs where user_id = me),
     'here', exists(select 1 from push_subs where user_id = me and endpoint = p_endpoint),
-    'daily', coalesce((select bool_or(daily) from push_subs where user_id = me), true));
+    'daily', coalesce((select bool_or(daily) from push_subs where user_id = me), true),
+    'time', coalesce(to_char((select max(daily_at) from push_subs where user_id = me), 'HH24:MI'), '07:30'));
 end $$;
 
 -- Só para a função do servidor: pega os avisos da fila (cada aviso sai uma vez, mesmo com duas execuções juntas).
+drop function if exists public.gav_push_claim();
 create or replace function public.gav_push_claim()
-returns table(id bigint, user_id uuid, title text, body text, go text, tag text)
+returns table(id bigint, user_id uuid, title text, body text, go text, tag text, endpoint text)
 language plpgsql security definer set search_path = public as $$
 begin
   delete from push_queue q where q.created_at < now() - interval '7 days';
   return query
     update push_queue q set sent_at = now()
     where q.id in (select x.id from push_queue x where x.sent_at is null and x.created_at > now() - interval '1 day' order by x.id limit 300 for update skip locked)
-    returning q.id, q.user_id, q.title, q.body, q.go, q.tag;
+    returning q.id, q.user_id, q.title, q.body, q.go, q.tag, q.endpoint;
 end $$;
 
--- A mesma regra de repetição do app (uma vez, diária, semanal, mensal), para o bom dia contar as tarefas de hoje.
+-- A mesma regra de repetição do app (uma vez, diária, semanal, mensal), para o resumo do dia contar as tarefas de hoje.
 create or replace function public.gav_push_occurs(p_start date, p_end date, r jsonb, d date) returns boolean
 language plpgsql immutable set search_path = public as $$
 declare t text := coalesce(r->>'type', 'once'); every int := greatest(1, coalesce(nullif(r->>'every', '')::int, 1)); dayn int; last int;
@@ -221,17 +233,16 @@ begin
   return false;
 end $$;
 
--- Só para a função do servidor: o "bom dia" de cada pessoa, uma vez por dia, a partir das 7h30 (horário de Brasília).
+-- Só para a função do servidor: o resumo do dia de cada pessoa, uma vez por dia, a partir do horário que ela escolheu (padrão 7h30, Brasília).
 create or replace function public.gav_push_daily_claim(p_now timestamptz default now())
 returns table(user_id uuid, title text, body text, go text)
 language plpgsql security definer set search_path = public as $$
 declare local timestamp := p_now at time zone 'America/Sao_Paulo'; d date := (p_now at time zone 'America/Sao_Paulo')::date;
   r record; parts text[]; n int; msg text; mods text[];
 begin
-  if local::time < time '07:30' then return; end if;
   for r in select p.id, p.name, p.role from profiles p
            where p.active and not p.archived and not coalesce(p.pending, false)
-             and exists(select 1 from push_subs s where s.user_id = p.id and s.daily)
+             and exists(select 1 from push_subs s where s.user_id = p.id and s.daily and s.daily_at <= local::time)
              and not exists(select 1 from push_daily x where x.user_id = p.id and x.day = d) loop
     insert into push_daily(user_id, day) values (r.id, d) on conflict do nothing;
     if not found then continue; end if;
@@ -271,7 +282,7 @@ begin
     elsif r.role = 'garcom' then msg := 'Hoje tem a contagem do dia e a da noite.';
     else msg := 'Toque para ver a sua lista de hoje.';
     end if;
-    user_id := r.id; title := 'Bom dia, ' || coalesce(nullif(split_part(trim(r.name), ' ', 1), ''), '') || '!'; body := msg; go := '';
+    user_id := r.id; title := case when local::time < time '12:00' then 'Bom dia, ' when local::time < time '18:00' then 'Boa tarde, ' else 'Boa noite, ' end || coalesce(nullif(split_part(trim(r.name), ' ', 1), ''), '') || '!'; body := msg; go := '';
     return next;
   end loop;
   delete from push_daily where day < d - 7;
@@ -287,8 +298,8 @@ revoke all on function public.gav_push_profile() from public, anon, authenticate
 revoke all on function public.gav_push_count() from public, anon, authenticated;
 revoke all on function public.gav_push_claim() from public, anon, authenticated;
 revoke all on function public.gav_push_daily_claim(timestamptz) from public, anon, authenticated;
-revoke all on function public.gav_push_device(text, text, text, text, boolean) from public, anon;
-grant execute on function public.gav_push_device(text, text, text, text, boolean) to authenticated;
+revoke all on function public.gav_push_device(text, text, text, text, boolean, text) from public, anon;
+grant execute on function public.gav_push_device(text, text, text, text, boolean, text) to authenticated;
 do $$ begin
   execute 'grant execute on function public.gav_push_claim() to service_role';
   execute 'grant execute on function public.gav_push_daily_claim(timestamptz) to service_role';

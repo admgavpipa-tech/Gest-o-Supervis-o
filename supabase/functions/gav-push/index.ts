@@ -4,7 +4,7 @@
 //
 // Pedidos aceitos (POST, corpo JSON):
 //   {"op":"key"}  devolve a chave pública para o aparelho se inscrever (cria as chaves na primeira vez);
-//   {"op":"run"}  entrega o que está na fila e, depois das 7h30, o "bom dia" (cada um, uma vez por dia).
+//   {"op":"run"}  entrega o que está na fila e o resumo do dia (cada um no horário que escolheu, uma vez por dia).
 // Nenhum dos dois revela dados nem permite escolher para quem enviar: só o banco decide o que vai para quem.
 // Sem bibliotecas externas: só a criptografia padrão (WebCrypto). Mesmo código roda no Deno (Supabase) e no Node (testes).
 
@@ -118,9 +118,9 @@ async function deliver(messages, keys) {
   const subs = await db(`push_subs?select=endpoint,p256dh,auth,user_id,daily&user_id=in.(${ids.join(',')})`);
   const subject = env('VAPID_SUBJECT') || 'https://admgavpipa-tech.github.io/Gest-o-Supervis-o/';
   let sent = 0;
-  await Promise.all(messages.flatMap((m) => subs.filter((s) => s.user_id === m.user_id && (!m.daily || s.daily)).map(async (s) => {
+  await Promise.all(messages.flatMap((m) => subs.filter((s) => s.user_id === m.user_id && (!m.daily || s.daily) && (!m.endpoint || s.endpoint === m.endpoint)).map(async (s) => {
     try {
-      // O bom dia vale até o fim da tarde: se o aparelho estava desligado às 7h30, aparece quando ligar (até umas 17h).
+      // O resumo vale por 10 horas: se o aparelho estava desligado no horário, aparece quando ligar.
       const status = await sendPush(s, { title: m.title, body: m.body, go: m.go || '', tag: m.tag || undefined }, keys, subject, fetch, m.daily ? 10 * 3600 : 86400);
       if (status === 404 || status === 410) await db(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'DELETE' });
       else if (status < 300) sent++;

@@ -23,7 +23,7 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  const ids={gestor:'b1111111-1111-4111-8111-111111111111',gestor2:'b6666666-6666-4666-8666-666666666666',analista:'b2222222-2222-4222-8222-222222222222',contratos:'b3333333-3333-4333-8333-333333333333',garcom:'b4444444-4444-4444-8444-444444444444',semaparelho:'b5555555-5555-4555-8555-555555555555'};
  const names={gestor:'Carlos Santos',gestor2:'Beatriz Lima',analista:'Ana Souza',contratos:'Cris Melo',garcom:'Bruno Dias',semaparelho:'Sem Aparelho'};
  const add=async(kind,data={})=>(await db.query('insert into adm_items(kind,data) values($1,$2) returning *',[kind,JSON.stringify(data)])).rows[0];
- const device=(op,extra={})=>db.query('select gav_push_device($1,$2,$3,$4,$5) r',[op,extra.endpoint??null,extra.p256dh??null,extra.auth??null,extra.daily??null]).then(r=>r.rows[0].r);
+ const device=(op,extra={})=>db.query('select gav_push_device($1,$2,$3,$4,$5,$6) r',[op,extra.endpoint??null,extra.p256dh??null,extra.auth??null,extra.daily??null,extra.time??null]).then(r=>r.rows[0].r);
  const queue=async()=>{await owner();const r=(await db.query('select user_id,title,body,go from push_queue where sent_at is null order by id')).rows;await db.query('update push_queue set sent_at=now() where sent_at is null');return r};
  const who=id=>Object.keys(ids).find(k=>ids[k]===id);
  await owner();
@@ -88,21 +88,33 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   await actor(ids.semaparelho);await assert.rejects(()=>device('test'),/primeiro/);
   await actor(ids.analista);await device('test');const q=await queue();assert.deepEqual(q.map(x=>who(x.user_id)),['analista'])});
 
+ await t.test('teste: só no aparelho que pediu e sem empilhar (ativar + testar = um aviso pendente)',async()=>{await queue();
+  await actor(ids.analista);await device('subscribe',{endpoint:'https://push.example/analista-pc',p256dh:P256DH,auth:AUTH});
+  await device('test',{endpoint:'https://push.example/analista'});await device('test',{endpoint:'https://push.example/analista'});await device('test',{endpoint:'https://push.example/analista'});
+  await owner();const pend=(await db.query("select user_id,endpoint,tag from push_queue where sent_at is null")).rows;
+  assert.equal(pend.length,1,'três toques seguidos: um aviso só');assert.equal(pend[0].endpoint,'https://push.example/analista');assert.equal(pend[0].tag,'teste');
+  await db.exec('set role service_role');const c=(await db.query('select * from gav_push_claim()')).rows;assert.equal(c[0].endpoint,'https://push.example/analista','a função entrega só nesse aparelho');await owner();
+  await actor(ids.analista);await assert.rejects(()=>device('test',{endpoint:'https://push.example/de-outro'}),/primeiro/);
+  await device('unsubscribe',{endpoint:'https://push.example/analista-pc'});await queue()});
+
  await t.test('fila: cada aviso sai uma vez',async()=>{await queue();await actor(ids.gestor);await add('tarefa',{title:'Uma vez',assignees:[ids.analista]});
   await owner();await db.exec('set role service_role');const a=(await db.query('select * from gav_push_claim()')).rows,b=(await db.query('select * from gav_push_claim()')).rows;
   assert.equal(a.length,1);assert.equal(a[0].title,'Nova tarefa para você');assert.equal(b.length,0);await owner()});
 
- await t.test('bom dia: só depois das 7h30, uma vez por dia, e respeita quem desligou',async()=>{await owner();
-  await actor(ids.contratos);await device('daily',{daily:false});await owner();
+ await t.test('resumo do dia: no horário de cada um (padrão 7h30), uma vez por dia, saudação pela hora e respeita quem desligou',async()=>{await owner();
+  await actor(ids.contratos);await device('daily',{daily:false});
+  await actor(ids.gestor2);await assert.rejects(()=>device('daily',{time:'25:00'}),/inválido/);let st=await device('daily',{time:'13:00'});assert.equal(st.time,'13:00');assert.equal(st.daily,true,'mudar o horário não desliga');await owner();
   await db.query(`update adm_items set data=data||'{"status":"pendente"}' where kind='pagamento'`);
   const claim=async iso=>{await owner();await db.exec('set role service_role');const r=(await db.query('select * from gav_push_daily_claim($1)',[iso])).rows;await owner();return r};
   assert.equal((await claim('2026-12-02T10:00:00Z')).length,0,'7h em Brasília: ainda não');
-  const r=await claim('2026-12-02T10:31:00Z');assert.deepEqual(r.map(x=>who(x.user_id)).sort(),['analista','garcom','gestor','gestor2'],'7h31: todos menos quem desligou');
+  const r=await claim('2026-12-02T10:31:00Z');assert.deepEqual(r.map(x=>who(x.user_id)).sort(),['analista','garcom','gestor'],'7h31: todos menos quem desligou e quem escolheu 13h');
   const g=r.find(x=>x.user_id===ids.gestor);assert.equal(g.title,'Bom dia, Carlos!');assert.match(g.body,/1 pagamento para transferir/);assert.match(g.body,/1 pedido com pendência/);
   assert.equal(r.find(x=>x.user_id===ids.garcom).body,'Hoje tem a contagem do dia e a da noite.');
   assert.match(r.find(x=>x.user_id===ids.analista).body,/para hoje|pontua|aceitar|pedido|Nenhuma/,'administrativo recebe o que está pendente');
-  assert.equal((await claim('2026-12-02T15:00:00Z')).length,0,'no mesmo dia não repete');
-  assert.equal((await claim('2026-12-03T11:00:00Z')).length,4,'no dia seguinte manda de novo')});
+  assert.equal((await claim('2026-12-02T15:00:00Z')).length,0,'no mesmo dia não repete (e 12h ainda não é o horário de quem escolheu 13h)');
+  const t=await claim('2026-12-02T16:01:00Z');assert.deepEqual(t.map(x=>who(x.user_id)),['gestor2']);assert.match(t[0].title,/^Boa tarde, /);
+  await actor(ids.gestor2);await device('daily',{time:'19:00'});await owner();
+  assert.equal((await claim('2026-12-03T11:00:00Z')).length,3,'no dia seguinte manda de novo');const n=await claim('2026-12-03T22:05:00Z');assert.match(n[0].title,/^Boa noite, /,'19h: boa noite')});
  }finally{await db.close()}
 });
 test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetição do app) e o que está pendente',async()=>{
