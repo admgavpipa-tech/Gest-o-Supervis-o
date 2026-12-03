@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=135f34c52b">
+<link rel="stylesheet" href="admin.css?v=dcc7609192">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -390,17 +390,35 @@ function homeInbox(){const d=today(),h=spHour(),items=[],add=(tone,area,ic,title
   {const rep=cashes().filter(c=>c.data.active!==false).map(c=>({c,s:cashSummary(c,m)})).filter(x=>x.s.due>0);if(rep.length)add('info','Administrativo · Caixas','wallet',rep.length===1?`Repor ${brl(rep[0].s.due)} no ${rep[0].c.data.name}`:`${rep.length} caixas para repor`,rep.map(x=>`${x.c.data.name}: falta ${brl(x.s.due)}`).join(' · '),'o-cash')}
   const up=unpaidPays();if(up.length)add('warn','Administrativo · Caixas','wallet',`${plural(up.length,'pagamento aguardando','pagamentos aguardando')} a sua transferência`,`${brl(up.reduce((a,p)=>a+Number(p.data.value||0),0))} · ${up.slice(0,2).map(p=>p.data.recipient).join(', ')}`,'o-cash')}
  return items}
+function homeAttention(items,incomplete){
+ const rank={late:0,warn:1,info:2};
+ const ordered=[...items].sort((a,b)=>(rank[a.tone]??3)-(rank[b.tone]??3));
+ const row=x=>`<button class="inbox-item ${x.tone}" data-action="${x.action}"><span class="inbox-ic">${icon(x.ic)}</span><span class="grow"><small>${esc(x.area)}</small><strong>${esc(x.title)}</strong>${x.detail?`<span>${esc(x.detail)}</span>`:''}</span>${icon('chevron','chevron')}</button>`;
+ const list=rows=>`<div class="inbox-list">${rows.map(row).join('')}</div>`;
+ const visible=ordered.slice(0,4),rest=ordered.slice(4);
+ const empty=incomplete?'Nenhuma ação identificada nos dados disponíveis.':'Nenhuma ação pendente agora.';
+ return `<section class="inbox home-attention" aria-labelledby="home-attention-title">
+  <div class="section-title"><h2 id="home-attention-title">Precisa de você</h2>${ordered.length?`<small>${plural(ordered.length,'aviso','avisos')}</small>`:''}</div>
+  ${incomplete?`<p class="notice warn home-partial">${icon('info')}<span>O resumo está incompleto. Há dados indisponíveis.</span></p>`:''}
+  ${visible.length?list(visible):`<div class="inbox-empty${incomplete?' partial':''}">${icon(incomplete?'info':'check')}<strong>${empty}</strong></div>`}
+  ${rest.length?`<details class="home-more"><summary>Mais ${plural(rest.length,'aviso','avisos')}</summary>${list(rest)}</details>`:''}
+ </section>`;
+}
 function gHome(){const all=allToday(),s=stats(all),n=s.total-s.pending,pc=s.total?Math.round(n/s.total*100):0,d=today(),items=homeInbox(),hasAdm=typeof admOf==='function';
  const sent=['DIA','NOITE'].filter(k=>countOf(d,k)),dropCard=()=>{const c=countOf(d,'NOITE')||countOf(d,'DIA'),prev=c&&prevCount(c);if(!c||!prev)return '';const x=countItems().map(n=>({n,v:qtyOf(c,n)!=null&&qtyOf(prev,n)!=null?qtyOf(c,n)-qtyOf(prev,n):null})).filter(x=>x.v<0).sort((a,b)=>a.v-b.v)[0];return x?`<span class="area-line">Maior queda: <b>${esc(x.n)}</b> ${varPill(x.v)}</span>`:''};
  const m=d.slice(0,7),cs=hasAdm?admOf('contrato').filter(c=>String(c.data.dataVenda||'').slice(0,7)===m):[],lv=k=>cs.filter(c=>contractLevel(c)===k).length,aud=cs.filter(c=>c.data.audit).length;
  const at=hasAdm?tasksOn(d):[],atDone=at.filter(t=>doneOf(t.id,d)).length;
  const card=(act,ic,area,big,sub,lines,wide)=>`<button class="area-card${wide?' wide':''}" data-action="${act}"><span class="area-top">${icon(ic)}${area}${icon('chevron','chevron')}</span><strong class="area-big">${big}</strong><span class="area-sub">${sub}</span>${lines}</button>`;
- return `<p class="eyebrow">${esc(longDate(d))}</p><h1>${greet(me().name)}</h1>
- <section class="inbox"><div class="section-title"><h2>Precisa de você</h2><small>${items.length||''}</small></div>
- ${items.length?`<div class="inbox-list">${items.map(x=>`<button class="inbox-item ${x.tone}" data-action="${x.action}"><span class="inbox-ic">${icon(x.ic)}</span><span class="grow"><small>${x.area}</small><strong>${esc(x.title)}</strong>${x.detail?`<span>${esc(x.detail)}</span>`:''}</span>${icon('chevron','chevron')}</button>`).join('')}</div>`:`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`}</section>
- <div class="section-title"><h2>Áreas</h2></div>
+ return `<header class="home-welcome">
+  <div><p class="eyebrow">${esc(longDate(d))}</p><h1>${greet(me().name)}</h1></div>
+  <button class="button compact" data-action="o-stock-out">${icon('plus')}Lançar no estoque</button>
+ </header>
+ <div class="home-overview">
+ ${homeAttention(items,Boolean(countsError||(hasAdm&&admError)||(typeof stError!=='undefined'&&stError)))}
+ <section class="home-areas" aria-labelledby="home-areas-title">
+ <div class="section-title"><h2 id="home-areas-title">Acompanhamento</h2></div>
  <div class="area-grid">
-  ${card('g-records','spray','Limpeza',`${pc}<small>%</small>`,`${n} de ${plural(s.total,'tarefa','tarefas')} hoje`,`<span class="dash-bar"><i style="width:${pc}%"></i></span>`)}
+  ${card('g-records','spray','Limpeza',s.total?`${pc}<small>%</small>`:'—',s.total?`${n} de ${plural(s.total,'tarefa','tarefas')} hoje`:'Sem tarefas programadas hoje',s.total?`<span class="dash-bar"><i style="width:${pc}%"></i></span>`:'')}
   ${card('g-counts','cloche','Salão',`${sent.length}<small>/2</small>`,'contagens de hoje',['DIA','NOITE'].map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `<span class="area-line ${c?'ok':''}">${icon(c?'check':'clock')}<b>${shiftLabel(k)}</b> ${c?`${esc(teamNames(c))} · ${countTime(c)}`:p?`${esc(shortName(p.waiter_name))} contando`:'pendente'}</span>`}).join('')+dropCard())}
   ${hasAdm?(()=>{const late=lateTasks().length+pontualLate().length,ns=NOTE_TYPES.map(([t])=>noteSummary(t,m)),np=ns.reduce((a,x)=>a+x.pend+x.prob,0),nl=ns.reduce((a,x)=>a+x.launched,0),nd=ns.reduce((a,x)=>a+x.due,0),oo=openOrders().length,cx=cashes().filter(c=>c.data.active!==false),r=(act,ic,l,v,cls='')=>`<button class="adm-line ${cls}" data-action="${act}">${icon(ic)}<span>${l}</span><b>${v}</b></button>`;
   return `<div class="area-card wide adm-card"><button class="area-top" data-action="o-hub">${icon('briefcase')}Administrativo${icon('chevron','chevron')}</button><div class="adm-lines">
@@ -411,7 +429,7 @@ function gHome(){const all=allToday(),s=stats(all),n=s.total-s.pending,pc=s.tota
   ${r('o-tickets','ticket','Chamados em aberto',`${ticketsOpen().length}`)}
   ${cx.length?cx.map(c=>{const sm=cashSummary(c,m);return r('o-cash','wallet',esc(c.data.name),`saldo ${brl(sm.left)}`,sm.left<0?'warn':'')}).join(''):r('o-cash','wallet','Caixas','nenhum configurado')}
   </div></div>`})():''}
- </div>`}
+ </div></section></div>`}
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function gRooms(){const q=norm(view.query).trim(),hit=t=>norm(`${t.title} ${t.instructions} ${t.materials}`).includes(q),found=q?db.tasks.filter(hit).sort(byName):[],rooms=db.rooms.filter(r=>!q||norm(r.name).includes(q)||found.some(t=>t.roomId===r.id)).sort(byName);
  return sectorTabs('limpeza')+''+pageHead('Limpeza','Cômodos','O que fazer em cada cômodo. Depois, coloque as tarefas nas listas.',headBtn('new-room','Novo cômodo'))+`<div class="search">${icon('search')}<input id="room-search" type="search" value="${esc(view.query)}" placeholder="Buscar cômodo ou tarefa" aria-label="Buscar cômodo ou tarefa"></div>
@@ -892,7 +910,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="reliability.js?v=e6ebf1ea42"></script>
 <script src="admin.js?v=9812e4d663"></script>
-<script src="estoque.js?v=021746631d"></script>
+<script src="estoque.js?v=b520e8ed39"></script>
 <script src="avisos.js?v=77e92b9abd"></script>
 <script>document.title=operationName;render();boot();</script>
 </body></html>

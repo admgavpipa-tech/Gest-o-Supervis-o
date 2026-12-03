@@ -148,16 +148,21 @@ function clearStockDraft(mode,stock){
  for(const it of stActive(stock))delete draft[it.id];
  stDraftSave();
 }
-function stFootHtml(){const mode=stMode(),p=stPicked(mode),[,,btn]=ST_MODES.find(m=>m[0]===mode);const one=p.length===1;return p.length?`<span><b>${plural(p.length,'item','itens')}</b> ${mode==='ajuste'?(one?'conferido':'conferidos'):(one?'marcado':'marcados')}</span><button class="text-btn" data-action="adm-st-clear">Limpar</button><button class="button" data-action="adm-st-save">${icon('check')}${btn}</button>`:''}
-function stFoot(){const f=document.getElementById('st-foot');if(f){f.innerHTML=stFootHtml();f.classList.toggle('on',stPicked().length>0)}}
+const ST_REVIEW={saida:'Revisar baixa',entrada:'Revisar entrada',ajuste:'Revisar balanço'};
+function stFootHtml(){
+ const mode=stMode(),stock=stCur(false,true),picked=stPicked(mode,stock);
+ if(!picked.length)return '';
+ return `<span class="st-foot-summary" role="status"><b>${plural(picked.length,'item','itens')}</b><small>${esc(stName(stock))}</small></span><button class="text-btn" data-action="adm-st-clear">Limpar</button><button class="button" data-action="adm-st-save">${ST_REVIEW[mode]}${icon('chevron')}</button>`;
+}
+function stFoot(){const f=document.getElementById('st-foot');if(f){f.innerHTML=stFootHtml();f.classList.toggle('on',stPicked().length>0);document.querySelectorAll('.st-launch-options .st-chips button').forEach(btn=>{btn.querySelector('b').textContent=stPicked(stMode(),btn.dataset.v).length||''})}}
 // Lançar: 1) o que aconteceu (administrativo: baixa ou entrada; balanço só a gestão), 2) a área, 3) os itens. O botão de salvar só aparece com algo marcado.
 const ST_MODE_INFO={saida:['box','Baixa','Saiu do estoque','Toque em + nos itens que foram pegos.'],entrada:['download','Entrada','Chegou compra','Informe quanto chegou de cada item.'],ajuste:['checklist','Balanço','Conferir a prateleira','Conte o que tem de verdade e digite. O saldo passa a ser esse e a diferença fica registrada: corrige baixa esquecida ou lançada errado.']};
 function oStockOut(){const mode=stMode(),k=stCur(false,true),items=stActive(k),d=stDraft()[mode],mgr=isManager(),mine=mgr?stMoves.filter(m=>m.date===today()||spDay(m.created_at)===today()):stMoves.filter(m=>m.created_by===authId&&spDay(m.created_at)===today()),todays=[...mine].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
  const groups=[];for(const it of items){const g=it.grp||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,items:[]});x.items.push(it)}
  const row=it=>{const v=d[it.id]??'',low=stNum(it.qty)<=0;return `<div class="st-row${v!==''?' picked':''}" data-st-name="${esc(String(it.name).toLowerCase())}"><div class="grow"><strong>${esc(it.name)}</strong><small class="${low?'neg':''}">Tem ${stQ(it.qty)} ${esc(it.unit)}</small></div>${mode==='ajuste'?`<label class="st-count"><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="${stQ(it.qty)}" aria-label="Quantidade contada de ${esc(it.name)}"><small>${esc(it.unit)}</small></label>`:`<div class="stepper"><button type="button" data-action="adm-st-dec" data-id="${it.id}" aria-label="Diminuir quantidade de ${esc(it.name)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="0" aria-label="Quantidade de ${esc(it.name)}"><button type="button" data-action="adm-st-inc" data-id="${it.id}" aria-label="Aumentar quantidade de ${esc(it.name)}">+</button></div>`}</div>`};
- const modes=`<div class="st-modes${mgr?'':' two'}" role="group" aria-label="O que aconteceu">${stModes().map(([m])=>{const [ic,l,h]=ST_MODE_INFO[m];return `<button class="st-mode${m===mode?' on':''}" data-action="adm-st-mode" data-v="${m}" aria-pressed="${m===mode}">${icon(ic)}<span><b>${l}</b><small>${h}</small></span></button>`}).join('')}</div>`;
+ const modes=`<div class="st-modes${mgr?'':' two'}" role="group" aria-labelledby="st-mode-title">${stModes().map(([m])=>{const [ic,l,h]=ST_MODE_INFO[m];return `<button class="st-mode${m===mode?' on':''}" data-action="adm-st-mode" data-v="${m}" aria-pressed="${m===mode}">${icon(ic)}<span><b>${l}</b><small>${h}</small></span></button>`}).join('')}</div>`;
  const hist=`<button class="text-btn" data-action="${mgr?'o-stock-moves':'o-stock-hist'}">${mgr?'Ver histórico':'Ver todas'}</button>`;
- return sectorTabs()+pageHead('Estoque','Lançar',mgr?'Escolha o que aconteceu, a área e os itens.':'Baixa quando você pega algo; entrada quando chega compra. O saldo muda na hora, com o seu nome.')+stNotice()+modes+stChips(k,false,'adm-st-stock',true)+
+ return sectorTabs()+pageHead('Estoque','Lançar','')+stNotice()+`<div class="st-launch-options"><section><h2 id="st-mode-title">Tipo de lançamento</h2>${modes}</section><section><h2>Área do estoque</h2>${stChips(k,false,'adm-st-stock',true,area=>stPicked(mode,area).length||'')}</section></div>`+
  (items.length?`<p class="st-hint">${esc(ST_MODE_INFO[mode][3])}</p>${items.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-search placeholder="Buscar item" aria-label="Buscar item"></label>`:''}<div class="st-list">${groups.map(x=>`<div class="st-group">${(x.g||groups.length>1)?stGrpHead(x.g):''}${x.items.map(row).join('')}</div>`).join('')}<p class="empty st-none" hidden>Nenhum item com esse nome.</p></div>`:stEmpty(k))+
  `<div class="st-foot${stPicked(mode).length?' on':''}" id="st-foot">${stFootHtml()}</div>
  ${todays.length?`<div class="section-title"><h2>${mgr?'Hoje':'Seus lançamentos de hoje'}</h2>${hist}</div><div class="st-moves">${todays.slice(0,40).map(x=>stMoveRow(x,true)).join('')}</div>`:mgr?`<p class="st-more">${hist}</p>`:''}`}
@@ -323,7 +328,7 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
  if(a==='adm-st-go-buy'){navigate('o-stock-buy',{stStock:v});return}
  if(a==='adm-st-mode'){view.stMode=v;render();return}
  if(a==='adm-st-inc'||a==='adm-st-dec'){const d=stDraft()[stMode()],cur=Number(d[id])||0,nv=Math.max(0,cur+(a==='adm-st-inc'?1:-1));if(nv)d[id]=String(nv);else delete d[id];stDraftSave();const inp=document.querySelector(`[data-st-qty="${id}"]`);if(inp){inp.value=nv||'';inp.closest('.st-row')?.classList.toggle('picked',nv>0)}stFoot();return}
- if(a==='adm-st-clear'){clearStockDraft(stMode(),stCur(false,true));render();return}
+ if(a==='adm-st-clear'){const mode=stMode(),stock=stCur(false,true);confirmDialog('Limpar este rascunho?',`Os itens marcados de ${stName(stock)} para este tipo de lançamento serão removidos.`,'Limpar rascunho',()=>{clearStockDraft(mode,stock);closeModal();render()});return}
  if(a==='adm-st-save'){stSaveDialog();return}
  if(a==='adm-st-edit'){const m=stFindMove(id);if(m&&stCanEdit(m))stEditDialog(m);return}
  if(a==='adm-st-hist-stock'){view.stStock=v;render();return}
