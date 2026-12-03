@@ -4,7 +4,7 @@
 Object.assign(icons,{cart:'<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2h11.2l2-8H6.3"/>'});
 const STOCKS=[['adm','Administrativo','briefcase'],['rec','Recreação','kids'],['bar','Bar','cup'],['limp','Limpeza','spray']];
 const STOCK_PAGES=['o-stock','o-stock-out','o-stock-hist','o-stock-buy','g-buy','o-stock-moves','o-stock-items','g-salon'];
-const STOCK_WINDOW=120,ST_MARGINS=[0,10,20,30],ST_UNITS=['UN','CX','PC','PCT','RL','PAR','FD','L','KG','GL'];
+const STOCK_WINDOW=120,ST_MARGINS=[0,10,20,30],ST_UNITS=[['UN','Unidade'],['CX','Caixa'],['PCT','Pacote'],['FD','Fardo'],['RL','Rolo'],['PAR','Par'],['PC','Peça'],['L','Litro'],['KG','Quilo'],['GL','Galão']];
 let stItems=[],stMoves=[],stCfg={},stError='',stLoadedAt=0,stLoading=null,stMonthCache={},stIdx=null;
 const stName=k=>STOCKS.find(s=>s[0]===k)?.[1]||k;
 const stCover=k=>Number(stCfg[k]?.cover_days)||30;
@@ -221,7 +221,7 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
  openModal(modalHead(it?'Editar item':'Novo item')+`<form id="st-item-form">
  <label class="field"><span>Área (estoque)</span><select name="stock">${STOCKS.filter(x=>!it||x[0]!=='bar').map(([s,l])=>`<option value="${s}"${s===k?' selected':''}>${s==='bar'?l+' (contagem dos garçons)':l}</option>`).join('')}</select></label>
  <label class="field"><span>Nome do item</span><input name="name" required maxlength="120" value="${esc(it?.name||'')}" placeholder="Ex.: ÁGUA MINERAL 500 ML"></label>
- <div class="field-row"><label class="field"><span>Unidade</span><input name="unit" required maxlength="12" autocomplete="off" value="${esc(it?.unit||'UN')}"><span class="st-opts">${ST_UNITS.map(u=>`<button type="button" class="${u===(it?.unit||'UN')?'on':''}" data-opt="unit" data-v="${u}">${u}</button>`).join('')}</span></label>
+ <div class="field-row"><label class="field"><span>Unidade</span><select name="unit">${(()=>{const cur=it?.unit||'UN',l=ST_UNITS.some(u=>u[0]===cur)?ST_UNITS:[...ST_UNITS,[cur,cur]];return l.map(([u,n])=>`<option value="${esc(u)}"${u===cur?' selected':''}>${esc(n)}</option>`).join('')})()}</select></label>
  <label class="field"><span>Grupo (opcional)</span><input name="grp" maxlength="60" autocomplete="off" value="${esc(it?.grp||'')}" placeholder="Ex.: Bebidas">${groups.length?`<span class="st-opts">${groups.slice(0,12).map(g=>`<button type="button" class="${g===it?.grp?'on':''}" data-opt="grp" data-v="${esc(g)}">${esc(g)}</button>`).join('')}</span>`:''}</label></div>
  <div class="field-row"><label class="field"><span>Estoque mínimo (opcional)</span><input name="min" type="number" min="0" step="any" inputmode="decimal" value="${it?.min_qty??''}"></label>
  <label class="field"><span>Embalagem de compra (opcional)</span><input name="pack" type="number" min="1" step="any" inputmode="decimal" value="${it?.pack??''}" placeholder="Ex.: 12 por caixa"></label></div>
@@ -229,7 +229,7 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
  <div class="dialog-actions">${it?`<button type="button" class="button outline" data-action="adm-st-item-toggle" data-id="${it.id}">${it.active===false?'Reativar':'Desativar'}</button>`:`<button type="submit" class="button outline" name="again" value="1">Salvar e cadastrar outro</button>`}<button class="button" type="submit">${icon('check')}Salvar</button></div></form>`);
  {const fm=document.getElementById('st-item-form');fm.elements?.stock?.addEventListener('change',()=>{if(fm.elements.stock.value!=='bar')return;const n=fm.elements.name.value;countItemDialog(null);const i=document.querySelector('#ci-form [name=name]');if(i)i.value=n})}
  {const fm=document.getElementById('st-item-form'),sync=n=>fm.querySelectorAll(`[data-opt="${n}"]`).forEach(b=>b.classList.toggle('on',b.dataset.v.toUpperCase()===fm.elements[n].value.trim().toUpperCase()));
-  fm.addEventListener('click',e=>{const b=e.target.closest('[data-opt]');if(!b)return;const n=b.dataset.opt;fm.elements[n].value=b.dataset.v;sync(n)});fm.addEventListener('input',e=>{if(['unit','grp'].includes(e.target.name))sync(e.target.name)})}
+  fm.addEventListener('click',e=>{const b=e.target.closest('[data-opt]');if(!b)return;const n=b.dataset.opt;fm.elements[n].value=b.dataset.v;sync(n)});fm.addEventListener('input',e=>{if(['grp'].includes(e.target.name))sync(e.target.name)})}
  document.getElementById('st-item-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),again=e.submitter?.name==='again',numOrNull=v=>{const s=String(v??'').trim().replace(',','.');if(!s)return null;const n=Number(s);return Number.isFinite(n)&&n>=0?n:NaN};
   const price=it?.price??null,min=numOrNull(f.get('min')),pack=numOrNull(f.get('pack')),initial=it?null:numOrNull(f.get('initial'));
   if([min,pack,initial].some(Number.isNaN)||(price!==null&&!(price>=0))){toast('Confira os números.');return}if(pack!==null&&pack<=0){toast('A embalagem precisa ser maior que zero.');return}
