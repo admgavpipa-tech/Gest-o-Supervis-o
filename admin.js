@@ -36,11 +36,13 @@ function admNews(){if(!me()||!(isOffice()||isManager()))return [];const out=[],n
  for(const x of transfersPendingTo(authId))out.push({key:`x:${x.id}:pendente`,act:x,kind:'adm-transfer',html:`<b>${esc(shortName(x.created_by_name))} quer passar uma tarefa para você:</b> ${esc(admById(x.data.task)?.data.title||x.data.title||'')}${x.created_by!==x.data.from?`<small>Era de ${name(x.data.from)}</small>`:''}`});
  for(const x of admOf('tarefa_transf'))if(x.created_by===authId&&x.data.to!==authId&&['aceita','recusada'].includes(x.data.status)&&x.data.answeredAt)out.push({key:`x:${x.id}:${x.data.status}`,html:`<b>${name(x.data.to)} ${x.data.status==='aceita'?'aceitou':'recusou'}</b> a tarefa ${esc(x.data.title||'')}${x.data.status==='recusada'?'<small>A tarefa continua com quem estava.</small>':''}`});
  return out}
+// Já avisado por notificação (neste ou em outro aparelho da pessoa): não repete nas novidades.
+function pushElsewhere(){return typeof pushReach==='function'?pushReach():typeof pushInfo!=='undefined'&&pushInfo.state==='on'}
 function readSeen(){try{const v=JSON.parse(localStorage.getItem(newsKey())||'null');return Array.isArray(v)?new Set(v):null}catch(e){return null}}
 function writeSeen(set){try{localStorage.setItem(newsKey(),JSON.stringify([...set].slice(-400)))}catch(e){}}
 function showAdmNews(){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return;const all=admNews();let seen=readSeen();
  if(!seen){seen=new Set(all.filter(x=>!x.act).map(x=>x.key));writeSeen(seen)}
- const fresh=all.filter(x=>!seen.has(x.key)&&(x.act||typeof pushInfo==='undefined'||pushInfo.state!=='on'));for(const x of all)if(!x.act&&!seen.has(x.key)&&typeof pushInfo!=='undefined'&&pushInfo.state==='on')seen.add(x.key);if(!fresh.length){writeSeen(seen);return}for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
+ const fresh=all.filter(x=>!seen.has(x.key)&&(x.act||!pushElsewhere()));for(const x of all)if(!x.act&&!seen.has(x.key)&&pushElsewhere())seen.add(x.key);if(!fresh.length){writeSeen(seen);return}for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
  openModal(modalHead('Novidades')+`<div class="news-list">${fresh.map(x=>`<div class="news-item${x.act?' act':''}">${icon(x.act?'swap':'bell')}<div class="grow">${x.html}${x.act?answerBtns(x.kind,x.act.id):''}</div></div>`).join('')}</div><div class="dialog-actions"><button class="button outline" data-action="adm-news-ok">Ok</button>${view.page!=='o-tasks'?`<button class="button" data-action="adm-news-go">Ver cronograma</button>`:''}</div>`);
  document.querySelector('.dialog')?.classList.add('news')}
 // Resumo do dia: na primeira abertura do dia, um popup com o que é de cada um (a gestão vê também atrasos e pendências de todas as áreas).

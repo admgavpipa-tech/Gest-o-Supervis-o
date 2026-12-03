@@ -1,12 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const main=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],reliable=fs.readFileSync(path.join(root,'reliability.js'),'utf8'),adminJs=fs.readFileSync(path.join(root,'admin.js'),'utf8'),estoqueJs=fs.readFileSync(path.join(root,'estoque.js'),'utf8');
+const main=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],reliable=fs.readFileSync(path.join(root,'reliability.js'),'utf8'),adminJs=fs.readFileSync(path.join(root,'admin.js'),'utf8'),estoqueJs=fs.readFileSync(path.join(root,'estoque.js'),'utf8'),avisosJs=fs.readFileSync(path.join(root,'avisos.js'),'utf8');
 const cfg={rooms:[{id:'r',name:'Salão'}],tasks:[{id:'t',roomId:'r',title:'Lavar',photoRequired:false}],lists:[{id:'l',name:'Lista',asgIds:['u'],items:[]}]};
 function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new Map()){
  const element=()=>({setAttribute(){},appendChild(){},classList:{contains(){return false}},dataset:{},style:{},innerHTML:'',hidden:false});
  const document={head:element(),body:element(),addEventListener(){},createElement:element,getElementById:()=>element(),querySelector:()=>null,querySelectorAll:()=>[]};
  const c=vm.createContext({window:{supabase:{createClient:()=>sb}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
- vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);
+ vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);vm.runInContext(avisosJs,c);
  vm.runInContext(`render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
 }
@@ -182,7 +182,7 @@ test('transferência para outra pessoa só vale depois do aceite; novidades avis
  f.run(`authId='ana'`);assert.ok(JSON.parse(f.run('JSON.stringify(admNews().map(x=>x.key))')).includes('x:x1:aceita'),'Ana é avisada do aceite');
  f.run(`adm[2].data.status='recusada'`);assert.deepEqual(ids('ana'),['t1'],'recusada: volta para Ana')});
 test('index.html carrega a versão atual de admin.css, reliability.js e admin.js (sem cache velho)',()=>{const fs=require('fs'),path=require('path'),crypto=require('crypto'),root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- for(const f of ['admin.css','reliability.js','admin.js','estoque.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
+ for(const f of ['admin.css','reliability.js','admin.js','estoque.js','avisos.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
 test('observação do pagamento é opcional e não sai no recibo, no relatório nem na planilha',()=>{const f=fixture();f.run(`adm=[{id:'cx',kind:'caixa',data:{name:'Caixa',teams:[{id:'t',name:'Geral',amount:500}]}},{id:'p',kind:'pagamento',data:{caixa:'cx',team:'t',month:today().slice(0,7),date:today(),recipient:'Ana',value:50,action:'x',obs:'OBS-SECRETA-123'}}];view.cash='cx'`);
  assert.match(f.run('oCash()'),/OBS-SECRETA-123/);assert.doesNotMatch(f.run(`receiptHtml(adm[1])`),/OBS-SECRETA/);
  const src=require('fs').readFileSync(require('path').join(__dirname,'..','admin.js'),'utf8'),body=n=>{const i=src.indexOf('function '+n);return src.slice(i,src.indexOf('\nfunction ',i+10))};
@@ -311,7 +311,7 @@ test('garçom: número maior que o anterior exige informar quanto chegou (ou que
  f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{in:300}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','AGUA',307))`),'{"in":300}');assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','COCA',33))`),'{}');
  f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{fix:true}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);
  f.run(`prevCountsW={DIA:null}`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null,'sem contagem anterior (ou banco antigo): não trava')});
-test('todo botão (data-action) do app tem quem execute a ação',()=>{const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..'),all=['index.html','admin.js','reliability.js','estoque.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
+test('todo botão (data-action) do app tem quem execute a ação',()=>{const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..'),all=['index.html','admin.js','reliability.js','estoque.js','avisos.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
  const names=new Set([...all.matchAll(/data-action=\\?"([a-z0-9-]+)\\?"/g)].map(m=>m[1]));
  for(const m of all.matchAll(/add\('[a-z]+',[^;]*?,'([a-z0-9-]+)'\)/g))names.add(m[1]);for(const m of all.matchAll(/headBtn\('([a-z0-9-]+)'/g))names.add(m[1]);for(const m of all.matchAll(/chip\('([a-z]+-[a-z0-9-]+)'/g))names.add(m[1]);
  const group=[...all.matchAll(/\[([^\]]*)\]\.includes\(a\)/g)].flatMap(x=>x[1].split(',').map(y=>y.trim().replace(/'/g,'')));
@@ -395,3 +395,16 @@ test('estoque: histórico de baixas com correção (só as próprias, até 3 dia
  f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}});stEditDialog(stFindMove('h1'))`);const d=f.run('__m');assert.match(d,/name="qty"[^>]*value="2"/);assert.match(d,/value="Kids"/);assert.match(d,/Desfazer baixa/);
  f.run(`db.users[0].role='gestor';view.page='g-buy'`);assert.match(f.run('sectorTabs()'),/class="active" aria-current="page" data-action="o-stock-buy"/,'pedido do salão = pedido do Bar');assert.doesNotMatch(f.run('sideNav()'),/data-action="g-buy"|data-action="g-salon"/,'saíram do Salão');assert.match(f.run('gSalon()'),/Configurar itens[\s\S]*data-action="ci-new"/,'itens da contagem = itens do Bar');assert.match(f.run(`view.page='o-stock-moves';view.stStock='bar';oStockMoves()`),/contagem dos garçons/);assert.match(f.run('sideNav()'),/Configurar itens/);
  assert.match(f.run('nav()'),/data-action="o-stock"/);assert.match(f.run(`view.page='o-stock';nav()`),/class="active" aria-current="page" data-action="o-stock"/)});
+test('avisos: gestão escolhe para quem; cada um vê só os seus, uma vez, e o visto vale em todos os aparelhos',()=>{const f=fixture();
+ f.run(`db.users=[{id:'u',name:'Carlos Gestor',active:true,role:'gestor'},{id:'a',name:'Ana Limpeza',active:true,role:'asg'},{id:'g',name:'Gil Salão',active:true,role:'garcom'},{id:'z',name:'Zé Contratos',active:true,role:'contratos'},{id:'p',name:'Pendente',active:true,role:'asg',pending:true}];
+  ntcList=[{id:'n1',title:'<img src=x onerror=alert(1)>',body:'<b>oi</b>',audience:'sectors',sectors:['limpeza','adm'],people:[],created_by:'u',created_by_name:'Carlos Gestor',created_at:today()+'T12:00:00Z'},{id:'n2',title:'Só Gil',body:'',audience:'people',sectors:[],people:['g'],created_by:'u',created_by_name:'Carlos Gestor',created_at:today()+'T13:00:00Z'}];noticeReads=[{notice_id:'n1',user_id:'a'}]`);
+ const h=f.run(`view.page='o-notices';oNotices()`);assert.doesNotMatch(h,/<img src=x|<b>oi/);assert.match(h,/Lido por 1 de 2/,'setores: Ana e Zé (pendente fica fora)');assert.match(h,/Ainda não leram:<\/b> Zé/);assert.match(h,/Lido por 0 de 1/);assert.match(h,/Vai para <b>3 pessoas/,'todos menos quem envia');
+ assert.match(f.run(`view.ntc.aud='sectors';view.ntc.sectors=['salao'];oNotices()`),/Vai para <b>1 pessoa</);assert.match(f.run(`view.ntc.sectors=[];oNotices()`),/Escolha para quem[\s\S]*disabled/);
+ assert.match(f.run('sideNav()'),/data-action="o-notices"/);assert.match(f.run(`view.page='g-asgs';gAsgs()`),/data-action="o-notices">Avisos/);
+ assert.deepEqual(f.run(`authId='a';JSON.stringify(myUnread().map(n=>n.id))`),'[]','Ana já leu');
+ assert.equal(f.run(`authId='z';JSON.stringify(myUnread().map(n=>n.id))`),'["n1"]','Zé (adm) recebe o de setores');
+ assert.equal(f.run(`authId='g';JSON.stringify(myUnread().map(n=>n.id))`),'["n2"]','Gil só o dele');
+ f.run(`openModal=x=>{globalThis.__m=x};document.querySelector=()=>null;showNotices()`);const m=f.run('__m');assert.match(m,/Aviso da gestão/);assert.match(m,/data-action="adm-ntc-ack" data-ids="n2"/);
+ assert.match(f.run(`profile()`),/Avisos da gestão[\s\S]*Só Gil/);
+ f.run(`srvSeen=new Set(['novidade-x','resumo:'+today()])`);assert.equal(f.run(`[...readSeen()].includes('novidade-x')`),true,'visto em outro aparelho');assert.equal(f.run('dayDue()'),false,'resumo já visto hoje em outro aparelho');
+ f.run(`pushInfo.state='off';pushInfo.devices=1`);assert.equal(f.run('pushReach()'),true,'notificação chega em outro aparelho: novidade não repete')});

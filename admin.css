@@ -606,3 +606,44 @@ details.team-day{border:1px solid var(--line);border-radius:14px;background:#fff
 .push-daily{justify-content:space-between;flex-wrap:wrap;cursor:default}.push-daily label{display:flex;align-items:center;gap:10px;cursor:pointer}
 .push-daily .push-time{gap:6px;color:var(--muted)}.push-daily .push-time input{width:auto;height:40px;border:1px solid #d6dce5;border-radius:10px;padding:0 10px;font-size:15px;font-weight:600;color:var(--navy);background:#fff}
 .push-daily .push-time.off{opacity:.5}
+/* Avisos da gestão */
+.dialog.notices .notice-list{display:flex;flex-direction:column;gap:10px;margin:12px 0 6px;max-height:60dvh;overflow:auto}
+.notice-card{border:1px solid var(--line);border-radius:14px;padding:14px;background:#fff}.dialog.notices .notice-card{background:var(--cream);border-color:#eadfbf}
+.notice-top{display:flex;gap:10px;align-items:flex-start}.notice-top svg{width:22px;height:22px;color:var(--bronze);flex:none;margin-top:2px}.notice-top strong{display:block;font-size:15px;overflow-wrap:anywhere}.notice-top small{display:block;color:var(--muted);font-size:12px}
+.notice-body{margin-top:8px;font-size:14px;white-space:pre-line;overflow-wrap:anywhere;color:var(--ink)}
+.ntc-form{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 16px 16px;margin-top:16px}
+.ntc-form textarea{min-height:96px}.ntc-aud{display:flex;width:100%}.ntc-aud button{flex:1}
+.ntc-picks{display:grid;grid-template-columns:1fr;gap:6px;max-height:320px;overflow:auto;margin:4px 0 8px}.ntc-picks.two{grid-template-columns:1fr 1fr;max-height:none}
+.ntc-pick{display:flex;align-items:center;gap:10px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);min-height:48px}
+.ntc-pick b{display:block;font-size:14px}.ntc-pick small{display:block;font-size:12px;color:var(--muted)}.ntc-pick.on{border-color:var(--navy);background:#f4f7fc}
+.ntc-box{width:22px;height:22px;border-radius:6px;border:1.5px solid #bcc7d4;display:grid;place-items:center;flex:none;color:#fff}.ntc-pick.on .ntc-box{background:var(--navy);border-color:var(--navy)}.ntc-box svg{width:15px;height:15px}
+.ntc-send{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}.ntc-send .button{width:auto;flex:none;padding:12px 18px}
+.ntc-sent{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ntc-row{display:flex;gap:10px;align-items:flex-start;padding:12px 12px 12px 14px;border-bottom:1px solid var(--line)}.ntc-row:last-child{border-bottom:0}.ntc-row .grow{flex:1;min-width:0}
+.ntc-row strong{display:block;font-size:14px;overflow-wrap:anywhere}.ntc-row p{font-size:13px;color:var(--ink);margin-top:3px;white-space:pre-line;overflow-wrap:anywhere}.ntc-row>.grow>small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.ntc-reads{margin-top:6px}.ntc-reads summary{cursor:pointer;list-style:none;display:inline-block}.ntc-reads summary::-webkit-details-marker{display:none}.ntc-reads p{font-size:12px;color:var(--muted);margin-top:6px}
+.ntc-mine .notice-card{margin-top:8px;padding:10px 12px}.ntc-mine .notice-body{font-size:13px}
+@media(max-width:560px){.ntc-picks.two{grid-template-columns:1fr}.ntc-send{flex-direction:column;align-items:stretch}.ntc-send .button{width:100%}}
+/* Rolagem no computador: a roda do mouse sobre o menu lateral rola só o menu (não puxa a página junto),
+   barra de rolagem discreta no menu e espaço fixo da barra da página (a tela não "pula" de largura). */
+html{scrollbar-gutter:stable}
+.side-nav{overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+.side-nav::-webkit-scrollbar{width:6px}.side-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:6px}.side-nav::-webkit-scrollbar-track{background:transparent}
+.dialog,.ntc-picks,.dialog.notices .notice-list{overscroll-behavior:contain}
+/* Histórico do Bar (contagens) */
+.st-bar-row{border-bottom:1px solid var(--line)}.st-bar-row:last-child{border-bottom:0}
+.st-bar-row summary{display:flex;align-items:center;gap:10px;padding:11px 12px 11px 14px;cursor:pointer;list-style:none}.st-bar-row summary::-webkit-details-marker{display:none}
+.st-bar-row summary>svg{width:18px;height:18px;color:var(--muted);transition:transform .2s;flex:none}.st-bar-row[open] summary>svg{transform:rotate(90deg)}
+.st-bar-row summary .grow{flex:1;min-width:0}.st-bar-row strong{display:block;font-size:14px}.st-bar-row small{display:block;font-size:12px;color:var(--muted)}
+.st-bar-ic{width:34px;height:34px;border-radius:10px;background:var(--cream);color:var(--bronze);display:grid;place-items:center;flex:none}.st-bar-ic svg{width:18px;height:18px}
+.st-bar-body{padding:0 14px 14px 58px;font-size:13px}.st-bar-body>p{margin:8px 0 6px}
+.st-bar-tags{display:flex;flex-wrap:wrap;gap:6px}.st-bar-tag{border-radius:999px;padding:4px 10px;font-size:12px;background:#f3f5f8;border:1px solid var(--line)}
+.st-bar-tag.out b{color:#a1352a}.st-bar-tag.in b{color:#2f7a4c}
+@media(max-width:560px){.st-bar-body{padding-left:14px}}
+/* Opções tocáveis abaixo do campo (unidade, grupo, para quem) no lugar da lista do navegador */
+.st-opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.st-opts button{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;min-height:34px;transition:background .15s,border-color .15s}
+.st-opts button:hover{border-color:var(--navy)}.st-opts button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+/* Listas nativas (select, calendário, hora) no claro e na cor do app, mesmo com o sistema no modo escuro */
+:root{color-scheme:light;accent-color:var(--navy)}
+select option{background:#fff;color:var(--ink)}select option:checked{background:#e6ecf5;color:var(--navy)}

@@ -78,12 +78,17 @@ Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome 
 
 ### Estoque
 Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque. O **Bar são os itens do salão**: a lista é a mesma que os garçons contam, e o saldo vem da contagem deles (dia e noite, com as reposições). Por isso o Bar não tem baixa do administrativo.
-- **Configurar itens (gestão):** no Bar, é a lista da contagem do salão (o que mudar ali muda para os garçons). Nas outras áreas, cadastra cada item com unidade, grupo, estoque mínimo, embalagem de compra, preço e saldo inicial. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
+- **Configurar itens (gestão):** no Bar, é a lista da contagem do salão (o que mudar ali muda para os garçons). Nas outras áreas, cadastra cada item com unidade, grupo, estoque mínimo, embalagem de compra e saldo inicial. O cadastro é um só para as quatro áreas: escolher **Bar** abre o item da contagem dos garçons. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
 - **Dar baixa (assistentes e analistas):** na hora em que pegam algo, marcam o item e a quantidade (+/−), para quem foi e salvam. O saldo baixa na hora, com nome e horário.
 - **Minhas baixas:** o histórico de cada assistente. Por até 3 dias ela pode **corrigir** (quantidade, para quem, observação) ou **desfazer** a própria baixa, e o saldo se ajusta. Depois disso, só a gestão.
-- **Lançar (gestão):** além da baixa, registra a **entrada** (o que chegou, com o preço pago) e a **contagem** (o saldo real). A diferença da contagem fica registrada e entra na média.
+- **Lançar (gestão):** além da baixa, registra a **entrada** (o que chegou) e a **contagem** (o saldo real). A diferença da contagem fica registrada e entra na média.
 - **Pedido do mês:** no Bar, é o pedido calculado pelas contagens dos garçons. Nas outras áreas: média de saída dos últimos 30 dias (baixas + diferenças de contagem), dias de estoque, tendência e sugestão de compra para o prazo de cada estoque (padrão 30 dias), com margem e arredondamento por embalagem. Dá para ajustar as quantidades, copiar o pedido ou baixar a planilha.
-- **Histórico (gestão):** tudo o que saiu, entrou e foi contado, mês a mês, com planilha e correção. As assistentes veem só as próprias baixas ("Minhas baixas"). A visão geral mostra o que está zerado, o que acaba em menos de 7 dias e o consumo do mês em reais.
+- **Histórico (gestão):** tudo o que saiu, entrou e foi contado, mês a mês, com planilha e correção. No Bar, cada contagem dos garçons aparece com o que saiu (▼) e o que chegou (▲) desde a anterior. As assistentes veem só as próprias baixas ("Minhas baixas"). A visão geral mostra o que está zerado, o que acaba em menos de 7 dias e o consumo do mês em reais.
+
+### Avisos
+A gestão manda avisos em **Pessoas → Avisos**: para todos, para um ou mais setores (Limpeza, Salão, Administrativo, Gestão) ou para pessoas escolhidas. O aviso chega como notificação (para quem ativou) e aparece **uma vez** ao abrir o app, até a pessoa tocar em **Li e entendi**. A gestão vê quem já leu e quem ainda não. Cada pessoa também vê os últimos avisos no **Perfil**.
+
+**Nada se repete:** o que cada pessoa já viu (resumo do dia, novidades, avisos) fica guardado no banco. Visto no celular, não aparece de novo no computador. E o que já chegou como notificação em algum aparelho da pessoa não volta como popup ao abrir.
 
 Tudo o que é registrado guarda **quem fez e quando** (botão Histórico). Pagamento não se apaga: é cancelado e continua no histórico.
 
@@ -129,8 +134,13 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
 ### Notificações (uma vez)
 1. **SQL Editor:** rode `supabase/notificacoes.sql`.
 2. **Edge Functions → Deploy a new function → Via Editor:** dê o nome `gav-push`, apague o exemplo, cole o conteúdo de `supabase/functions/gav-push/index.ts` e clique em **Deploy**. Nos detalhes da função, desligue **Verify JWT** (o agendador do banco chama a função sem login; a função não revela dados e só entrega o que o banco pôs na fila).
-3. **SQL Editor:** rode `supabase/notificacoes-agenda.sql` (liga o envio a cada minuto e o bom dia).
-4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**.
+3. **SQL Editor:** rode `supabase/notificacoes-agenda.sql` (liga o envio a cada minuto e o resumo do dia).
+4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**. No mesmo lugar cada pessoa escolhe o **horário do resumo do dia** (a saudação acompanha: bom dia, boa tarde ou boa noite).
+
+Quando o `notificacoes.sql` ou o `index.ts` mudarem: rode o SQL de novo e, em **Edge Functions → gav-push → Code**, cole o `index.ts` novo e clique em **Deploy updates**.
+
+### Avisos (uma vez, depois das notificações)
+**SQL Editor:** rode `supabase/avisos.sql`.
 
 As chaves de envio (VAPID) são criadas pela própria função na primeira vez e ficam guardadas no banco; não há segredo para copiar.
 
@@ -166,6 +176,7 @@ Os testes usam um banco PostgreSQL local (PGlite), montado com os mesmos arquivo
 - `supabase/`: os scripts do banco.
   - `schema.sql`: tudo, para instalar do zero;
   - `administrativo.sql`, `equipe.sql`, `reliability.sql`, `photo-retention.sql`: atualizações por parte.
+- `avisos.js` e `supabase/avisos.sql`: avisos da gestão e o que cada um já viu (para nada se repetir).
 - `supabase/notificacoes.sql` e `supabase/notificacoes-agenda.sql`: fila e agenda das notificações; `supabase/functions/gav-push/`: a função que envia.
 - `sw.js`, `manifest.webmanifest` e `icons/`: o que o navegador precisa para receber notificações e instalar o app na tela inicial.
 - `tools/versao.cjs`: atualiza a versão dos arquivos no `index.html`.
