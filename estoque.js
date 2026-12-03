@@ -419,7 +419,7 @@ SECTOR_OF['o-bar']='garcom';
 AREA_TABS.garcom.push(['o-bar','Configurações',['o-bar']]);
 Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar'],'o-count':['Salão','Contagem do Bar']});
 {const p0=officePages;officePages=function(){const r=p0();if(!isManager()&&isOffice()&&canCount())r['o-count']=oCount;return r}}
-{const n0=officeNav;officeNav=function(){const h=n0();if(!canCount())return h;const on=view.page==='o-count';return h.replace(/(<button[^>]*data-action="o-tasks")/,`<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="o-count">${icon('checklist')}Contagem</button>$1`)}}
+{const n0=officeNav;officeNav=function(){const h=n0();if(!canCount())return h;const on=view.page==='o-count';return h.replace(/(<button[^>]*data-action="o-stock-out")/,`<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="o-count">${icon('checklist')}Contagem</button>$1`)}}
 {const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice()||!canCount())return g;g[0][1].unshift(['o-count','checklist','Contagem do Bar',['o-count']]);return g}}
 {const s0=sideGroups;sideGroups=function(){const g=s0();if(!isManager())return g;const s=g.find(x=>x[0]==='Salão');if(s)s[1].push(['o-bar','settings','Configurações do Bar',['o-bar']]);return g}}
 // Celular da gestão: o botão Salão fica aceso também nas configurações.
@@ -434,3 +434,8 @@ Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar'],'o-count':[
   toast(k==='shifts'?(v==='day'?'Agora o Bar tem só a contagem do dia.':'Agora o Bar tem contagem de dia e de noite.'):({garcom:'Agora os garçons contam o Bar.',adm:'Agora o administrativo conta o Bar.',both:'Agora garçons e administrativo podem contar o Bar.'})[v]);return}
  return a0.call(this,a,b,e)}}
 if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-count');
+
+// Menu do administrativo por área: rotina, Salão, Estoque e as funções do administrativo (nada misturado).
+{const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice())return g;const all=g.flatMap(x=>Array.isArray(x[1])?x[1]:[]),take=ids=>all.filter(it=>ids.includes(it[0]));
+ const rotina=take(['o-tasks']),salao=take(['o-count']),est=take(['o-stock-out','o-stock-hist']).map(it=>it[0]==='o-stock-out'?[it[0],it[1],'Lançar',it[3]]:it),adm=all.filter(it=>![...rotina,...salao,...est].some(x=>x[0]===it[0]));
+ return [['',rotina],['Administrativo',adm],['Salão',salao],['Estoque',est]].filter(x=>x[1].length)}}
