@@ -374,11 +374,11 @@ test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{con
 test('estoque: gestão vê tudo; administrativo só dá baixa',()=>{const f=fixture();stockSetup(f);
  assert.equal(f.run(`Object.keys(officePages()).filter(p=>p.startsWith('o-stock')).join()`),'o-stock,o-stock-out,o-stock-hist,o-stock-buy,o-stock-moves,o-stock-items');
  for(const p of ['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'])assert.doesNotThrow(()=>f.run(p+'()'),p);
- const home=f.run('oStock()');assert.match(home,/Precisa de atenção/);assert.match(home,/ÁGUA 500 ML/);assert.match(f.run('sideNav()'),/Pedido do mês/);
+ const home=f.run("view.stStock='rec';oStock()");assert.match(home,/itens para pedir/);assert.match(home,/ÁGUA 500 ML/);assert.match(f.run('sideNav()'),/Pedido do mês/);
  assert.match(f.run('homeInbox().map(x=>x.title).join("|")'),/1 item zerado · 1 acaba em menos de 7 dias/);
  assert.match(f.run(`view.stMode='entrada';oStockOut()`),/Registrar entrada|Entrada/);
  f.run(`db.users[0].role='analista';view.stMode='entrada'`);assert.equal(f.run('stMode()'),'saida','o administrativo não registra entrada');
- const out=f.run('oStock()');assert.match(out,/Dar baixa/);assert.doesNotMatch(out,/Contagem|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
+ const out=f.run('oStock()');assert.match(out,/Dar baixa/);assert.doesNotMatch(out,/Contagem|Balanço|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
  assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m4'))`),true,'desfaz a própria baixa de hoje');assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m1'))`),false);
  f.run(`db.users[0].role='asg'`);assert.equal(f.run(`'o-stock-out' in officePages()`),false)});
 test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>{const f=fixture();stockSetup(f);

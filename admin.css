@@ -660,3 +660,11 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .st-grp{margin-top:18px}.st-grp:first-of-type{margin-top:6px}
 .st-grp-h{display:flex;align-items:center;gap:8px;font-size:19px;margin:16px 0 10px}.st-grp .st-grp-h{margin-top:0}
 .st-grp-h svg{width:22px;height:22px;color:var(--bronze);flex:none}.st-grp-h small{font-family:inherit;font-size:12px;font-weight:700;color:var(--muted);background:#eef1f5;border-radius:999px;padding:2px 8px}
+/* Estoque → Saldo */
+.st-sal-need{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fff8e8;border:1px solid #f0dcae;border-radius:14px;padding:12px 14px;margin:12px 0 4px;color:var(--ink);font-size:14px}
+.st-sal-need>svg{width:20px;height:20px;color:var(--bronze);flex:none}.st-sal-need .grow{flex:1;min-width:0}.st-sal-need>span:not(.grow){color:var(--navy);font-weight:700;white-space:nowrap}
+.st-sal{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.st-sal-row{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line)}.st-sal-row:last-child{border-bottom:0}
+.st-sal-row .grow{flex:1;min-width:0}.st-sal-row strong{display:block;font-size:14px;overflow-wrap:anywhere}.st-sal-row small{display:block;font-size:12px;color:var(--muted)}
+.st-sal-row.zero .st-bal b{color:#a1352a}
+@media(max-width:560px){.st-sal-need>span:not(.grow){display:none}}
