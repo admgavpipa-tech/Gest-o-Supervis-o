@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=765e0afc02">
+<link rel="stylesheet" href="admin.css?v=6e4602e3a8">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -464,7 +464,7 @@ function managerTile(g){return `<button class="tile" data-action="edit-asg" data
 function gAsgs(){const tab=view.teamTab||'asg',pend=pendingPeople(),managers=db.users.filter(x=>x.role==='gestor'&&!x.archived),groups={asg:asgs(),garcom:waiters(),adm:db.users.filter(x=>OFFICE_ROLES.includes(x.role)&&!x.archived&&!x.pending),gestor:managers},list=groups[tab].slice().sort((a,b)=>(b.active?1:0)-(a.active?1:0)||byName(a,b)),add={asg:['new-asg','Cadastrar ASG'],garcom:['new-waiter','Cadastrar garçom'],adm:['new-office','Cadastrar no administrativo'],gestor:['new-manager','Cadastrar gestor']}[tab];
  return pageHead('Pessoas','Usuários','Cada pessoa entra com o próprio e-mail e senha.')+`
  ${pend.length?`<div class="section-title"><h2>Aguardando aprovação</h2><small>${pend.length}</small></div><div class="card-grid">${pend.sort(byName).map(pendingCard).join('')}</div>`:''}
- <div class="area-tabs" role="tablist">${[['asg','ASG'],['garcom','Garçons'],['adm','Administrativo'],['gestor','Gestores']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" class="${tab===k?'active':''}" data-action="team-tab" data-tab="${k}">${l} <small>${groups[k].length}</small></button>`).join('')}</div>
+ <div class="area-tabs" role="tablist">${[['asg','ASG'],['garcom','Garçons'],['adm','Administrativo'],['gestor','Gestores']].map(([k,l])=>`<button role="tab" aria-selected="${tab===k}" class="${tab===k?'active':''}" data-action="team-tab" data-tab="${k}">${l}</button>`).join('')}</div>
  <button class="button" data-action="${add[0]}">${icon('plus')}${add[1]}</button>
  <div class="space"></div>${list.length?`<div class="card-grid">${list.map(tab==='garcom'?personTile:tab==='adm'?officeTile:tab==='gestor'?managerTile:asgTile).join('')}</div>`:`<div class="empty">${icon('users')}Ninguém cadastrado ainda.</div>`}`}
 // Calendário da ASG: dias passados mostram o que ela fez nas listas que assumiu; dias futuros, o previsto nas listas liberadas para ela.
@@ -901,7 +901,7 @@ document.addEventListener('submit',async e=>{if(saving){e.preventDefault();retur
   btn.disabled=true;(async()=>{try{let u=userById(uid0);
    if(!u)u=await createLogin(name,email,pw,role);
    else{const active=u.id===me().id?true:f.get('active')==='on';if(email!==u.email||pw){const r=await sb.rpc('admin_set_login',{target:u.id,new_email:email!==u.email?email:null,new_password:pw||null});if(r.error)throw r.error}const r2=await sb.from('profiles').update({name,email,active}).eq('id',u.id);if(r2.error)throw r2.error;Object.assign(u,{name,email,active})}
-   if(OFFICE_ROLES.includes(role)){const mods=f.getAll('modules');const r3=await sb.from('profiles').update({adm_modules:mods}).eq('id',u.id);if(r3.error){if(!/adm_modules|column|schema cache/i.test(r3.error.message))throw r3.error;toast('Funções não salvas: falta atualizar o banco (administrativo.sql).')}else u.adm_modules=mods}
+   if(OFFICE_ROLES.includes(role)){const mods=f.getAll('modules').filter(m=>m!=='estoque');if(!f.getAll('modules').includes('estoque'))mods.push('sem-estoque');const r3=await sb.from('profiles').update({adm_modules:mods}).eq('id',u.id);if(r3.error){if(!/adm_modules|column|schema cache/i.test(r3.error.message))throw r3.error;toast('Funções não salvas: falta atualizar o banco (administrativo.sql).')}else u.adm_modules=mods}
    closeModal();if(OFFICE_ROLES.includes(u.role)){toast(uid0?'Cadastro atualizado.':`${firstName(name)} cadastrado(a) como ${ROLE_NAMES[u.role]}.`);navigate('g-asgs',{teamTab:'adm'})}else if(u.role==='gestor'){toast(uid0?'Cadastro atualizado.':`${firstName(name)} agora é gestor(a).`);navigate('g-asgs',{teamTab:'gestor'})}else if(u.role==='garcom'){toast(uid0?'Cadastro atualizado.':`${firstName(name)} cadastrado(a) como garçom.`);navigate('g-asgs',{teamTab:'garcom'})}else{toast(uid0?'Cadastro atualizado.':`${firstName(name)} cadastrada. Agora libere as listas dela.`);navigate('g-asg',{asg:u.id})}}
   catch(x){btn.disabled=false;err('Não foi possível salvar: '+x.message)}})()}
  if(id==='password-form'){const u=me(),next=String(f.get('next')),btn=e.target.querySelector('button[type=submit]');if(pwProblem(next)){err(pwProblem(next));return}btn.disabled=true;(async()=>{const check=await sb.auth.signInWithPassword({email:u.email,password:String(f.get('current'))});if(check.error){btn.disabled=false;err('A senha atual não confere.');return}const {error}=await sb.auth.updateUser({password:next});if(error){btn.disabled=false;err('Não foi possível trocar: '+error.message);return}closeModal();toast('Senha alterada.')})()}
@@ -940,7 +940,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="reliability.js?v=e6ebf1ea42"></script>
 <script src="admin.js?v=81742fc807"></script>
-<script src="estoque.js?v=2805bb68cf"></script>
+<script src="estoque.js?v=669489839e"></script>
 <script src="avisos.js?v=605f585fe6"></script>
 <script>document.title=operationName;render();boot();</script>
 </body></html>

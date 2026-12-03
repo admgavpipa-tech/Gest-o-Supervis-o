@@ -377,13 +377,15 @@ function stBarBuy(){return stEmbed(stGBuy(),'Pedido do mês','O que comprar para
 function stBarItems(){return stEmbed(stGSalon(),'Configurar itens','Os itens do Bar são os mesmos que os garçons contam no salão. O que você cadastrar, editar, remover ou reordenar aqui muda a lista de contagem deles.')}
 gBuy=function(){return stBarBuy()};gSalon=function(){return stBarItems()};
 // O administrativo usa a tela de baixa e o histórico das próprias baixas.
-{const p0=officePages;officePages=function(){const r=p0();if(!isManager()&&isOffice()){r['o-stock-out']=oStockOut;r['o-stock-hist']=oStockHist}return r}}
+// Estoque é uma função do administrativo: vem ligada; a gestão pode desligar por pessoa (fica 'sem-estoque' na lista).
+const stOfficeOn=(u=me())=>!(Array.isArray(u?.adm_modules)&&u.adm_modules.includes('sem-estoque'));
+{const p0=officePages;officePages=function(){const r=p0();if(!isManager()&&isOffice()&&stOfficeOn()){r['o-stock-out']=oStockOut;r['o-stock-hist']=oStockHist}return r}}
 {const s0=sectorTabs;sectorTabs=function(...x){if(SECTOR_OF[view.page]==='estoque'&&!isManager()){const t=[['o-stock-out','Lançar'],['o-stock-hist','Meus lançamentos']];return `<nav class="area-nav nav-tabs" aria-label="Telas do estoque">${t.map(([act,l])=>{const on=view.page===act;return `<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="${act}">${l}</button>`}).join('')}</nav>`}return s0.apply(this,x)}}
 // Celular da gestão: botão próprio do Estoque.
 {const n0=nav;nav=function(...x){const h=n0.apply(this,x);if(!isManager()||!/manager-nav/.test(h))return h;const on=STOCK_PAGES.includes(view.page);
  return h.replace(/<button class="active"( aria-current="page")? data-action="(o-hub|g-counts)">/,m=>on?m.replace('class="active"','class=""').replace(' aria-current="page"',''):m).replace(/(<button[^>]*data-action="g-asgs")/,`<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="o-stock">${icon('box')}Estoque</button>$1`)}}
-{const n0=officeNav;officeNav=function(){const on=['o-stock-out','o-stock-hist'].includes(view.page);return n0().replace(/(<button[^>]*data-action="profile")/,`<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="o-stock-out">${icon('box')}Estoque</button>$1`)}}
-{const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice())return g;g[0][1].push(['o-stock-out','box','Lançar no estoque',['o-stock-out']],['o-stock-hist','history','Meus lançamentos',['o-stock-hist']]);return g}}
+{const n0=officeNav;officeNav=function(){if(!stOfficeOn())return n0();const on=['o-stock-out','o-stock-hist'].includes(view.page);return n0().replace(/(<button[^>]*data-action="profile")/,`<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="o-stock-out">${icon('box')}Estoque</button>$1`)}}
+{const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice()||!stOfficeOn())return g;g[0][1].push(['o-stock-out','box','Lançar no estoque',['o-stock-out']],['o-stock-hist','history','Meus lançamentos',['o-stock-hist']]);return g}}
 {const s0=sideGroups;sideGroups=function(){const g=s0();if(!isManager())return g;for(const x of g)if(Array.isArray(x[1]))x[1]=x[1].filter(it=>!['g-buy','g-salon'].includes(it[0]));
  const grp=['Estoque',[['o-stock','box','Saldo',['o-stock']],['o-stock-out','plus','Lançar',['o-stock-out']],['o-stock-buy','cart','Pedido do mês',['o-stock-buy','g-buy']],['o-stock-moves','history','Histórico',['o-stock-moves','o-stock-hist']],['o-stock-items','settings','Configurar itens',['o-stock-items','g-salon']]]],i=g.findIndex(x=>x[0]==='Pessoas');g.splice(i<0?g.length:i,0,grp);return g}}
 // Início da gestão: o que falta no estoque.
@@ -448,3 +450,16 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
 {const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice())return g;const all=g.flatMap(x=>Array.isArray(x[1])?x[1]:[]),take=ids=>all.filter(it=>ids.includes(it[0]));
  const rotina=take(['o-tasks']),est=take(['o-stock-out','o-stock-hist']).map(it=>it[0]==='o-stock-out'?[it[0],it[1],'Lançar',it[3]]:it),adm=all.filter(it=>![...rotina,...est].some(x=>x[0]===it[0]));
  return [['',rotina],['Administrativo',adm],['Estoque',est]].filter(x=>x[1].length)}}
+
+/* ---------- Cadastro: funções do administrativo (por área, com o Estoque) ---------- */
+const MOD_INFO={contratos:'Confere os contratos vendidos e aponta erros.',chamados:'Abre e acompanha os chamados.',notas:'Lança notas fiscais e cuida dos parceiros.',pedidos:'Faz e acompanha os pedidos de compra.',caixas:'Controla os caixas e os pagamentos.',estoque:'Dá baixa e entrada e vê os próprios lançamentos.'};
+officeModulesField=function(u,role){const saved=Array.isArray(u?.adm_modules),cur=saved?u.adm_modules:DEFAULT_MODULES[role]||[],def=DEFAULT_MODULES[role]||[];
+ const card=(k,l,ic,on,isDef)=>`<label class="mod-card"><input type="checkbox" name="modules" value="${k}" ${on?'checked':''} data-def="${isDef?1:0}"><span class="mod-ic">${icon(ic)}</span><span class="mod-txt"><strong>${l}${isDef?'<em>Padrão</em>':''}</strong><small>${MOD_INFO[k]||''}</small></span><span class="mod-sw" aria-hidden="true"></span></label>`;
+ const bc=typeof barCfg==='function'?barCfg().countBy:'garcom',bar=bc==='garcom'?'Hoje o balanço do Bar é feito pelos garçons.':'O balanço do Bar também é com o administrativo (em Estoque → Lançar → Balanço → Bar).';
+ return `<fieldset class="mods"><legend>O que esta pessoa faz</legend>
+ <div class="mod-fixed">${icon('tasks')}<span><strong>Cronograma de tarefas</strong><small>Todo o administrativo tem.</small></span>${icon('check','mod-ok')}</div>
+ <p class="mods-label">Administrativo</p><div class="mod-grid">${ADM_MODULES.map(([k,l,ic])=>card(k,l,ic,cur.includes(k),def.includes(k))).join('')}</div>
+ <p class="mods-label">Estoque</p><div class="mod-grid">${card('estoque','Lançar no estoque','box',!cur.includes('sem-estoque'),true)}</div>
+ <p class="mods-note">${icon('info')}${bar} Isso vale para todos e muda em Salão → Configurações do Bar.</p>
+ <button type="button" class="link-btn mods-reset" data-action="adm-mods-default">Voltar ao padrão da função</button></fieldset>`};
+{const a0=admAction;admAction=async function(a,b,e){if(a!=='adm-mods-default')return a0.call(this,a,b,e);b.closest('.mods')?.querySelectorAll('input[name=modules]').forEach(i=>{i.checked=i.dataset.def==='1'})}}
