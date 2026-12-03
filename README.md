@@ -77,14 +77,13 @@ Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome 
 - **Caixas:** cada equipe tem um **valor fixo**. A sobra de um mês passa para o seguinte e a gestão registra a reposição. Cada pagamento tem recibo para imprimir e assinar, anexo da nota ou do recibo e observação opcional. A exportação gera a planilha no modelo "SPIFF - BASE".
 
 ### Estoque
-Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque.
-- **Configurar itens (gestão):** cadastra cada item na sua área, com unidade, grupo, estoque mínimo, embalagem de compra, preço e saldo inicial. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
+Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque. O **Bar são os itens do salão**: a lista é a mesma que os garçons contam, e o saldo vem da contagem deles (dia e noite, com as reposições). Por isso o Bar não tem baixa do administrativo.
+- **Configurar itens (gestão):** no Bar, é a lista da contagem do salão (o que mudar ali muda para os garçons). Nas outras áreas, cadastra cada item com unidade, grupo, estoque mínimo, embalagem de compra, preço e saldo inicial. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
 - **Dar baixa (assistentes e analistas):** na hora em que pegam algo, marcam o item e a quantidade (+/−), para quem foi e salvam. O saldo baixa na hora, com nome e horário.
 - **Minhas baixas:** o histórico de cada assistente. Por até 3 dias ela pode **corrigir** (quantidade, para quem, observação) ou **desfazer** a própria baixa, e o saldo se ajusta. Depois disso, só a gestão.
 - **Lançar (gestão):** além da baixa, registra a **entrada** (o que chegou, com o preço pago) e a **contagem** (o saldo real). A diferença da contagem fica registrada e entra na média.
-- **Pedido do mês:** média de saída dos últimos 30 dias (baixas + diferenças de contagem), dias de estoque, tendência e sugestão de compra para o prazo de cada estoque (padrão 30 dias), com margem e arredondamento por embalagem. Dá para ajustar as quantidades, copiar o pedido ou baixar a planilha.
-- **Pedido do salão:** o pedido calculado pelas contagens dos garçons, que agora fica aqui também.
-- **Movimentações:** tudo o que entrou, saiu e foi contado, mês a mês, com planilha. A visão geral mostra o que está zerado, o que acaba em menos de 7 dias e o consumo do mês em reais.
+- **Pedido do mês:** no Bar, é o pedido calculado pelas contagens dos garçons. Nas outras áreas: média de saída dos últimos 30 dias (baixas + diferenças de contagem), dias de estoque, tendência e sugestão de compra para o prazo de cada estoque (padrão 30 dias), com margem e arredondamento por embalagem. Dá para ajustar as quantidades, copiar o pedido ou baixar a planilha.
+- **Histórico (gestão):** tudo o que saiu, entrou e foi contado, mês a mês, com planilha e correção. As assistentes veem só as próprias baixas ("Minhas baixas"). A visão geral mostra o que está zerado, o que acaba em menos de 7 dias e o consumo do mês em reais.
 
 Tudo o que é registrado guarda **quem fez e quando** (botão Histórico). Pagamento não se apaga: é cancelado e continua no histórico.
 

@@ -270,7 +270,7 @@ test('pedido do mês: média de saída ignora o intervalo com reposição e suge
  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())),since=5+(hour<15?0:.5),now=Math.max(0,130-10*since);
  assert.equal(agua.need,300,'10 por dia × 30 dias');assert.equal(agua.suggest,Math.ceil(300*1.2-now),'sai em 30 dias + 20% − estoque estimado agora');
  assert.equal(coca.suggest,Math.ceil(2*30*1.2),'zerada: compra os 30 dias + margem');
- const h=f.run('gBuy()');assert.match(h,/<h1>Pedido do salão<\/h1>/,'o pedido das contagens agora fica no Estoque');assert.equal(f.run("SECTOR_OF['g-buy']"),'estoque');assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
+ const h=f.run('gBuy()');assert.match(h,/<p class="eyebrow">Estoque<\/p><h1>Pedido do mês<\/h1>/,'o pedido das contagens é o pedido do Bar, no Estoque');assert.equal(f.run("SECTOR_OF['g-buy']"),'estoque');assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
  assert.match(f.run('buyText()'),/\*Pedido do salão — próximos 30 dias \(a partir de \d\d\/\d\d\/\d{4}\)\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/);assert.doesNotMatch(h,/dezembro|janeiro|próximo mês/i,'sem mês fixo')});
 test('pedido do mês: dias com o item zerado não entram como "saída zero"',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['CAFE'];var t=today(),d=n=>addDays(t,-n);counts={};
@@ -291,7 +291,7 @@ test('pedido do mês: base só nos últimos 30 dias; zerado o período todo pede
  f.run(`counts={};const p2=(n,q)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'COCA LATA',qty:q},{name:'NOVO',qty:5}]}};p2(3,30);p2(2,24);`);
  const c2=JSON.parse(f.run(`JSON.stringify(buyPlan(30,20).rows[0])`));assert.equal(c2.rate,6,'só 1 dia medido: já usa o que tem');assert.match(f.run('gBuy()'),/ainda se firmando/)});
 test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{const f=fixture(),html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');
- const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-buy'));
+ const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-counts'));
  const group=[...html.matchAll(/\[([^\]]*)\]\.includes\(a\)\)navigate\(a/g)].flatMap(m=>m[1].split(',').map(x=>x.trim().replace(/'/g,'')));
  for(const k of keys)assert.ok(html.includes(`a==='${k}'`)||group.includes(k),`botão ${k} sem ação de abrir`)});
 test('contagem: a gestão corrige item a item; o item ajustado fica marcado',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today();counts={};counts[t+':DIA']={key:t+':DIA',date:t,shift:'DIA',waiter_name:'Bruno',items:[{name:'AGUA',qty:10},{name:'COCA',qty:5}],history:[{status:'gestao',item:'AGUA',from:10,to:12,by:'Carlos',at:t+'T12:00:00Z'}]};view.cDay=t;globalThis.__m='';openModal=x=>{__m=x}`);
@@ -358,9 +358,9 @@ test('tarefa de várias pessoas concluída fica só com quem concluiu; tarefa de
 
 // ---------- Estoque ----------
 const stockSetup=(f,role='gestor')=>f.run(`db.users[0].role='${role}';db.users[0].name='Carlos';var T=today(),mv=(id,item,type,qty,delta,balance,date,by)=>({id,item_id:item,type,qty,delta,balance,date,created_at:date+'T12:00:00Z',created_by:by||'u',created_by_name:'Ana'});
- stItems=[{id:'agua',stock:'bar',name:'ÁGUA 500 ML',unit:'UN',grp:'Bebidas',min_qty:10,pack:12,price:2,qty:20,active:true},{id:'copo',stock:'bar',name:'COPO',unit:'PCT',qty:0,min_qty:2,active:true},{id:'novo',stock:'bar',name:'GUARDANAPO',unit:'PCT',qty:0,active:true},{id:'papel',stock:'adm',name:'PAPEL A4',unit:'RESMA',qty:8,active:true}];
+ stItems=[{id:'agua',stock:'rec',name:'ÁGUA 500 ML',unit:'UN',grp:'Bebidas',min_qty:10,pack:12,price:2,qty:20,active:true},{id:'copo',stock:'rec',name:'COPO',unit:'PCT',qty:0,min_qty:2,active:true},{id:'novo',stock:'rec',name:'GUARDANAPO',unit:'PCT',qty:0,active:true},{id:'papel',stock:'adm',name:'PAPEL A4',unit:'RESMA',qty:8,active:true}];
  stMoves=[mv('m0','agua','ajuste',50,50,50,addDays(T,-9)),mv('m1','agua','saida',10,-10,40,addDays(T,-5)),mv('m2','agua','saida',10,-10,30,addDays(T,-2)),mv('m3','agua','ajuste',20,-10,20,addDays(T,-1)),mv('m4','copo','saida',3,-3,0,T,'u'),mv('m5','papel','ajuste',8,8,8,addDays(T,-40))];
- stCfg={bar:{stock:'bar',cover_days:30}};stLoadedAt=Date.now();stIdx=null;`);
+ stCfg={bar:{stock:'rec',cover_days:30}};stLoadedAt=Date.now();stIdx=null;`);
 test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{const f=fixture();stockSetup(f);
  const c=JSON.parse(f.run(`JSON.stringify(stCalc(stById('agua'),0))`));
  assert.equal(c.n,10,'desde o primeiro lançamento (9 dias atrás) até hoje');assert.equal(c.sold,20);assert.equal(c.loss,10,'o que sumiu na contagem conta como saída; o saldo inicial não');
@@ -370,7 +370,7 @@ test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{con
  assert.equal(f.run(`stCalc(stById('copo'),0).status`),'zero');assert.equal(f.run(`stCalc(stById('novo'),0).status`),'novo');assert.equal(f.run(`stCalc(stById('novo'),0).sug`),0,'sem lançamentos não sugere compra');
  assert.equal(f.run(`stCalc(stById('papel'),0).status`),'parado','tem saldo e nada saiu');
  assert.equal(f.run(`stCalc(stById('copo'),0).sug`),92,'3 saíram hoje: 3/dia × 30 + mínimo 2');assert.equal(f.run(`stCalc(stById('copo'),0).short`),true,'só 1 dia de lançamentos: média ainda se firmando');
- f.run(`localStorage.setItem(stBuyKey(),JSON.stringify({at:Date.now(),ed:{agua:5}}));view.stStock='bar'`);assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 5 UN/,'a quantidade editada vale no pedido copiado')});
+ f.run(`localStorage.setItem(stBuyKey(),JSON.stringify({at:Date.now(),ed:{agua:5}}));view.stStock='rec'`);assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 5 UN/,'a quantidade editada vale no pedido copiado')});
 test('estoque: gestão vê tudo; administrativo só dá baixa',()=>{const f=fixture();stockSetup(f);
  assert.equal(f.run(`Object.keys(officePages()).filter(p=>p.startsWith('o-stock')).join()`),'o-stock,o-stock-out,o-stock-hist,o-stock-buy,o-stock-moves,o-stock-items');
  for(const p of ['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'])assert.doesNotThrow(()=>f.run(p+'()'),p);
@@ -393,5 +393,5 @@ test('estoque: histórico de baixas com correção (só as próprias, até 3 dia
  const h=f.run('oStockHist()');assert.match(h,/Minhas baixas/);assert.match(h,/data-action="adm-st-edit" data-id="h1"/,'baixa de 2 dias atrás: corrige');assert.doesNotMatch(h,/data-id="h2"/,'10 dias atrás: só vê');assert.match(h,/corrigido/);
  assert.doesNotMatch(h,/data-id="m1"/,'baixa de 5 dias atrás: só vê');assert.match(f.run("view.page='o-stock-hist';sectorTabs()"),/Minhas baixas/);
  f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}});stEditDialog(stFindMove('h1'))`);const d=f.run('__m');assert.match(d,/name="qty"[^>]*value="2"/);assert.match(d,/value="Kids"/);assert.match(d,/Desfazer baixa/);
- f.run(`db.users[0].role='gestor';view.page='g-buy'`);assert.match(f.run('sectorTabs()'),/Pedido do salão/);assert.doesNotMatch(f.run('sideNav()').split('Estoque')[0],/data-action="g-buy"/,'saiu do Salão');assert.match(f.run('sideNav()'),/Configurar itens/);
+ f.run(`db.users[0].role='gestor';view.page='g-buy'`);assert.match(f.run('sectorTabs()'),/class="active" aria-current="page" data-action="o-stock-buy"/,'pedido do salão = pedido do Bar');assert.doesNotMatch(f.run('sideNav()'),/data-action="g-buy"|data-action="g-salon"/,'saíram do Salão');assert.match(f.run('gSalon()'),/Configurar itens[\s\S]*data-action="ci-new"/,'itens da contagem = itens do Bar');assert.match(f.run(`view.page='o-stock-moves';view.stStock='bar';oStockMoves()`),/contagem dos garçons/);assert.match(f.run('sideNav()'),/Configurar itens/);
  assert.match(f.run('nav()'),/data-action="o-stock"/);assert.match(f.run(`view.page='o-stock';nav()`),/class="active" aria-current="page" data-action="o-stock"/)});
