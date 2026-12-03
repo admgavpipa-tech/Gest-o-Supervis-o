@@ -378,7 +378,7 @@ test('estoque: gestão vê tudo; administrativo dá baixa e entrada, sem balanç
  assert.match(f.run('homeInbox().map(x=>x.title).join("|")'),/1 item zerado · 1 acaba em menos de 7 dias/);
  assert.match(f.run(`view.stMode='entrada';oStockOut()`),/Registrar entrada|Entrada/);
  f.run(`db.users[0].role='analista';view.stMode='entrada'`);assert.equal(f.run('stMode()'),'entrada','o administrativo registra entrada (quem recebe a compra)');f.run(`view.stMode='ajuste'`);assert.equal(f.run('stMode()'),'saida','balanço é só da gestão');
- const out=f.run('oStock()');assert.match(out,/Lançar/);assert.match(out,/Entrada/);assert.doesNotMatch(out,/Contagem|Balanço|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
+ const out=f.run('oStock()');assert.match(out,/Lançar/);assert.match(out,/Registrar entrada/);assert.doesNotMatch(out,/Contagem|Balanço|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
  assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m4'))`),true,'desfaz a própria baixa de hoje');assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m1'))`),false);
  f.run(`db.users[0].role='asg'`);assert.equal(f.run(`'o-stock-out' in officePages()`),false)});
 test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>{const f=fixture();stockSetup(f);

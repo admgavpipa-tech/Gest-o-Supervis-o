@@ -90,7 +90,7 @@ const stCalcs=(k,margin=10)=>[...(k==='bar'?[]:stActive(k).map(it=>stCalc(it,mar
 function stEmbed(h,title,sub){h=h.replace(/^\s*<nav class="area-nav[\s\S]*?<\/nav>/,'').replace(/(<p class="eyebrow">)[^<]*(<\/p><h1>)[^<]*(<\/h1>)/,`$1Estoque$2${title}$3`);
  const i=h.indexOf('<p class="subtitle page-sub">'),chips=stChips('bar',false);if(i<0)return sectorTabs()+h+chips;const j=h.indexOf('</p>',i)+4;return sectorTabs()+h.slice(0,i)+`<p class="subtitle page-sub">${sub}</p>`+chips+h.slice(j)}
 function stEmpty(k){return `<div class="empty st-empty">${icon('box')}<div>Nenhum item ${k&&k!=='all'?'em '+esc(stName(k)):'no estoque'} ainda.${isManager()?`<br><button class="button compact" data-action="adm-st-item-new" data-v="${k&&k!=='all'?k:''}">${icon('plus')}Cadastrar item</button>`:' A gestão cadastra os itens.'}</div></div>`}
-function stMoveRow(m,undo){const it=stById(m.item_id),T={saida:['Baixa','out'],entrada:['Entrada','in'],ajuste:['Contagem','adj']}[m.type],d=stNum(m.delta);
+function stMoveRow(m,undo){const it=stById(m.item_id),T={saida:['Baixa','out'],entrada:['Entrada','in'],ajuste:['Balanço','adj']}[m.type],d=stNum(m.delta);
  return `<div class="st-move ${T[1]}"><span class="st-mv-type">${T[0]}</span><div class="grow"><strong>${esc(it?.name||'Item removido')}</strong><small>${esc(stName(it?.stock))} · ${dateBR(m.date)}${m.created_at?' às '+timeOf(m.created_at):''} · ${esc(shortName(m.created_by_name||'—'))}${m.to_whom?' · para '+esc(m.to_whom):''}${m.note?' · '+esc(m.note):''}${m.edited_at?` · <em>corrigido${m.edited_by_name&&m.edited_by_name!==m.created_by_name?' por '+esc(shortName(m.edited_by_name)):''}</em>`:''}</small></div>
  <div class="st-mv-num"><b class="${d<0?'neg':d>0?'pos':''}">${m.type==='ajuste'?(d>0?'+':'')+stQ(d):(m.type==='saida'?'−':'+')+stQ(m.qty)}</b><small>saldo ${stQ(m.balance)} ${esc(it?.unit||'')}</small></div>${undo&&stCanEdit(m)?`<button class="icon-btn" data-action="adm-st-edit" data-id="${m.id}" aria-label="Corrigir ou desfazer" title="Corrigir ou desfazer">${icon('edit')}</button>`:''}</div>`}
 // Quem deu a baixa corrige ou desfaz a própria por até 3 dias; a gestão, qualquer lançamento.
@@ -187,7 +187,7 @@ function stSaveDialog(){const mode=stMode(),p=stPicked(mode);if(!p.length)return
  document.getElementById('st-save-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),btnEl=e.target.querySelector('[type=submit]'),date=String(f.get('date')||today());if(date>today()){toast('A data não pode ser no futuro.');return}
   const rows=p.map(({it,v})=>{const r={item_id:it.id,type:mode,qty:v,date,note:String(f.get('note')||'').trim()||null};if(mode==='saida')r.to_whom=String(f.get('to')||'').trim()||null;return r});
   btnEl.disabled=true;const {error}=await sb.from('stock_moves').insert(rows);btnEl.disabled=false;if(error){toast(stErrText(error));return}
-  for(const {it,v} of p)if(Number(stDraft()[mode][it.id])===v)delete stDraft()[mode][it.id];stDraftSave();closeModal();for(const x of Object.keys(stMonthCache))delete stMonthCache[x];await loadStock(true);render();toast(mode==='saida'?`Baixa registrada: ${plural(rows.length,'item','itens')}.`:mode==='entrada'?'Entrada registrada.':'Balanço salvo. Saldo corrigido.')})}
+  for(const {it,v} of p)if(Number(stDraft()[mode][it.id])===v)delete stDraft()[mode][it.id];stDraftSave();view.stSess=false;closeModal();for(const x of Object.keys(stMonthCache))delete stMonthCache[x];await loadStock(true);render();toast(mode==='saida'?`Baixa registrada: ${plural(rows.length,'item','itens')}.`:mode==='entrada'?'Entrada registrada.':'Balanço salvo. Saldo corrigido.')})}
 
 /* ---------- Pedido do mês ---------- */
 const stBuyKey=()=>`gav-estoque-pedido:${authId}`;
@@ -474,3 +474,37 @@ officeModulesField=function(u,role){const saved=Array.isArray(u?.adm_modules),cu
  <p class="mods-note">${icon('info')}${bar} Isso vale para todos e muda em Salão → Configurações do Bar.</p>
  <button type="button" class="link-btn mods-reset" data-action="adm-mods-default">Voltar ao padrão da função</button></fieldset>`};
 {const a0=admAction;admAction=async function(a,b,e){if(a!=='adm-mods-default')return a0.call(this,a,b,e);b.closest('.mods')?.querySelectorAll('input[name=modules]').forEach(i=>{i.checked=i.dataset.def==='1'})}}
+
+/* ---------- Lançar em etapas: escolhe o tipo, a área (pop-up), marca os itens e confirma ---------- */
+// Cada lançamento começa e termina: nada fica marcado de uma baixa para a outra sem ninguém ver.
+const ST_START={saida:'Algo saiu do estoque: marque o que foi pego.',entrada:'Chegou compra: informe quanto chegou.',ajuste:'Conferir a prateleira e corrigir o saldo.'};
+function stTodayList(){const mgr=isManager(),mine=mgr?stMoves.filter(m=>!m.count_key&&(m.date===today()||spDay(m.created_at)===today())):stMoves.filter(m=>m.created_by===authId&&spDay(m.created_at)===today()),list=[...mine].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at))),hist=`<button class="text-btn" data-action="${mgr?'o-stock-moves':'o-stock-hist'}">${mgr?'Ver histórico':'Ver todas'}</button>`;
+ return list.length?`<div class="section-title"><h2>${mgr?'Lançado hoje':'Seus lançamentos de hoje'}</h2>${hist}</div><div class="st-moves">${list.slice(0,40).map(x=>stMoveRow(x,true)).join('')}</div>`:`<p class="st-more micro">Nada lançado hoje. ${hist}</p>`}
+function stStartPage(){const modes=stModesAll();
+ return sectorTabs()+pageHead('Estoque','Lançar','O que aconteceu? Escolha o tipo e depois o estoque.')+stNotice()+
+ `<div class="st-start">${modes.map(m=>{const [ic,l]=ST_MODE_INFO[m];return `<button class="st-start-btn" data-action="adm-st-begin" data-v="${m}">${icon(ic)}<span><b>${l==='Baixa'?'Dar baixa':l==='Entrada'?'Registrar entrada':'Fazer balanço'}</b><small>${ST_START[m]}</small></span>${icon('chevron','chevron')}</button>`}).join('')}</div>`+stTodayList()}
+// Tipos que a pessoa pode fazer em alguma área (balanço: gestão em todas; administrativo só no Bar, nos turnos dele).
+function stModesAll(){const bal=isManager()||(typeof canCount==='function'&&canCount());return ST_MODES.map(m=>m[0]).filter(m=>m!=='ajuste'||bal)}
+function stAreasFor(mode){return STOCKS.filter(([k])=>mode!=='ajuste'||isManager()?true:k==='bar'&&canCount())}
+function stBeginDialog(mode){const [ic,l]=ST_MODE_INFO[mode],areas=stAreasFor(mode);
+ if(areas.length===1){stBegin(mode,areas[0][0]);return}
+ openModal(modalHead(`${l==='Baixa'?'Dar baixa':l==='Entrada'?'Registrar entrada':'Fazer balanço'}: em qual estoque?`)+`<div class="st-area-pick">${areas.map(([k,n,aic])=>{const pend=mode==='ajuste'&&k==='bar'?0:stPicked(mode,k).length;return `<button class="st-area-btn" data-action="adm-st-area-go" data-mode="${mode}" data-v="${k}">${icon(aic)}<span><b>${n}</b><small>${mode==='ajuste'&&k==='bar'?'Balanço por turno':pend?`Continuar: ${plural(pend,'item marcado','itens marcados')}`:`${stActive(k).length} itens`}</small></span>${icon('chevron','chevron')}</button>`}).join('')}</div>`)}
+function stBegin(mode,stock){view.stMode=mode;view.stStock=stock;view.stSess=true;closeModal();render();window.scrollTo({top:0,behavior:'instant'})}
+function stEndSess(){view.stSess=false;render();window.scrollTo({top:0,behavior:'instant'})}
+{const o0=oStockOut;oStockOut=function(...x){if(!view.stSess)return stStartPage();const h=o0.apply(this,x),mode=stMode(),k=stCur(false,false),[ic,l]=ST_MODE_INFO[mode];
+ const head=`<div class="st-sess"><span class="st-sess-ic">${icon(ic)}</span><div class="grow"><small>${l==='Baixa'?'Dando baixa':l==='Entrada'?'Registrando entrada':'Fazendo balanço'} em</small><b>${esc(stName(k))}</b></div><button class="button outline compact" data-action="adm-st-cancel">${icon('close')}${stPicked(mode,k).length?'Cancelar':'Sair'}</button></div>`;
+ const i=h.indexOf('<div class="st-launch-options">'),end='</section></div>',j=i<0?-1:h.indexOf(end,i);
+ let out=j<0?h:h.slice(0,i)+head+h.slice(j+end.length);
+ // A lista de hoje fica na tela inicial; aqui só o lançamento em andamento.
+ const t=out.indexOf('<div class="section-title"><h2>'+(isManager()?'Hoje':'Seus lançamentos de hoje'));if(t>=0)out=out.slice(0,t);
+ return out.replace(/<p class="st-more">[\s\S]*?<\/p>\s*$/,'')}}
+OFFICE_PAGES['o-stock-out']=oStockOut;
+{const a0=admAction;admAction=async function(a,b,e){
+ if(a==='adm-st-begin'){stBeginDialog(b.dataset.v);return}
+ if(a==='adm-st-area-go'){stBegin(b.dataset.mode,b.dataset.v);return}
+ if(a==='adm-st-cancel'){const mode=stMode(),k=stCur(false,false),n=stPicked(mode,k).length;if(!n){stEndSess();return}
+  confirmDialog(`Cancelar ${mode==='saida'?'esta baixa':mode==='entrada'?'esta entrada':'este balanço'}?`,`${plural(n,'item marcado','itens marcados')} em ${stName(k)} não serão lançados.`,'Cancelar lançamento',()=>{clearStockDraft(mode,k);closeModal();stEndSess()});return}
+ if(a==='o-stock-out'){view.stSess=false}
+ if(a==='o-count'){view.stSess=true}
+ if(a==='adm-bar-go'&&b.dataset.go==='o-stock-out')view.stSess=true;
+ return a0.call(this,a,b,e)}}

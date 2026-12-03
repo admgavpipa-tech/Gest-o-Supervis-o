@@ -810,3 +810,20 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 @media(max-width:560px){.bar-who-seg{width:100%}.bar-who-seg button{flex:1;justify-content:center}}
 .st-bal-who{font-style:normal;font-size:11px;font-weight:700;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--muted);vertical-align:1px}
 .st-bal-actions+.st-bar-bal{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}
+/* Lançar em etapas */
+.st-start{display:grid;gap:10px;max-width:720px;margin:6px 0 22px}
+.st-start-btn,.st-area-btn{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px;border:1px solid var(--line);border-radius:16px;background:#fff;color:var(--ink);font:inherit;cursor:pointer;min-height:72px}
+.st-start-btn:hover,.st-area-btn:hover{border-color:var(--navy)}
+.st-start-btn>svg:first-child,.st-area-btn>svg:first-child{flex:none;width:24px;height:24px;color:var(--bronze)}
+.st-start-btn>span,.st-area-btn>span{flex:1;min-width:0}
+.st-start-btn b,.st-area-btn b{display:block;font-size:15.5px}
+.st-start-btn small,.st-area-btn small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.st-start-btn .chevron,.st-area-btn .chevron{width:18px;height:18px;color:var(--muted);flex:none}
+.st-area-pick{display:grid;gap:8px;margin-top:6px}
+.st-sess{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:8px 0 14px;border:1px solid var(--navy);border-radius:16px;background:#f4f7fc}
+.st-sess-ic{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--navy);color:#fff;flex:none}
+.st-sess-ic svg{width:20px;height:20px}
+.st-sess .grow{flex:1;min-width:0}
+.st-sess small{display:block;color:var(--muted);font-size:12.5px}
+.st-sess b{display:block;font-size:17px}
+.st-sess .button{width:auto;flex:none}
