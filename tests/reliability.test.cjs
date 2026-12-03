@@ -365,11 +365,11 @@ test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{con
  const c=JSON.parse(f.run(`JSON.stringify(stCalc(stById('agua'),0))`));
  assert.equal(c.n,10,'desde o primeiro lançamento (9 dias atrás) até hoje');assert.equal(c.sold,20);assert.equal(c.loss,10,'o que sumiu na contagem conta como saída; o saldo inicial não');
  assert.equal(c.rate,3);assert.ok(Math.abs(c.days-20/3)<1e-9);assert.equal(c.status,'acaba');
- assert.equal(c.sug,84,'3/dia × 30 dias + mínimo 10 − saldo 20 = 80, arredondado para caixas de 12 = 84');
- assert.equal(f.run(`stCalc(stById('agua'),20).sug`),108,'margem de 20%: 108+10−20 = 98, arredondado para caixas de 12 = 108');
+ assert.equal(c.sug,70,'3/dia × 30 dias − saldo 20 = 70 (sem mínimo nem embalagem)');
+ assert.equal(f.run(`stCalc(stById('agua'),20).sug`),88,'margem de 20%: 3/dia × 30 × 1,2 = 108 − saldo 20 = 88');
  assert.equal(f.run(`stCalc(stById('copo'),0).status`),'zero');assert.equal(f.run(`stCalc(stById('novo'),0).status`),'novo');assert.equal(f.run(`stCalc(stById('novo'),0).sug`),0,'sem lançamentos não sugere compra');
  assert.equal(f.run(`stCalc(stById('papel'),0).status`),'parado','tem saldo e nada saiu');
- assert.equal(f.run(`stCalc(stById('copo'),0).sug`),92,'3 saíram hoje: 3/dia × 30 + mínimo 2');assert.equal(f.run(`stCalc(stById('copo'),0).short`),true,'só 1 dia de lançamentos: média ainda se firmando');
+ assert.equal(f.run(`stCalc(stById('copo'),0).sug`),90,'3 saíram hoje: 3/dia × 30');assert.equal(f.run(`stCalc(stById('copo'),0).short`),true,'só 1 dia de lançamentos: média ainda se firmando');
  f.run(`localStorage.setItem(stBuyKey(),JSON.stringify({at:Date.now(),ed:{agua:5}}));view.stStock='rec'`);assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 5 UN/,'a quantidade editada vale no pedido copiado')});
 test('estoque: gestão vê tudo; administrativo só dá baixa',()=>{const f=fixture();stockSetup(f);
  assert.equal(f.run(`Object.keys(officePages()).filter(p=>p.startsWith('o-stock')).join()`),'o-stock,o-stock-out,o-stock-hist,o-stock-buy,o-stock-moves,o-stock-items');
