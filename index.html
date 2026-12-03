@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=8e608bf279">
+<link rel="stylesheet" href="admin.css?v=294e296fdb">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -545,7 +545,7 @@ async function loadCounts(){if(!me()||!(isManager()||isWaiter()||(typeof canCoun
  // Contagem em andamento: banco antigo sem a tabela segue funcionando, só sem o acompanhamento.
  try{const rows=await fetchAll('count_progress','*',q=>q.eq('date',today()),'key');liveCounts=Object.fromEntries(rows.map(r=>[r.key,r]))}catch(e){liveCounts={}}}
 function spHour(){return Number(new Intl.DateTimeFormat('en-GB',{timeZone:OPERATION_TIME_ZONE,hour:'2-digit',hourCycle:'h23'}).format(new Date()))}
-function defaultShift(){if(SHIFTS.length<2)return 'DIA';const d=today(),pref=spHour()<15?'DIA':'NOITE',other=pref==='DIA'?'NOITE':'DIA';return !countOf(d,pref)||countOf(d,other)?pref:other}
+function defaultShift(){if(SHIFTS.length<2)return SHIFTS[0][0];const d=today(),pref=spHour()<15?'DIA':'NOITE',other=pref==='DIA'?'NOITE':'DIA';return !countOf(d,pref)||countOf(d,other)?pref:other}
 const draftKey=x=>`gav-contagem:${authId}:${today()}:${x}`;
 function countDraft(x){return readKey(draftKey(x))||{}}
 function saveCountDraft(x,vals){try{localStorage.setItem(draftKey(x),JSON.stringify(vals))}catch(e){}}
@@ -585,7 +585,7 @@ function focusFirstEmpty(){markMissing();const el=[...document.querySelectorAll(
 function groupProgress(vals){return groupedItems().map(x=>({g:x.g,f:x.items.filter(n=>validQty(vals[n])).length,t:x.items.length}))}
 // Garçom: a web não consegue bloquear print; a tela leva marca d'água com nome, data e hora, e o conteúdo some quando o app sai da frente.
 function waiterMark(u){const t=`${u.name} · ${new Intl.DateTimeFormat('pt-BR',{timeZone:OPERATION_TIME_ZONE}).format(new Date())} ${operationTime.format(new Date())}`;return `<div class="wm" aria-hidden="true">${Array.from({length:28},()=>`<span>${esc(t)}</span>`).join('')}</div>`}
-function wHome(){if(SHIFTS.length<2&&view.shift==='NOITE')view.shift='DIA';const u=me(),d=today(),shift=view.shift||defaultShift(),c=countOf(d,shift),p=progressOf(d,shift),state=shiftState(shift),editing=state==='open'||(state==='mine-sent'&&view.editing===shift),fix=state==='mine-sent',anim=view.justSent===shift,other=shift==='DIA'?'NOITE':'DIA',total=countItems().length,shiftName=shift==='NOITE'?'da noite':'do dia';view.justSent=null;
+function wHome(){if(SHIFTS.length<2&&view.shift&&view.shift!==SHIFTS[0][0])view.shift=SHIFTS[0][0];const u=me(),d=today(),shift=view.shift||defaultShift(),c=countOf(d,shift),p=progressOf(d,shift),state=shiftState(shift),editing=state==='open'||(state==='mine-sent'&&view.editing===shift),fix=state==='mine-sent',anim=view.justSent===shift,other=shift==='DIA'?'NOITE':'DIA',total=countItems().length,shiftName=shift==='NOITE'?'da noite':'do dia';view.justSent=null;
  const cards=SHIFTS.map(([k,l])=>{const x=countOf(d,k),q=progressOf(d,k),st=shiftState(k);const sub=st==='mine-sent'?(x.correction?`${icon('clock')}Em análise`:`${icon('check')}Enviada às ${countTime(x)}`):st==='other-sent'?`${icon('check')}Feita por ${esc(shortName(x.waiter_name))}`:st==='other-counting'?`${icon('users')}Com ${esc(shortName(q.waiter_name))}`:q?'Em andamento':'Falta enviar';return `<button class="shift-card${k===shift?' sel':''}${x?' sent':''}" data-action="w-shift" data-shift="${k}" aria-pressed="${k===shift}"><span class="shift-ic ${k==='NOITE'?'night':''}">${icon(k==='NOITE'?'moon':'sun')}</span><strong>${l}</strong><small>${sub}</small></button>`}).join('');
  let body;
  if(countsError)body=`<div class="notice">${icon('info')}<div><strong>Contagem indisponível</strong>${esc(countsError)}</div></div>`;
@@ -656,7 +656,7 @@ function latestCount(){const order=x=>x.date+(x.shift==='NOITE'?'2':'1');return 
 function zeroItems(){const c=latestCount();if(!c||c.date<addDays(today(),-3))return {c:null,items:[]};return {c,items:countItems().filter(n=>qtyOf(c,n)===0)}}
 const zeroText=z=>[`*Itens zerados no estoque — ${shiftLabel(z.c.shift)} de ${z.c.date===today()?'hoje':shortDate(z.c.date)}*`,'',...z.items.map(n=>`• ${n}`)].join('\n');
 function zeroCard(){const z=zeroItems();if(!z.items.length)return '';return `<div class="charge-card zero-card"><div class="charge-head"><strong>${icon('info')}Zerados no estoque <small>${z.items.length}</small></strong><button class="button compact outline" data-action="c-zero-copy">${icon('download')}Copiar para compras</button></div><p class="charge-label">Contagem ${shiftLabel(z.c.shift).toLowerCase()==='dia'?'do dia':'da noite'} de ${z.c.date===today()?'hoje':shortDate(z.c.date)} · ${esc(z.c.waiter_name)}</p><p>${z.items.map(n=>`<b>${esc(n)}</b>`).join(' · ')}</p></div>`}
-function gCounts(){const month=view.cMonth||today().slice(0,7),sel=view.cDay||today(),filt=view.cShift||'all',SH=SHIFTS.length<2&&Object.values(counts).some(c=>c.shift==='NOITE'&&c.date.slice(0,7)===(view.cMonth||today().slice(0,7)))?[['DIA','Dia'],['NOITE','Noite']]:SHIFTS,[y,m]=month.split('-').map(Number),first=new Date(y,m-1,1),start=addDays(iso(first),-first.getDay()),days=[...Array(42)].map((_,i)=>addDays(start,i)),label=first.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase());
+function gCounts(){const month=view.cMonth||today().slice(0,7),sel=view.cDay||today(),filt=view.cShift||'all',SH=SHIFTS.length<2&&Object.values(counts).some(c=>c.shift!==SHIFTS[0][0]&&c.date.slice(0,7)===(view.cMonth||today().slice(0,7)))?[['DIA','Dia'],['NOITE','Noite']]:SHIFTS,[y,m]=month.split('-').map(Number),first=new Date(y,m-1,1),start=addDays(iso(first),-first.getDay()),days=[...Array(42)].map((_,i)=>addDays(start,i)),label=first.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase());
  const firstDay=Object.values(counts).map(c=>c.date).sort()[0],shifts=SH.filter(([k])=>filt==='all'||k===filt).map(([k])=>k);
  const mark=d=>{const has=shifts.filter(k=>countOf(d,k));if(has.length)return {cls:has.length===shifts.length?'ok':'warn',text:has.map(k=>k[0]).join('')};return firstDay&&d>=firstDay&&d<today()?{cls:'miss',text:''}:{cls:'',text:''}};
  const inMonth=days.filter(d=>d.slice(0,7)===month&&d<=today()&&firstDay&&d>=firstDay),full=inMonth.filter(d=>shifts.every(k=>countOf(d,k))).length,none=inMonth.filter(d=>!shifts.some(k=>countOf(d,k))).length;
@@ -889,7 +889,7 @@ document.addEventListener('submit',async e=>{if(saving){e.preventDefault();retur
    await tmp.auth.signOut().catch(()=>{});view.signupDone=true;view.signupRole=role;view.signupName=name;render()}catch(x){btn.disabled=false;err(x.message||'Não foi possível enviar o cadastro.')}})()}
  if(id==='count-form'){const shift=e.target.dataset.shift,vals=readCountForm(e.target),miss=countItems().filter(n=>vals[n]===undefined);if(miss.length){focusFirstEmpty();toast(`Falta contar: ${miss.slice(0,3).join(', ')}${miss.length>3?` e mais ${miss.length-3}`:''}.`);return}
   {const ap=typeof arrivalProblem==='function'?arrivalProblem(shift,vals):null;if(ap){toast(ap.msg);focusArrival(ap.name);return}}
-  if(shift==='NOITE'&&!countOf(today(),'DIA')&&!countOf(today(),'NOITE')&&view.nightOk!==today()){const form=e.target;openModal(modalHead('A contagem do dia ainda não foi feita')+`<p class="subtitle">Esta é mesmo a contagem da <b>NOITE</b>? Se for a do turno do dia, toque em “Não, é a do dia”: os números que você digitou vão junto.</p><div class="space"></div><button class="button" data-action="confirm-action">Sim, é a da noite</button><button class="button outline" data-action="adm-night-to-day">Não, é a do dia</button>`);modalAction=async()=>{view.nightOk=today();closeModal();form.requestSubmit()};return}
+  if(shift==='NOITE'&&SHIFTS.length>1&&!countOf(today(),'DIA')&&!countOf(today(),'NOITE')&&view.nightOk!==today()){const form=e.target;openModal(modalHead('A contagem do dia ainda não foi feita')+`<p class="subtitle">Esta é mesmo a contagem da <b>NOITE</b>? Se for a do turno do dia, toque em “Não, é a do dia”: os números que você digitou vão junto.</p><div class="space"></div><button class="button" data-action="confirm-action">Sim, é a da noite</button><button class="button outline" data-action="adm-night-to-day">Não, é a do dia</button>`);modalAction=async()=>{view.nightOk=today();closeModal();form.requestSubmit()};return}
   const notes=String(e.target.querySelector('#count-notes')?.value||'').trim(),sent=countOf(today(),shift);
   if(sent){const from=sent.correction||sent,changes=countItems().filter(n=>qtyOf(from,n)!==vals[n]),notesChanged=(from.notes||'')!==notes;if(!changes.length&&!notesChanged){toast('Nenhum número mudou.');return}
    openModal(modalHead('Conferir correção')+`<p class="subtitle">Estes números vão para a gestão aprovar. Até lá, valem os enviados.</p><div class="review-list"><h3>O que muda</h3>${changes.map(n=>`<p><span>${esc(n)}</span><b>${qtyOf(sent,n)??'–'} → ${vals[n]}</b></p>`).join('')||'<p><span>Nenhum número</span></p>'}${notesChanged?`<h3>Observação</h3><p class="review-note">${esc(notes||'(sem observação)')}</p>`:''}</div><button class="button" data-action="confirm-action">${icon('check')}Enviar para aprovação</button><button class="button outline" data-action="close-modal">Voltar</button>`);modalAction=()=>sendCount(shift,vals,notes);return}
@@ -940,7 +940,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="reliability.js?v=e6ebf1ea42"></script>
 <script src="admin.js?v=4d9c66217c"></script>
-<script src="estoque.js?v=b554707825"></script>
+<script src="estoque.js?v=64f608775f"></script>
 <script src="avisos.js?v=605f585fe6"></script>
 <script>document.title=operationName;render();boot();</script>
 </body></html>

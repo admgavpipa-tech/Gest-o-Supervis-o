@@ -759,3 +759,4 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
  .side-section .side-item{gap:9px;padding-inline:9px;font-size:14px}
  .side-section .side-item svg{width:17px;height:17px}
 }
+.bar-opt .grow{flex:1;min-width:0}

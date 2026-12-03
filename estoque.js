@@ -399,11 +399,11 @@ if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-stock','o-stock-out','o-stock-bu
 
 /* ---------- Salão → Configurações do Bar: turnos e quem conta ---------- */
 // Fica em app_state (db.barCfg). O banco lê countBy para liberar a contagem (gav_can_count).
-function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{};return {shifts:c.shifts==='day'?'day':'both',countBy:['garcom','adm','both'].includes(c.countBy)?c.countBy:'garcom'}}
-function applyBarShifts(){const day=barCfg().shifts==='day';if(day&&SHIFTS.length>1)SHIFTS.splice(1);else if(!day&&SHIFTS.length<2)SHIFTS.push(['NOITE','Noite'])}
+function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{};return {shifts:['day','night'].includes(c.shifts)?c.shifts:'both',countBy:['garcom','adm','both'].includes(c.countBy)?c.countBy:'garcom'}}
+function applyBarShifts(){const v=barCfg().shifts,want=v==='day'?[['DIA','Dia']]:v==='night'?[['NOITE','Noite']]:[['DIA','Dia'],['NOITE','Noite']];if(SHIFTS.map(x=>x[0]).join()!==want.map(x=>x[0]).join())SHIFTS.splice(0,SHIFTS.length,...want)}
 // Quem pode abrir a tela de contagem agora (a gestão confere e corrige em Contagens).
 function canCount(){if(!me()||isManager())return false;const by=barCfg().countBy;return isWaiter()?by!=='adm':isOffice()?by!=='garcom':false}
-const BAR_SHIFT_OPTS=[['both','Dia e noite','Duas contagens por dia: uma no fim do turno do dia e outra no da noite.','moon'],['day','Só dia','Uma contagem por dia. O Bar não abre à noite.','sun']];
+const BAR_SHIFT_OPTS=[['both','Dia e noite','Duas contagens por dia: uma no fim do turno do dia e outra no da noite.','clock'],['day','Só dia','Uma contagem por dia, no fim do turno do dia. O Bar não abre à noite.','sun'],['night','Só noite','Uma contagem por dia, no fim do turno da noite. O Bar não abre de dia.','moon']];
 const BAR_COUNT_OPTS=[['garcom','Garçons','Os garçons contam no fim de cada turno, como hoje.','cloche'],['adm','Administrativo','O administrativo conta pelo próprio acesso. Os garçons deixam de ver a contagem.','briefcase'],['both','Os dois','Garçons e administrativo podem contar. Cada turno continua com uma contagem só: quem começar primeiro conta, e o outro acompanha.','users']];
 function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`,
  link=(go,stock,ic,l,d)=>`<button type="button" class="bar-link" data-action="adm-bar-go" data-go="${go}"${stock?` data-stock="${stock}"`:''}>${icon(ic)}<span class="grow"><strong>${l}</strong><small>${d}</small></span>${icon('chevron','chevron')}</button>`;
@@ -431,7 +431,7 @@ Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar'],'o-count':[
  if(a==='o-count'){navigate('o-count');return}
  if(a==='adm-bar-go'){const go=b.dataset.go;if(b.dataset.stock)view.stStock=b.dataset.stock;navigate(go);return}
  if(a==='adm-bar-set'){if(!isManager())return;const k=b.dataset.key,v=b.dataset.v,old=db.barCfg;if(barCfg()[k]===v)return;db.barCfg={...barCfg(),[k]:v};render();if(!await persist()){db.barCfg=old;render();return}
-  toast(k==='shifts'?(v==='day'?'Agora o Bar tem só a contagem do dia.':'Agora o Bar tem contagem de dia e de noite.'):({garcom:'Agora os garçons contam o Bar.',adm:'Agora o administrativo conta o Bar.',both:'Agora garçons e administrativo podem contar o Bar.'})[v]);return}
+  toast(k==='shifts'?({day:'Agora o Bar tem só a contagem do dia.',night:'Agora o Bar tem só a contagem da noite.',both:'Agora o Bar tem contagem de dia e de noite.'})[v]:({garcom:'Agora os garçons contam o Bar.',adm:'Agora o administrativo conta o Bar.',both:'Agora garçons e administrativo podem contar o Bar.'})[v]);return}
  return a0.call(this,a,b,e)}}
 if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-count');
 
