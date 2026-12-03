@@ -23,19 +23,38 @@ alter table public.counts enable row level security;
 revoke insert, update, delete on public.counts from authenticated, anon;
 grant select on public.counts to authenticated;
 -- A gestão vê todo o histórico; o garçom vê só as contagens de hoje (para saber se o turno já foi enviado e corrigir).
--- Quem pode fazer a contagem do Bar: garçons, administrativo ou os dois (Salão → Configurações do Bar).
+-- Quem pode fazer o balanço (contagem) do Bar: definido por turno em Salão → Configurações do Bar.
 create or replace function public.gav_bar_count_by() returns text
 language sql stable security definer set search_path = public as $$
   select coalesce((select nullif(data->'barCfg'->>'countBy', '') from app_state where id = 1), 'garcom') $$;
-create or replace function public.gav_can_count() returns boolean
+-- Cada turno tem um responsável: garçons ou administrativo. Turno desligado (só dia / só noite) não tem ninguém.
+create or replace function public.gav_bar_count_by_shift(p_shift text) returns text
+language sql stable security definer set search_path = public as $$
+  select case
+    when (c->>'shifts' = 'day' and p_shift = 'NOITE') or (c->>'shifts' = 'night' and p_shift = 'DIA') then 'none'
+    when c->'who'->>p_shift in ('garcom', 'adm') then c->'who'->>p_shift
+    when c->>'countBy' = 'adm' then 'adm'
+    else 'garcom' end
+  from (select coalesce((select data->'barCfg' from app_state where id = 1), '{}'::jsonb) c) x $$;
+create or replace function public.gav_can_count_shift(p_shift text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists(select 1 from profiles p where p.id = auth.uid() and p.active and not p.archived
-    and ((p.role = 'garcom' and public.gav_bar_count_by() in ('garcom', 'both'))
-      or (p.role in ('analista', 'contratos') and public.gav_bar_count_by() in ('adm', 'both')))) $$;
+    and ((p.role = 'garcom' and public.gav_bar_count_by_shift(p_shift) = 'garcom')
+      or (p.role = 'gestor' and public.gav_bar_count_by_shift(p_shift) = 'adm')
+      or (p.role in ('analista', 'contratos') and public.gav_bar_count_by_shift(p_shift) = 'adm'
+        and not coalesce(to_jsonb(p)->'adm_modules', '[]'::jsonb) ? 'sem-estoque'))) $$;
+-- Faz o balanço de algum turno (para ver o andamento e as contagens de hoje).
+create or replace function public.gav_can_count() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.gav_can_count_shift('DIA') or public.gav_can_count_shift('NOITE') $$;
 revoke all on function public.gav_bar_count_by() from public, anon;
 revoke all on function public.gav_can_count() from public, anon;
+revoke all on function public.gav_bar_count_by_shift(text) from public, anon;
+revoke all on function public.gav_can_count_shift(text) from public, anon;
 grant execute on function public.gav_bar_count_by() to authenticated;
 grant execute on function public.gav_can_count() to authenticated;
+grant execute on function public.gav_bar_count_by_shift(text) to authenticated;
+grant execute on function public.gav_can_count_shift(text) to authenticated;
 
 drop policy if exists "contagens: leitura" on public.counts;
 create policy "contagens: leitura" on public.counts for select to authenticated
@@ -92,7 +111,7 @@ create or replace function public.gav_count_progress(p_shift text, p_items jsonb
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb;
 begin
-  if not public.gav_can_count() then raise exception 'Você não está liberado para a contagem do Bar (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
+  if not public.gav_can_count_shift(p_shift) then raise exception 'Você não está liberado para o balanço do Bar neste turno (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
   select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
@@ -126,7 +145,7 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; saved public.counts; done public.counts; cur public.count_progress;
   clean jsonb; expected jsonb; note text := nullif(trim(p_notes), ''); team jsonb; me jsonb;
 begin
-  if not public.gav_can_count() then raise exception 'Você não está liberado para a contagem do Bar (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
+  if not public.gav_can_count_shift(p_shift) then raise exception 'Você não está liberado para o balanço do Bar neste turno (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
   select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;

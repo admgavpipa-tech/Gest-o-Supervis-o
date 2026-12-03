@@ -117,13 +117,28 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,'{"countRenames":{"SUCO UVA":"SUCO DE UVA 1L"}}') on conflict (id) do update set data=app_state.data||excluded.data`);await db.exec('alter table app_state enable trigger user');
   await as(ids.gestor);await q(`select gav_stock_bar_sync($1)`,[JSON.stringify([{name:'SUCO DE UVA 1L'}])]);assert.equal((await bar('SUCO DE UVA 1L')).id,it.id,'renomear leva o histórico');
   await cnt('c3',day(0),'DIA',day(0)+'T15:00:00Z',[{name:'SUCO UVA',qty:40}]);assert.equal(await bar('SUCO UVA'),undefined,'contagem antiga com o nome velho vai para o item renomeado');assert.equal(await qty(it.id),40)});
- await t.test('quem conta o Bar segue a configuração (garçons, administrativo ou os dois)',async()=>{
-  const setBy=async v=>{await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,jsonb_build_object('barCfg',jsonb_build_object('countBy',$1::text))) on conflict (id) do update set data=app_state.data||jsonb_build_object('barCfg',jsonb_build_object('countBy',$1::text))`,[v]);await db.exec('alter table app_state enable trigger user')};
-  const prog=async id=>{await as(id);return q(`select gav_count_progress('DIA','[{"name":"SUCO DE UVA 1L","qty":3}]'::jsonb)`)};
-  await setBy('adm');await assert.rejects(()=>prog(ids.garcom),/não está liberado/,'só o administrativo conta');await prog(ids.analista);
-  await as(ids.analista);assert.ok((await q(`select key from count_progress`)).length>0,'administrativo vê o andamento da contagem');
-  await setBy('both');await prog(ids.garcom).catch(e=>assert.match(e.message,/contando|já/));
-  await setBy('garcom');await assert.rejects(()=>prog(ids.analista),/não está liberado/);await owner();await q('delete from count_progress')});
+ await t.test('quem faz o balanço do Bar segue a configuração de cada turno',async()=>{
+  const setCfg=async cfg=>{await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,jsonb_build_object('barCfg',$1::jsonb)) on conflict (id) do update set data=app_state.data||jsonb_build_object('barCfg',$1::jsonb)`,[JSON.stringify(cfg)]);await db.exec('alter table app_state enable trigger user')};
+  const prog=async(id,sh='DIA')=>{await as(id);return q(`select gav_count_progress($1,'[{"name":"SUCO DE UVA 1L","qty":3}]'::jsonb)`,[sh])};
+  await setCfg({countBy:'adm'});await assert.rejects(()=>prog(ids.garcom),/não está liberado/,'configuração antiga: só o administrativo');await prog(ids.analista);
+  await as(ids.analista);assert.ok((await q(`select key from count_progress`)).length>0,'administrativo vê o andamento');
+  await owner();await q('delete from count_progress');
+  await setCfg({shifts:'both',who:{DIA:'adm',NOITE:'garcom'}});await prog(ids.gestor,'DIA');await owner();await q('delete from count_progress');
+  await assert.rejects(()=>prog(ids.garcom,'DIA'),/não está liberado/,'dia é do administrativo');await prog(ids.analista,'DIA');
+  await assert.rejects(()=>prog(ids.analista,'NOITE'),/não está liberado/,'noite é dos garçons');await assert.rejects(()=>prog(ids.gestor,'NOITE'),/não está liberado/,'gestão não faz o turno dos garçons');await prog(ids.garcom,'NOITE');
+  await as(ids.garcom);assert.ok((await q(`select key from count_progress`)).length>0,'garçom responsável por um turno vê o andamento de hoje');
+  await setCfg({shifts:'day',who:{DIA:'adm',NOITE:'garcom'}});await assert.rejects(()=>prog(ids.garcom,'NOITE'),/não está liberado/,'turno desligado não tem balanço');
+  await setCfg({shifts:'both',who:{DIA:'garcom',NOITE:'garcom'},countBy:null});await assert.rejects(()=>prog(ids.analista),/não está liberado/);await owner();await q('delete from count_progress')});
+ await t.test('estoque desligado para a pessoa: não vê, não lança e não faz o balanço do Bar',async()=>{
+  await owner();const [it]=await q(`select id from stock_items where stock<>'bar' and active limit 1`);
+  await owner();await q(`update profiles set adm_modules=array['notas','sem-estoque'] where id=$1`,[ids.analista]);
+  await as(ids.analista);assert.equal((await q('select id from stock_items')).length,0,'não vê os itens');
+  await as(ids.analista);await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'saida',1)`,[it.id]));
+  await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,'{"barCfg":{"who":{"DIA":"adm","NOITE":"adm"}}}') on conflict (id) do update set data=app_state.data||excluded.data`);await db.exec('alter table app_state enable trigger user');
+  await as(ids.analista);await assert.rejects(()=>q(`select gav_count_progress('DIA','[]'::jsonb)`),/não está liberado/,'sem estoque não faz o balanço do Bar');
+  await owner();await q(`update profiles set adm_modules=null where id=$1`,[ids.analista]);
+  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty) values($1,'saida',1)`,[it.id]);
+  await owner();await db.exec('alter table app_state disable trigger user');await q(`update app_state set data=data-'barCfg' where id=1`);await db.exec('alter table app_state enable trigger user')});
  await t.test('prazo do pedido por estoque: a gestão define, o administrativo só lê',async()=>{
   await as(ids.gestor);await q(`insert into stock_config(stock,cover_days) values('bar',50) on conflict (stock) do update set cover_days=excluded.cover_days`);
   await as(ids.analista);assert.equal((await q(`select cover_days from stock_config where stock='bar'`))[0].cover_days,50);await assert.rejects(()=>q(`insert into stock_config(stock,cover_days) values('adm',10)`),/row-level/);

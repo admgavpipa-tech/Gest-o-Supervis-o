@@ -797,3 +797,16 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .mods-note{display:flex;gap:8px;align-items:flex-start;margin:12px 0 4px;font-size:12.5px;color:var(--muted);line-height:1.4}
 .mods-note svg{width:16px;height:16px;flex:none;margin-top:1px}
 .mods-reset{font-size:13px;margin-top:4px}
+/* Configurações do Bar: quem faz o balanço em cada turno */
+.bar-sub{margin:-4px 0 10px;max-width:640px}
+.bar-who{display:grid;gap:8px;max-width:640px}
+.bar-who-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px 10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff)}
+.bar-who-t{display:flex;align-items:center;gap:10px}
+.bar-who-t svg{width:18px;height:18px;color:var(--navy)}
+.bar-who-t strong{font-size:14.5px}
+.bar-who-seg{margin:0}
+.bar-who-seg button{display:inline-flex;align-items:center;gap:6px;min-height:40px}
+.bar-who-seg svg{width:16px;height:16px}
+@media(max-width:560px){.bar-who-seg{width:100%}.bar-who-seg button{flex:1;justify-content:center}}
+.st-bal-who{font-style:normal;font-size:11px;font-weight:700;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--bg);color:var(--muted);vertical-align:1px}
+.st-bal-actions+.st-bar-bal{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}

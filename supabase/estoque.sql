@@ -54,9 +54,11 @@ create table if not exists public.stock_config(
 );
 
 -- Quem usa o estoque: a gestão e o administrativo.
+-- Gestão, ou administrativo com a função Estoque ligada (a gestão desliga por pessoa: 'sem-estoque' nas funções).
 create or replace function public.gav_stock_member() returns boolean
 language sql stable security definer set search_path = public as $$
-  select public.is_manager() or public.gav_adm_office() $$;
+  select public.is_manager() or (public.gav_adm_office() and not exists(
+    select 1 from profiles p where p.id = auth.uid() and coalesce(to_jsonb(p)->'adm_modules', '[]'::jsonb) ? 'sem-estoque')) $$;
 
 -- Movimento novo: confere a permissão, calcula a variação e atualiza o saldo do item.
 create or replace function public.gav_stock_move() returns trigger
@@ -173,18 +175,18 @@ create policy "estoque: itens gestão" on public.stock_items for all to authenti
 
 drop policy if exists "estoque: movimentos leitura" on public.stock_moves;
 create policy "estoque: movimentos leitura" on public.stock_moves for select to authenticated
-  using (public.is_manager() or (public.gav_adm_office() and created_by = auth.uid()));
+  using (public.is_manager() or (public.gav_stock_member() and created_by = auth.uid()));
 drop policy if exists "estoque: movimentos inclusão" on public.stock_moves;
 create policy "estoque: movimentos inclusão" on public.stock_moves for insert to authenticated
-  with check (public.is_manager() or (public.gav_adm_office() and type in ('saida', 'entrada')));
+  with check (public.is_manager() or (public.gav_stock_member() and type in ('saida', 'entrada')));
 -- Corrigir e desfazer: a gestão mexe em qualquer um; quem lançou (baixa ou entrada) corrige ou desfaz o próprio, por até 3 dias.
 -- Balanço é só da gestão: é a conferência que pega erro e perda.
 drop policy if exists "estoque: movimentos desfazer" on public.stock_moves;
 create policy "estoque: movimentos desfazer" on public.stock_moves for delete to authenticated
-  using ((public.is_manager() and count_key is null) or (created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3));
+  using ((public.is_manager() and count_key is null) or (public.gav_stock_member() and created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3));
 drop policy if exists "estoque: movimentos corrigir" on public.stock_moves;
 create policy "estoque: movimentos corrigir" on public.stock_moves for update to authenticated
-  using (public.is_manager() or (created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3))
+  using (public.is_manager() or (public.gav_stock_member() and created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3))
   with check (public.is_manager() or (created_by = auth.uid() and type in ('saida', 'entrada')));
 
 drop policy if exists "estoque: prazo leitura" on public.stock_config;

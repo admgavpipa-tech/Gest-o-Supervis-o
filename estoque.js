@@ -399,18 +399,22 @@ if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-stock','o-stock-out','o-stock-bu
  fm.elements['st-area'].addEventListener('change',e=>{const k=e.target.value;if(k==='bar')return;const n=fm.elements.name.value;stItemDialog(null,k);const x=document.querySelector('#st-item-form [name=name]');if(x)x.value=n});return r}}
 
 /* ---------- Salão → Configurações do Bar: turnos e quem faz o balanço ---------- */
-// Fica em app_state (db.barCfg). O banco lê countBy para liberar o balanço do Bar (gav_can_count).
-function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{};return {shifts:['day','night'].includes(c.shifts)?c.shifts:'both',countBy:['garcom','adm','both'].includes(c.countBy)?c.countBy:'garcom'}}
-function applyBarShifts(){const v=barCfg().shifts,want=v==='day'?[['DIA','Dia']]:v==='night'?[['NOITE','Noite']]:[['DIA','Dia'],['NOITE','Noite']];if(SHIFTS.map(x=>x[0]).join()!==want.map(x=>x[0]).join())SHIFTS.splice(0,SHIFTS.length,...want)}
+// Fica em app_state (db.barCfg): turnos ativos e quem faz o balanço em cada turno. O banco confere o mesmo (gav_can_count_shift).
+const BAR_WHO=[['garcom','Garçons','cloche'],['adm','Administrativo','briefcase']];
+function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{},old=c.countBy==='adm'?'adm':'garcom',w=k=>['garcom','adm'].includes(c.who?.[k])?c.who[k]:old;return {shifts:['day','night'].includes(c.shifts)?c.shifts:'both',who:{DIA:w('DIA'),NOITE:w('NOITE')}}}
+const barShiftsOn=()=>{const v=barCfg().shifts;return v==='day'?[['DIA','Dia']]:v==='night'?[['NOITE','Noite']]:[['DIA','Dia'],['NOITE','Noite']]};
+// Esta pessoa faz o balanço deste turno? (garçom nos turnos dos garçons, administrativo nos dele; a gestão confere e corrige.)
+function canCountShift(k){if(!me()||!barShiftsOn().some(([x])=>x===k))return false;const w=barCfg().who[k];if(isManager())return w==='adm';return isWaiter()?w==='garcom':isOffice()?w==='adm'&&stOfficeOn():false}
+function applyBarShifts(){const on=barShiftsOn(),mine=on.filter(([k])=>canCountShift(k)),want=me()&&!isManager()&&mine.length?mine:on;if(SHIFTS.map(x=>x[0]).join()!==want.map(x=>x[0]).join())SHIFTS.splice(0,SHIFTS.length,...want)}
 // Quem pode fazer o balanço do Bar agora (a gestão confere e corrige em Balanços do Bar).
-function canCount(){if(!me()||isManager())return false;const by=barCfg().countBy;return isWaiter()?by!=='adm':isOffice()?by!=='garcom':false}
+function canCount(){return barShiftsOn().some(([k])=>canCountShift(k))}
 const BAR_SHIFT_OPTS=[['both','Dia e noite','Dois balanços por dia: um no fim do turno do dia e outro no da noite.','clock'],['day','Só dia','Um balanço por dia, no fim do turno do dia. O Bar não abre à noite.','sun'],['night','Só noite','Um balanço por dia, no fim do turno da noite. O Bar não abre de dia.','moon']];
-const BAR_COUNT_OPTS=[['garcom','Garçons','Os garçons fazem o balanço no fim de cada turno, como hoje.','cloche'],['adm','Administrativo','O administrativo faz o balanço em Estoque → Lançar → Balanço → Bar. Os garçons deixam de ver o balanço.','briefcase'],['both','Os dois','Garçons e administrativo podem fazer. Cada turno continua com um balanço só: quem começar primeiro faz, e o outro acompanha.','users']];
+const barWhoText=()=>{const c=barCfg(),on=barShiftsOn(),n={garcom:'pelos garçons',adm:'pelo administrativo'};return on.length>1&&c.who.DIA!==c.who.NOITE?`dia ${n[c.who.DIA]}, noite ${n[c.who.NOITE]}`:n[c.who[on[0][0]]]};
 function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`,
  link=(go,stock,ic,l,d,mode)=>`<button type="button" class="bar-link" data-action="adm-bar-go" data-go="${go}"${stock?` data-stock="${stock}"`:''}${mode?` data-mode="${mode}"`:''}>${icon(ic)}<span class="grow"><strong>${l}</strong><small>${d}</small></span>${icon('chevron','chevron')}</button>`;
  return sectorTabs()+pageHead('Salão','Configurações do Bar','O que vale só para o Bar. A mudança vale na hora para toda a equipe.')+
  `<section class="bar-cfg"><h2>Turnos com balanço</h2><div class="bar-opts" role="radiogroup" aria-label="Turnos com balanço">${BAR_SHIFT_OPTS.map(o=>opt('shifts',o)).join('')}</div>
- <h2>Quem faz o balanço do Bar</h2><div class="bar-opts" role="radiogroup" aria-label="Quem faz o balanço do Bar">${BAR_COUNT_OPTS.map(o=>opt('countBy',o)).join('')}</div>
+ <h2>Quem faz o balanço do Bar</h2><p class="micro bar-sub">Cada turno tem um responsável. Só ele vê a tela do balanço daquele turno.</p><div class="bar-who">${barShiftsOn().map(([k,l])=>`<div class="bar-who-row"><span class="bar-who-t">${icon(k==='NOITE'?'moon':'sun')}<strong>Turno ${k==='NOITE'?'da noite':'do dia'}</strong></span><div class="seg bar-who-seg" role="radiogroup" aria-label="Quem faz o balanço ${k==='NOITE'?'da noite':'do dia'}">${BAR_WHO.map(([v,t,ic])=>`<button type="button" role="radio" aria-checked="${c.who[k]===v}" class="${c.who[k]===v?'on':''}" data-action="adm-bar-who" data-shift="${k}" data-v="${v}">${icon(ic)}${t}</button>`).join('')}</div></div>`).join('')}</div>
  <p class="micro">O balanço fixa o saldo do Bar no estoque. As baixas e entradas lançadas no Bar entram no saldo, e as entradas já aparecem como “chegou” no próximo balanço.</p>
  <h2>Atalhos do Bar</h2><div class="bar-links">${link('o-stock-items','bar','settings','Itens do Bar','Os itens que entram no balanço')}${link('o-stock-out','bar','plus','Lançar no Bar','Baixa, entrada e balanço','saida')}${link('o-stock-buy','bar','cart','Pedido do mês','O que comprar para o Bar')}${link('o-stock','bar','box','Saldo do Bar','O que tem agora')}${link('g-counts','','checklist','Balanços do Bar','Conferir e corrigir os balanços')}</div></section>`}
 Object.assign(OFFICE_PAGES,{'o-bar':oBarCfg});
@@ -421,7 +425,7 @@ Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar']});
 // Celular da gestão: o botão Salão fica aceso também nas configurações.
 {const n0=nav;nav=function(...x){const h=n0.apply(this,x);if(!isManager()||view.page!=='o-bar')return h;return h.replace(/<button class="active"( aria-current="page")? data-action="o-hub">/,'<button class="" data-action="o-hub">').replace(/<button class="[^"]*"( aria-current="page")? data-action="g-counts">/,'<button class="active" aria-current="page" data-action="g-counts">')}}
 // Garçom com o balanço passado para o administrativo.
-{const w0=wHome;wHome=function(...x){if(isWaiter()&&!canCount())return `<p class="eyebrow">${esc(longDate(today()))}</p><h1>${greet(me().name)}</h1><div class="lock-card" role="status"><span class="lock-ic">${icon('briefcase')}</span><h2>A contagem do Bar está com o administrativo</h2><p>A gestão passou a contagem do estoque do Bar para o administrativo. Você não precisa contar.</p></div>`;return w0.apply(this,x)}}
+{const w0=wHome;wHome=function(...x){if(isWaiter()&&!canCount())return `<p class="eyebrow">${esc(longDate(today()))}</p><h1>${greet(me().name)}</h1><div class="lock-card" role="status"><span class="lock-ic">${icon('briefcase')}</span><h2>A contagem do Bar está com o administrativo</h2><p>A gestão passou a contagem do Bar para o administrativo. Hoje você não precisa contar.</p></div>`;return w0.apply(this,x)}}
 {const r0=render;render=function(...x){applyBarShifts();return r0.apply(this,x)}}
 
 /* ---------- Lançar → Balanço → Bar: o balanço do Bar é por turno, na mesma tela dos outros lançamentos ---------- */
@@ -430,11 +434,17 @@ let stCountsAsked=false;
 const ST_BAL_WORDS=[[/Contagem (do dia|da noite) já foi feita/g,'Balanço $1 já foi feito'],[/Contagem (do dia|da noite) enviada!/g,'Balanço $1 enviado!'],[/Contagem ainda sem itens/g,'Balanço do Bar ainda sem itens'],[/Contagem do estoque: /g,'Balanço do Bar: '],[/Enviar contagem/g,'Enviar balanço'],[/os outros garçons/g,'o resto da equipe'],[/Os outros garçons/g,'O resto da equipe']];
 function stBalWords(h){return ST_BAL_WORDS.reduce((t,[a,b])=>t.replace(a,b),h)}
 function stBarBalanco(){
+ if(isManager())return stBarBalancoMgr();
  if(canCount()){if(!stCountsAsked){stCountsAsked=true;loadCounts().then(()=>{if(view.page==='o-stock-out')render()})}
   return `<div class="st-bar-bal">${stBalWords(wHome().replace(/^<p class="eyebrow">[\s\S]*?<\/h1>/,''))}</div>`}
- const by=barCfg().countBy,who=by==='adm'?'pelo administrativo':by==='both'?'pelos garçons ou pelo administrativo':'pelos garçons',d=today();
+ const who=barWhoText(),d=today();
  const rows=SHIFTS.map(([k,l])=>{const c=countOf(d,k),p=progressOf(d,k);return `<div class="st-bal-row${c?' ok':''}">${icon(c?'check':'clock')}<span class="grow"><strong>Balanço ${k==='NOITE'?'da noite':'do dia'}</strong><small>${c?`Feito por ${esc(teamNames(c))} às ${countTime(c)}`:p?`${esc(shortName(p.waiter_name))} está fazendo`:'Ainda não foi feito'}</small></span></div>`}).join('');
- return `<p class="st-hint">${icon('checklist')}O balanço do Bar é feito por turno, ${who}. Ele fixa o saldo do Bar, e o que mudou fica no histórico.</p><div class="st-bal-rows">${rows}</div><div class="st-bal-actions">${isManager()?`<button class="button" data-action="g-counts">${icon('checklist')}Ver e corrigir balanços</button><button class="button outline" data-action="o-bar">${icon('settings')}Quem faz e turnos</button>`:''}</div>`}
+ return `<p class="st-hint">${icon('checklist')}O balanço do Bar é feito por turno: ${who}. Ele fixa o saldo do Bar, e o que mudou fica no histórico.</p><div class="st-bal-rows">${rows}</div><div class="st-bal-actions">${isManager()?`<button class="button" data-action="g-counts">${icon('checklist')}Ver e corrigir balanços</button><button class="button outline" data-action="o-bar">${icon('settings')}Quem faz e turnos</button>`:''}</div>`}
+// Gestão (parte do administrativo): vê como está cada turno e faz o balanço dos turnos do administrativo.
+function stBarBalancoMgr(){const c=barCfg(),d=today(),on=barShiftsOn(),mine=on.filter(([k])=>canCountShift(k));
+ const rows=on.map(([k])=>{const x=countOf(d,k),p=progressOf(d,k);return `<div class="st-bal-row${x?' ok':''}">${icon(x?'check':'clock')}<span class="grow"><strong>Balanço ${k==='NOITE'?'da noite':'do dia'} <em class="st-bal-who">${c.who[k]==='adm'?'administrativo':'garçons'}</em></strong><small>${x?`Feito por ${esc(teamNames(x))} às ${countTime(x)}`:p?`${esc(shortName(p.waiter_name))} está fazendo`:'Ainda não foi feito'}</small></span></div>`}).join('');
+ let form='';if(mine.length){const keep=SHIFTS.slice();if(view.shift&&!mine.some(([k])=>k===view.shift))view.shift=null;SHIFTS.splice(0,SHIFTS.length,...mine);try{form=`<div class="st-bar-bal">${stBalWords(wHome().replace(/^<p class="eyebrow">[\s\S]*?<\/h1>/,''))}</div>`}finally{SHIFTS.splice(0,SHIFTS.length,...keep)}}
+ return `<p class="st-hint">${icon('checklist')}O balanço do Bar é feito por turno: ${barWhoText()}. Ele fixa o saldo do Bar, e o que mudou fica no histórico.${mine.length?' Nos turnos do administrativo, a gestão também pode fazer.':''}</p><div class="st-bal-rows">${rows}</div><div class="st-bal-actions"><button class="button outline" data-action="g-counts">${icon('checklist')}Ver e corrigir balanços</button><button class="button outline" data-action="o-bar">${icon('settings')}Quem faz e turnos</button></div>${form}`}
 {const o0=oStockOut;oStockOut=function(...x){const h=o0.apply(this,x);if(stCur(false,false)!=='bar'||stMode()!=='ajuste')return h;
  const end='</section></div>',i=h.indexOf('<div class="st-launch-options">'),j=i<0?-1:h.indexOf(end,i);if(j<0)return h;return h.slice(0,j+end.length)+stBarBalanco()}}
 OFFICE_PAGES['o-stock-out']=oStockOut;
@@ -442,8 +452,9 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
  if(a==='o-count'){view.stStock='bar';view.stMode='ajuste';navigate('o-stock-out');return}
  if(a==='adm-bar-go'){const go=b.dataset.go;if(b.dataset.stock)view.stStock=b.dataset.stock;if(b.dataset.mode)view.stMode=b.dataset.mode;navigate(go);return}
  if(a==='o-bar'&&isManager()){navigate('o-bar');return}
+ if(a==='adm-bar-who'){if(!isManager())return;const k=b.dataset.shift,v=b.dataset.v,old=db.barCfg,c=barCfg();if(c.who[k]===v)return;db.barCfg={shifts:c.shifts,who:{...c.who,[k]:v}};render();if(!await persist()){db.barCfg=old;render();return}toast(`Balanço ${k==='NOITE'?'da noite':'do dia'}: ${v==='adm'?'administrativo':'garçons'}.`);return}
  if(a==='adm-bar-set'){if(!isManager())return;const k=b.dataset.key,v=b.dataset.v,old=db.barCfg;if(barCfg()[k]===v)return;db.barCfg={...barCfg(),[k]:v};render();if(!await persist()){db.barCfg=old;render();return}
-  toast(k==='shifts'?({day:'Agora o Bar tem só o balanço do dia.',night:'Agora o Bar tem só o balanço da noite.',both:'Agora o Bar tem balanço de dia e de noite.'})[v]:({garcom:'Agora os garçons fazem o balanço do Bar.',adm:'Agora o administrativo faz o balanço do Bar.',both:'Agora garçons e administrativo podem fazer o balanço do Bar.'})[v]);return}
+  toast(k==='shifts'?({day:'Agora o Bar tem só o balanço do dia.',night:'Agora o Bar tem só o balanço da noite.',both:'Agora o Bar tem balanço de dia e de noite.'})[v]:'');return}
  return a0.call(this,a,b,e)}}
 
 // Menu do administrativo por área: rotina, as funções do administrativo e o Estoque (nada misturado).
@@ -455,11 +466,11 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
 const MOD_INFO={contratos:'Confere os contratos vendidos e aponta erros.',chamados:'Abre e acompanha os chamados.',notas:'Lança notas fiscais e cuida dos parceiros.',pedidos:'Faz e acompanha os pedidos de compra.',caixas:'Controla os caixas e os pagamentos.',estoque:'Dá baixa e entrada e vê os próprios lançamentos.'};
 officeModulesField=function(u,role){const saved=Array.isArray(u?.adm_modules),cur=saved?u.adm_modules:DEFAULT_MODULES[role]||[],def=DEFAULT_MODULES[role]||[];
  const card=(k,l,ic,on,isDef)=>`<label class="mod-card"><input type="checkbox" name="modules" value="${k}" ${on?'checked':''} data-def="${isDef?1:0}"><span class="mod-ic">${icon(ic)}</span><span class="mod-txt"><strong>${l}${isDef?'<em>Padrão</em>':''}</strong><small>${MOD_INFO[k]||''}</small></span><span class="mod-sw" aria-hidden="true"></span></label>`;
- const bc=typeof barCfg==='function'?barCfg().countBy:'garcom',bar=bc==='garcom'?'Hoje o balanço do Bar é feito pelos garçons.':'O balanço do Bar também é com o administrativo (em Estoque → Lançar → Balanço → Bar).';
+ const bar=typeof barWhoText==='function'?`Balanço do Bar: ${barWhoText()}. O administrativo faz o dele em Estoque → Lançar → Balanço → Bar.`:'';
  return `<fieldset class="mods"><legend>O que esta pessoa faz</legend>
  <div class="mod-fixed">${icon('tasks')}<span><strong>Cronograma de tarefas</strong><small>Todo o administrativo tem.</small></span>${icon('check','mod-ok')}</div>
  <p class="mods-label">Administrativo</p><div class="mod-grid">${ADM_MODULES.map(([k,l,ic])=>card(k,l,ic,cur.includes(k),def.includes(k))).join('')}</div>
- <p class="mods-label">Estoque</p><div class="mod-grid">${card('estoque','Lançar no estoque','box',!cur.includes('sem-estoque'),true)}</div>
+ <p class="mods-label">Estoque</p><div class="mod-grid">${card('estoque','Lançar no estoque','box',!!u&&!cur.includes('sem-estoque'),false)}</div>
  <p class="mods-note">${icon('info')}${bar} Isso vale para todos e muda em Salão → Configurações do Bar.</p>
  <button type="button" class="link-btn mods-reset" data-action="adm-mods-default">Voltar ao padrão da função</button></fieldset>`};
 {const a0=admAction;admAction=async function(a,b,e){if(a!=='adm-mods-default')return a0.call(this,a,b,e);b.closest('.mods')?.querySelectorAll('input[name=modules]').forEach(i=>{i.checked=i.dataset.def==='1'})}}

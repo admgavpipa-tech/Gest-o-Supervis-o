@@ -927,7 +927,7 @@ function arrivalRow(inp,shift,ar){const row=inp.closest('.count-row');if(!row)re
   <div class="arr-f"><label><span>Quantas chegaram?</span><input data-arrival="1" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" value="${esc(a.in??'')}" placeholder="ex.: ${q-p}" ${a.fix?'disabled':''}></label><span class="arr-out">${arrivalOutText(p,q,a)}</span></div>
   ${a.reg?`<p class="micro arr-reg">${icon('check')}O administrativo lançou a entrada de ${a.in}. Confira e mude se chegou outra quantidade.</p>`:''}<label class="arr-fix"><input type="checkbox" data-arrfix="1" ${a.fix?'checked':''}><span>Não chegou nada: a contagem anterior estava errada</span></label>`}
  else{const o=box.querySelector('.arr-out');if(o)o.innerHTML=arrivalOutText(p,q,a)}}
-function decorateArrivals(){const form=document.getElementById('count-form');if(!form||!(isWaiter()||isOffice()))return;const shift=form.dataset.shift;
+function decorateArrivals(){const form=document.getElementById('count-form');if(!form||!(isWaiter()||isOffice()||isManager()))return;const shift=form.dataset.shift;
  if(prevCountsW[shift]===undefined){ensurePrevCount(shift);return}if(!prevCountsW[shift])return;const ar=arrivalsOf(shift);for(const inp of form.querySelectorAll('input[data-item]'))arrivalRow(inp,shift,ar)}
 document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.hasAttribute('data-arrival'))return;const form=t.closest('#count-form'),box=t.closest('.arrival');if(!form||!box)return;
  const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift),v=t.value.replace(/\D/g,'').slice(0,7);if(v!==t.value)t.value=v;ar[name]=v?{in:Number(v)}:{cleared:true};saveArrivals(shift,ar);
