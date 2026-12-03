@@ -1,12 +1,12 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const main=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],reliable=fs.readFileSync(path.join(root,'reliability.js'),'utf8'),adminJs=fs.readFileSync(path.join(root,'admin.js'),'utf8');
+const main=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],reliable=fs.readFileSync(path.join(root,'reliability.js'),'utf8'),adminJs=fs.readFileSync(path.join(root,'admin.js'),'utf8'),estoqueJs=fs.readFileSync(path.join(root,'estoque.js'),'utf8');
 const cfg={rooms:[{id:'r',name:'Salão'}],tasks:[{id:'t',roomId:'r',title:'Lavar',photoRequired:false}],lists:[{id:'l',name:'Lista',asgIds:['u'],items:[]}]};
 function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new Map()){
  const element=()=>({setAttribute(){},appendChild(){},classList:{contains(){return false}},dataset:{},style:{},innerHTML:'',hidden:false});
  const document={head:element(),body:element(),addEventListener(){},createElement:element,getElementById:()=>element(),querySelector:()=>null,querySelectorAll:()=>[]};
  const c=vm.createContext({window:{supabase:{createClient:()=>sb}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
- vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);
+ vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);
  vm.runInContext(`render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
 }
@@ -67,8 +67,8 @@ test('itens da contagem aparecem por tipo para a gestão e o tipo escolhido vale
 test('administrativo: cada perfil vê só a própria parte e todas as telas abrem',()=>{const f=fixture();
  f.run(`db.users.push({id:'p2',name:'Pedro Analista',email:'p@x',role:'analista',active:true});var mk=(kind,data,id)=>({id:id||crypto.randomUUID(),kind,data,created_by:'u',created_by_name:'Pessoa',created_at:new Date().toISOString(),updated_at:new Date().toISOString()});
   adm=[mk('tarefa',{title:'Checklist da sala',assignees:['u'],repeat:{type:'daily',every:1},start:addDays(today(),-3)},'t1'),mk('chamado',{number:'12660',openedAt:today(),description:'Fechadura',status:'aberto'}),mk('parceiro',{name:'Parceiro X',type:'parceiro',active:true},'pa'),mk('nota',{partner:'pa',month:today().slice(0,7),steps:{recebida:{date:today(),by:'Pessoa'}}}),mk('pedido',{month:today().slice(0,7),status:'nao_conforme',issues:'Faltou copo',comments:[]},'pe'),mk('caixa',{name:'Caixa SPIF',teams:[{id:'a',name:'Captação A',amount:1000},{id:'b',name:'Captação B',amount:1000}]},'cx'),mk('pagamento',{caixa:'cx',team:'a',month:today().slice(0,7),date:today(),recipient:'Ana',value:250.5,action:'Ação X',status:'pago'})];adm[0].created_at=addDays(today(),-5)+'T12:00:00Z'`);
- f.run(`db.users[0].role='contratos';view.page=startPage()`);assert.equal(f.run('view.page'),'o-tasks');assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets');let html=f.run('oTasks()');assert.match(html,/Checklist da sala/);assert.match(html,/Atrasadas/);assert.match(f.run('officeNav()'),/Chamados/);assert.doesNotMatch(f.run('officeNav()'),/Caixas/);
- f.run(`db.users[0].role='analista'`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-notes,o-partners,o-orders,o-order,o-cash');assert.doesNotMatch(f.run('officeNav()'),/Chamados/);
+ f.run(`db.users[0].role='contratos';view.page=startPage()`);assert.equal(f.run('view.page'),'o-tasks');assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets,o-stock-out,o-stock-hist');let html=f.run('oTasks()');assert.match(html,/Checklist da sala/);assert.match(html,/Atrasadas/);assert.match(f.run('officeNav()'),/Chamados/);assert.doesNotMatch(f.run('officeNav()'),/Caixas/);
+ f.run(`db.users[0].role='analista'`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-notes,o-partners,o-orders,o-order,o-cash,o-stock-out,o-stock-hist');assert.doesNotMatch(f.run('officeNav()'),/Chamados/);
  html=f.run(`view.cash='cx';oCash()`);assert.match(html,/R\$\s?1\.749,50/);assert.match(html,/Captação A/);assert.match(f.run('oNotes()'),/Parceiro X/);assert.match(f.run('oOrders()'),/Com pendência/);f.run(`view.order='pe'`);assert.match(f.run('oOrder()'),/Faltou copo/);
  f.run(`db.users[0].role='gestor'`);for(const k of f.run('Object.keys(OFFICE_PAGES)'))assert.ok(f.run(`OFFICE_PAGES['${k}']()`).length>50,k);assert.match(f.run('oHub()'),/hub-list/);assert.match(f.run('sideNav()'),/Administrativo/);
  assert.equal(f.run('extenso(1250.5)'),'mil, duzentos e cinquenta reais e cinquenta centavos');assert.equal(f.run('extenso(1000)'),'mil reais');assert.equal(f.run('extenso(21.01)'),'vinte e um reais e um centavo');assert.equal(f.run(`parseMoney('1.250,50')`),1250.5);assert.equal(f.run(`parseMoney('300')`),300);assert.equal(f.run(`parseMoney('1.500')`),1500,'ponto de milhar');assert.equal(f.run(`parseMoney('R$ 2.000,00')`),2000);assert.equal(f.run(`parseMoney('12.5')`),12.5);assert.equal(f.run(`moneyText(1500)`).replace(/\s/g,' '),'1.500,00')});
@@ -89,8 +89,8 @@ test('notas: o que falta cobrar inclui voucher não entregue',()=>{const f=fixtu
 test('gestão vê painel de contratos e aviso de erros novos até abrir',()=>{const f=fixture();f.run(`db.users[0].role='gestor';var now=new Date().toISOString();adm=[{id:'c',kind:'contrato',data:{cliente:'X',dataVenda:today(),cotas:1,lancamento:{name:'ANA'},audit:{date:today(),by:'IRIS'},checks:{erro:{level:'grave',note:'Sem assinatura'}}},updated_at:now}]`);
  assert.equal(f.run('newContractErrors().length'),1);assert.match(f.run('gHome()'),/1 erro novo de contrato/);const html=f.run(`view.contractMonth=today().slice(0,7);oContracts()`);assert.match(html,/Onde estão os erros/);assert.match(html,/Sem assinatura/);
  f.run(`localStorage.setItem(seenKey(),new Date(Date.now()+1000).toISOString())`);assert.equal(f.run('newContractErrors().length'),0)});
-test('gestão libera funções extras por pessoa e cada um cria tarefa para si',()=>{const f=fixture();f.run(`db.users[0].role='contratos'`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets');
- f.run(`db.users[0].adm_modules=['contratos','chamados','notas']`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets,o-notes,o-partners');assert.match(f.run('officeNav()'),/Notas/);
+test('gestão libera funções extras por pessoa e cada um cria tarefa para si',()=>{const f=fixture();f.run(`db.users[0].role='contratos'`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets,o-stock-out,o-stock-hist');
+ f.run(`db.users[0].adm_modules=['contratos','chamados','notas']`);assert.equal(f.run('Object.keys(officePages()).join()'),'o-tasks,o-contracts,o-tickets,o-notes,o-partners,o-stock-out,o-stock-hist');assert.match(f.run('officeNav()'),/Notas/);
  assert.match(f.run('officeModulesField(db.users[0],"contratos")'),/value="notas" checked/);assert.match(f.run('oTasks()'),/Criar tarefa/);var html='';f.run(`openModal=x=>{globalThis.__m=x};admTaskDialog()`);assert.match(f.run('__m'),/name="assignees" value="u" checked/)});
 test('parceiro que sai da lista some dos meses seguintes, mas o histórico fica',()=>{const f=fixture();f.run(`db.users[0].role='analista';var m=today().slice(0,7);adm=[{id:'a',kind:'parceiro',data:{name:'Velho',type:'parceiro',since:shiftMonth(m,-3),inactiveFrom:m}},{id:'n',kind:'nota',data:{partner:'a',month:shiftMonth(m,-1),steps:{recebida:{date:addDays(today(),-30)}}}},{id:'b',kind:'parceiro',data:{name:'Novo',type:'parceiro',since:m}}]`);
  assert.equal(f.run(`partnersIn('parceiro',today().slice(0,7)).map(p=>p.data.name).join()`),'Novo');assert.equal(f.run(`partnersIn('parceiro',shiftMonth(today().slice(0,7),-1)).map(p=>p.data.name).join()`),'Velho');assert.equal(f.run(`pendingPartners().map(p=>p.data.name).join()`),'Novo');
@@ -182,7 +182,7 @@ test('transferência para outra pessoa só vale depois do aceite; novidades avis
  f.run(`authId='ana'`);assert.ok(JSON.parse(f.run('JSON.stringify(admNews().map(x=>x.key))')).includes('x:x1:aceita'),'Ana é avisada do aceite');
  f.run(`adm[2].data.status='recusada'`);assert.deepEqual(ids('ana'),['t1'],'recusada: volta para Ana')});
 test('index.html carrega a versão atual de admin.css, reliability.js e admin.js (sem cache velho)',()=>{const fs=require('fs'),path=require('path'),crypto=require('crypto'),root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- for(const f of ['admin.css','reliability.js','admin.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
+ for(const f of ['admin.css','reliability.js','admin.js','estoque.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
 test('observação do pagamento é opcional e não sai no recibo, no relatório nem na planilha',()=>{const f=fixture();f.run(`adm=[{id:'cx',kind:'caixa',data:{name:'Caixa',teams:[{id:'t',name:'Geral',amount:500}]}},{id:'p',kind:'pagamento',data:{caixa:'cx',team:'t',month:today().slice(0,7),date:today(),recipient:'Ana',value:50,action:'x',obs:'OBS-SECRETA-123'}}];view.cash='cx'`);
  assert.match(f.run('oCash()'),/OBS-SECRETA-123/);assert.doesNotMatch(f.run(`receiptHtml(adm[1])`),/OBS-SECRETA/);
  const src=require('fs').readFileSync(require('path').join(__dirname,'..','admin.js'),'utf8'),body=n=>{const i=src.indexOf('function '+n);return src.slice(i,src.indexOf('\nfunction ',i+10))};
@@ -270,7 +270,7 @@ test('pedido do mês: média de saída ignora o intervalo com reposição e suge
  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())),since=5+(hour<15?0:.5),now=Math.max(0,130-10*since);
  assert.equal(agua.need,300,'10 por dia × 30 dias');assert.equal(agua.suggest,Math.ceil(300*1.2-now),'sai em 30 dias + 20% − estoque estimado agora');
  assert.equal(coca.suggest,Math.ceil(2*30*1.2),'zerada: compra os 30 dias + margem');
- const h=f.run('gBuy()');assert.match(h,/Pedido do mês/);assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
+ const h=f.run('gBuy()');assert.match(h,/<h1>Pedido do salão<\/h1>/,'o pedido das contagens agora fica no Estoque');assert.equal(f.run("SECTOR_OF['g-buy']"),'estoque');assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Contagens no período/);assert.doesNotMatch(h,/Saída média total/);
  assert.match(f.run('buyText()'),/\*Pedido do salão — próximos 30 dias \(a partir de \d\d\/\d\d\/\d{4}\)\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/);assert.doesNotMatch(h,/dezembro|janeiro|próximo mês/i,'sem mês fixo')});
 test('pedido do mês: dias com o item zerado não entram como "saída zero"',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['CAFE'];var t=today(),d=n=>addDays(t,-n);counts={};
@@ -311,7 +311,7 @@ test('garçom: número maior que o anterior exige informar quanto chegou (ou que
  f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{in:300}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','AGUA',307))`),'{"in":300}');assert.equal(f.run(`JSON.stringify(arrivalFor('DIA','COCA',33))`),'{}');
  f.run(`localStorage.setItem(ak,JSON.stringify({AGUA:{fix:true}}))`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null);
  f.run(`prevCountsW={DIA:null}`);assert.equal(f.run(`arrivalProblem('DIA',{AGUA:307,COCA:33})`),null,'sem contagem anterior (ou banco antigo): não trava')});
-test('todo botão (data-action) do app tem quem execute a ação',()=>{const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..'),all=['index.html','admin.js','reliability.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
+test('todo botão (data-action) do app tem quem execute a ação',()=>{const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..'),all=['index.html','admin.js','reliability.js','estoque.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
  const names=new Set([...all.matchAll(/data-action=\\?"([a-z0-9-]+)\\?"/g)].map(m=>m[1]));
  for(const m of all.matchAll(/add\('[a-z]+',[^;]*?,'([a-z0-9-]+)'\)/g))names.add(m[1]);for(const m of all.matchAll(/headBtn\('([a-z0-9-]+)'/g))names.add(m[1]);for(const m of all.matchAll(/chip\('([a-z]+-[a-z0-9-]+)'/g))names.add(m[1]);
  const group=[...all.matchAll(/\[([^\]]*)\]\.includes\(a\)/g)].flatMap(x=>x[1].split(',').map(y=>y.trim().replace(/'/g,'')));
@@ -355,3 +355,43 @@ test('tarefa de várias pessoas concluída fica só com quem concluiu; tarefa de
  assert.deepEqual(ids('e'),[],'Elisa: não ganha a tarefa da Ana que ela concluiu');assert.deepEqual(ids('i'),[]);assert.deepEqual(ids('g'),['all'],'Carlos fica com a de todos que concluiu');
  const h=f.run('oTasksManager()');const sec=n=>{const i=h.indexOf(`<h2>${n}</h2>`);return i<0?'':h.slice(i,h.indexOf('<div class="section-title">',i+5))};
  assert.match(sec('Carlos'),/RONDA NA SALA/);assert.doesNotMatch(sec('Elisa'),/RONDA/);assert.match(sec('Ana'),/RELATORIO DA ANA[\s\S]*Feita por Elisa/)});
+
+// ---------- Estoque ----------
+const stockSetup=(f,role='gestor')=>f.run(`db.users[0].role='${role}';db.users[0].name='Carlos';var T=today(),mv=(id,item,type,qty,delta,balance,date,by)=>({id,item_id:item,type,qty,delta,balance,date,created_at:date+'T12:00:00Z',created_by:by||'u',created_by_name:'Ana'});
+ stItems=[{id:'agua',stock:'bar',name:'ÁGUA 500 ML',unit:'UN',grp:'Bebidas',min_qty:10,pack:12,price:2,qty:20,active:true},{id:'copo',stock:'bar',name:'COPO',unit:'PCT',qty:0,min_qty:2,active:true},{id:'novo',stock:'bar',name:'GUARDANAPO',unit:'PCT',qty:0,active:true},{id:'papel',stock:'adm',name:'PAPEL A4',unit:'RESMA',qty:8,active:true}];
+ stMoves=[mv('m0','agua','ajuste',50,50,50,addDays(T,-9)),mv('m1','agua','saida',10,-10,40,addDays(T,-5)),mv('m2','agua','saida',10,-10,30,addDays(T,-2)),mv('m3','agua','ajuste',20,-10,20,addDays(T,-1)),mv('m4','copo','saida',3,-3,0,T,'u'),mv('m5','papel','ajuste',8,8,8,addDays(T,-40))];
+ stCfg={bar:{stock:'bar',cover_days:30}};stLoadedAt=Date.now();stIdx=null;`);
+test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{const f=fixture();stockSetup(f);
+ const c=JSON.parse(f.run(`JSON.stringify(stCalc(stById('agua'),0))`));
+ assert.equal(c.n,10,'desde o primeiro lançamento (9 dias atrás) até hoje');assert.equal(c.sold,20);assert.equal(c.loss,10,'o que sumiu na contagem conta como saída; o saldo inicial não');
+ assert.equal(c.rate,3);assert.ok(Math.abs(c.days-20/3)<1e-9);assert.equal(c.status,'acaba');
+ assert.equal(c.sug,84,'3/dia × 30 dias + mínimo 10 − saldo 20 = 80, arredondado para caixas de 12 = 84');
+ assert.equal(f.run(`stCalc(stById('agua'),20).sug`),108,'margem de 20%: 108+10−20 = 98, arredondado para caixas de 12 = 108');
+ assert.equal(f.run(`stCalc(stById('copo'),0).status`),'zero');assert.equal(f.run(`stCalc(stById('novo'),0).status`),'novo');assert.equal(f.run(`stCalc(stById('novo'),0).sug`),0,'sem lançamentos não sugere compra');
+ assert.equal(f.run(`stCalc(stById('papel'),0).status`),'parado','tem saldo e nada saiu');
+ assert.equal(f.run(`stCalc(stById('copo'),0).sug`),92,'3 saíram hoje: 3/dia × 30 + mínimo 2');assert.equal(f.run(`stCalc(stById('copo'),0).short`),true,'só 1 dia de lançamentos: média ainda se firmando');
+ f.run(`localStorage.setItem(stBuyKey(),JSON.stringify({at:Date.now(),ed:{agua:5}}));view.stStock='bar'`);assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 5 UN/,'a quantidade editada vale no pedido copiado')});
+test('estoque: gestão vê tudo; administrativo só dá baixa',()=>{const f=fixture();stockSetup(f);
+ assert.equal(f.run(`Object.keys(officePages()).filter(p=>p.startsWith('o-stock')).join()`),'o-stock,o-stock-out,o-stock-hist,o-stock-buy,o-stock-moves,o-stock-items');
+ for(const p of ['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'])assert.doesNotThrow(()=>f.run(p+'()'),p);
+ const home=f.run('oStock()');assert.match(home,/Precisa de atenção/);assert.match(home,/ÁGUA 500 ML/);assert.match(f.run('sideNav()'),/Pedido do mês/);
+ assert.match(f.run('homeInbox().map(x=>x.title).join("|")'),/1 item zerado · 1 acaba em menos de 7 dias/);
+ assert.match(f.run(`view.stMode='entrada';oStockOut()`),/Registrar entrada|Entrada/);
+ f.run(`db.users[0].role='analista';view.stMode='entrada'`);assert.equal(f.run('stMode()'),'saida','o administrativo não registra entrada');
+ const out=f.run('oStock()');assert.match(out,/Dar baixa/);assert.doesNotMatch(out,/Contagem|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
+ assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m4'))`),true,'desfaz a própria baixa de hoje');assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m1'))`),false);
+ f.run(`db.users[0].role='asg'`);assert.equal(f.run(`'o-stock-out' in officePages()`),false)});
+test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>{const f=fixture();stockSetup(f);
+ const X='"\'><img src=x onerror=alert(1)>';f.run(`stItems[0].name=${JSON.stringify(X)};stItems[0].grp=${JSON.stringify(X)};stMoves[1].to_whom=${JSON.stringify(X)};stMoves[1].note=${JSON.stringify(X)};stMoves[1].created_by_name=${JSON.stringify(X)};stMoves[1].date=today()`);
+ f.run(`stDraft().saida={agua:'3',copo:'0'};stDraftSave()`);assert.equal(f.run('stPicked().length'),1,'zero não conta');
+ let modal='';f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}})`);f.run('stSaveDialog()');modal=f.run('__m');
+ const pages=['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'].map(p=>f.run(p+'()'));f.run(`stItemDialog(stItems[0])`);
+ for(const h of [...pages,modal,f.run('__m')])assert.doesNotMatch(h,/<img src=x/);assert.match(modal,/20 → <b class="">17<\/b>/,'mostra o saldo depois da baixa');
+ assert.match(f.run(`localStorage.getItem(stDraftKey())`),/"agua":"3"/)});
+test('estoque: histórico de baixas com correção (só as próprias, até 3 dias)',()=>{const f=fixture();stockSetup(f,'analista');
+ f.run(`stMoves.push({id:'h1',item_id:'agua',type:'saida',qty:2,delta:-2,balance:18,date:addDays(today(),-2),created_at:addDays(today(),-2)+'T15:00:00Z',created_by:'u',created_by_name:'Carlos',to_whom:'Kids'},{id:'h2',item_id:'agua',type:'saida',qty:1,delta:-1,balance:17,date:addDays(today(),-10),created_at:addDays(today(),-10)+'T15:00:00Z',created_by:'u',created_by_name:'Carlos',edited_at:today()+'T10:00:00Z',edited_by_name:'Carlos'});stIdx=null`);
+ const h=f.run('oStockHist()');assert.match(h,/Minhas baixas/);assert.match(h,/data-action="adm-st-edit" data-id="h1"/,'baixa de 2 dias atrás: corrige');assert.doesNotMatch(h,/data-id="h2"/,'10 dias atrás: só vê');assert.match(h,/corrigido/);
+ assert.doesNotMatch(h,/data-id="m1"/,'baixa de 5 dias atrás: só vê');assert.match(f.run("view.page='o-stock-hist';sectorTabs()"),/Minhas baixas/);
+ f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}});stEditDialog(stFindMove('h1'))`);const d=f.run('__m');assert.match(d,/name="qty"[^>]*value="2"/);assert.match(d,/value="Kids"/);assert.match(d,/Desfazer baixa/);
+ f.run(`db.users[0].role='gestor';view.page='g-buy'`);assert.match(f.run('sectorTabs()'),/Pedido do salão/);assert.doesNotMatch(f.run('sideNav()').split('Estoque')[0],/data-action="g-buy"/,'saiu do Salão');assert.match(f.run('sideNav()'),/Configurar itens/);
+ assert.match(f.run('nav()'),/data-action="o-stock"/);assert.match(f.run(`view.page='o-stock';nav()`),/class="active" aria-current="page" data-action="o-stock"/)});

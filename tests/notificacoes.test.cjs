@@ -135,6 +135,8 @@ test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetiç�
  await ins('tarefa',{title:'Pontual',assignees:[ana],mode:'pontual'});
  await ins('tarefa',{title:'Para aceitar',assignees:[ana],pending:[ana],repeat:{type:'daily',every:1},start:'2026-11-01'});
  await ins('pedido',{supplier:'F',status:'nao_conforme'});await ins('contrato',{cliente:'Cli'});await ins('chamado',{number:'1',status:'aberto'});
+ // O banco carimba created_at com a hora real; aqui as tarefas precisam ter sido criadas antes do dia testado.
+ await db.exec(`alter table adm_items disable trigger user;update adm_items set created_at='2026-11-01T12:00:00Z';alter table adm_items enable trigger user;`);
  await db.exec('set role service_role');const r=(await db.query(`select * from gav_push_daily_claim('2026-12-02T11:00:00Z')`)).rows;await db.exec('reset role');
  const a=r.find(x=>x.user_id===ana),c=r.find(x=>x.user_id===cris);
  assert.equal(a.title,'Bom dia, Ana!');assert.equal(a.body,'1 tarefa para hoje · 1 pontual em aberto · 1 para aceitar · 1 pedido com pendência.');
