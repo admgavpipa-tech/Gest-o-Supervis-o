@@ -62,7 +62,7 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
   parts.push(daySection('Precisa de você',inbox.map(x=>dayRow(x.ic,x.title,[x.area,x.detail].filter(Boolean).join(' · '),x.action,x.tone)),inbox.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`);
   if(typeof admOf==='function'&&!admError){parts.push(daySection('Administrativo hoje',people.map(p=>{const s=personTasks(p.id,d);return s.list.length||s.late?dayRow('user',p.name,[s.list.length?`${s.list.length-s.pend} de ${plural(s.list.length,'tarefa feita','tarefas feitas')}`:'Sem tarefa hoje',s.late?plural(s.late,'atrasada','atrasadas'):''].filter(Boolean).join(' · '),'o-tasks',s.late?'late':s.pend?'':'ok'):''}).filter(Boolean)));
    const mine=dayTaskRows(authId);parts.push(daySection('Suas tarefas',mine.rows,mine.list.length))}
-  const sent=['DIA','NOITE'].map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
+  const sent=SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
   const all=allToday(),s=stats(all);parts.push(daySection('Salão e limpeza',[dayRow('cloche','Contagens de hoje',sent,'g-counts'),dayRow('spray','Limpeza',s.total?`${s.total-s.pending} de ${plural(s.total,'tarefa','tarefas')} hoje`:'Nenhuma lista com tarefas hoje','g-records')]))}
  else if(isOffice()){if(admError)parts.push(`<p class="micro">${esc(admError)}</p>`);else{
   const mine=dayTaskRows(authId),late=dayLateRows(authId),pend=tasksPendingTo(authId).length+transfersPendingTo(authId).length,done=mine.list.filter(t=>doneOf(t.id,d)).length;
@@ -76,7 +76,7 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
   if(mods.includes('notas')){const n=pendingPartners().length;if(n)ex.push(dayRow('receipt',plural(n,'parceiro com nota pendente','parceiros com nota pendente'),'Neste mês','o-notes','warn'))}
   if(mods.includes('pedidos')){const n=openOrders().length;if(n)ex.push(dayRow('truck',plural(n,'pedido com pendência','pedidos com pendência'),'','o-orders','warn'))}
   parts.push(daySection('Nas suas áreas',ex))}}
- else if(isWaiter()){parts.push(daySection('Contagens de hoje',['DIA','NOITE'].map(k=>{const c=countOf(d,k),p=progressOf(d,k);return dayRow(c?'check':'clock',`Contagem ${shiftLabel(k).toLowerCase()}`,c?`Enviada${c.waiter_name?' por '+shortName(c.waiter_name):''}`:p?`${shortName(p.waiter_name)} está contando`:'Ainda não foi feita','',c?'ok':'')})))}
+ else if(isWaiter()){parts.push(daySection(SHIFTS.length<2?'Contagem de hoje':'Contagens de hoje',SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return dayRow(c?'check':'clock',`Contagem ${shiftLabel(k).toLowerCase()}`,c?`Enviada${c.waiter_name?' por '+shortName(c.waiter_name):''}`:p?`${shortName(p.waiter_name)} está contando`:'Ainda não foi feita','',c?'ok':'')})))}
  else{const lists=asgLists(u),took=new Set(assumedLists(u.id).map(l=>l.id));
   parts.push(daySection(lists.length>1?'Listas que você pode assumir':'Sua lista de hoje',lists.map(l=>{const ts=tasksForList(l,today(),u.id),late=ts.filter(t=>t.overdue&&!resolved(t)).length,done=ts.filter(t=>resolved(t)).length;return dayRow('clipboard',l.name,[done?`${done} de ${plural(ts.length,'tarefa','tarefas')}`:plural(ts.length,'tarefa','tarefas'),late?plural(late,'atrasada','atrasadas'):'',lists.length>1&&took.has(l.id)?'assumida por você':''].filter(Boolean).join(' · '),'',late?'late':'')}))||`<div class="inbox-empty">${icon('clipboard')}<div><strong>Nenhuma lista liberada</strong>Fale com a gestão.</div></div>`)}
  return `<p class="eyebrow">${esc(longDate(d))}</p><h2 class="day-hello">${greet(u.name)}</h2>${kpi.length?`<div class="day-kpis">${kpi.map(([v,l,c])=>`<div class="${c||''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`:''}${parts.join('')}`}
@@ -902,10 +902,13 @@ async function ensurePrevCount(shift){if(prevCountsW[shift]!==undefined||prevLoa
 const arrKey=shift=>draftKey(shift)+':in';
 function arrivalsOf(shift){try{return JSON.parse(localStorage.getItem(arrKey(shift))||'{}')||{}}catch(e){return {}}}
 function saveArrivals(shift,a){try{localStorage.setItem(arrKey(shift),JSON.stringify(a))}catch(e){}}
+// Entrada que o administrativo já lançou no Bar desde a contagem anterior: o "quantas chegaram" já vem com ela.
+function regArrW(shift,name){const n=Number(prevCountsW[shift]?.arrivals?.[name]);return n>0?n:0}
+function arrOf(shift,name,ar=arrivalsOf(shift)){const a=ar[name];if(a&&(a.fix||Number(a.in)>0||a.cleared))return a;const r=regArrW(shift,name);return r?{in:r,reg:true}:{}}
 function prevQtyW(shift,name){const it=prevCountsW[shift]?.items?.find(x=>x.name===name);return it&&Number.isFinite(Number(it.qty))?Number(it.qty):null}
-function arrivalFor(shift,name,q){const p=prevQtyW(shift,name),a=arrivalsOf(shift)[name];if(p==null||q==null||q<=p||!a)return {};if(a.fix)return {fix:true};return Number(a.in)>0?{in:Number(a.in)}:{}}
+function arrivalFor(shift,name,q){const p=prevQtyW(shift,name),a=arrOf(shift,name);if(p==null||q==null||!a)return {};if(q<=p)return a.reg?{in:Number(a.in)}:{};if(a.fix)return {fix:true};return Number(a.in)>0?{in:Number(a.in)}:{}}
 function arrivalProblem(shift,vals){if(!prevCountsW[shift])return null;const ar=arrivalsOf(shift);
- for(const name of countItems()){const q=vals[name],p=prevQtyW(shift,name);if(q==null||p==null||q<=p)continue;const a=ar[name]||{};
+ for(const name of countItems()){const q=vals[name],p=prevQtyW(shift,name);if(q==null||p==null||q<=p)continue;const a=arrOf(shift,name,ar);
   if(a.fix)continue;if(!(Number(a.in)>0))return {name,msg:`${name}: subiu de ${p} para ${q}. Informe quantas chegaram (ou marque que a contagem anterior estava errada).`};
   if(p+Number(a.in)-q<0)return {name,msg:`${name}: chegaram ${a.in}, mas o número subiu ${q-p}. Confira a contagem ou a reposição.`}}
  return null}
@@ -914,16 +917,16 @@ function arrivalOutText(p,q,a){if(a.fix)return '<span class="arr-ok">Ok: vale o 
 function arrivalRow(inp,shift,ar){const row=inp.closest('.count-row');if(!row)return;const name=inp.dataset.item,v=String(inp.value).trim(),q=/^\d{1,7}$/.test(v)?Number(v):null,p=prevQtyW(shift,name);
  let box=row.nextElementSibling&&row.nextElementSibling.classList.contains('arrival')?row.nextElementSibling:null;
  if(q==null||p==null||q<=p){if(box)box.remove();row.classList.remove('has-arrival');return}
- const a=ar[name]||{},sig=`${p}|${q}|${a.fix?1:0}`;if(!box){box=document.createElement('div');box.className='arrival';row.after(box)}row.classList.add('has-arrival');
+ const a=arrOf(shift,name,ar),sig=`${p}|${q}|${a.fix?1:0}|${a.reg?1:0}`;if(!box){box=document.createElement('div');box.className='arrival';row.after(box)}row.classList.add('has-arrival');
  if(box.dataset.sig!==sig){box.dataset.sig=sig;box.dataset.item=name;
   box.innerHTML=`<p class="arr-q">${icon('truck')}<span><b>Subiu de ${p} para ${q}.</b> Chegou reposição desde a contagem anterior?</span></p>
   <div class="arr-f"><label><span>Quantas chegaram?</span><input data-arrival="1" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="off" value="${esc(a.in??'')}" placeholder="ex.: ${q-p}" ${a.fix?'disabled':''}></label><span class="arr-out">${arrivalOutText(p,q,a)}</span></div>
-  <label class="arr-fix"><input type="checkbox" data-arrfix="1" ${a.fix?'checked':''}><span>Não chegou nada: a contagem anterior estava errada</span></label>`}
+  ${a.reg?`<p class="micro arr-reg">${icon('check')}O administrativo lançou a entrada de ${a.in}. Confira e mude se chegou outra quantidade.</p>`:''}<label class="arr-fix"><input type="checkbox" data-arrfix="1" ${a.fix?'checked':''}><span>Não chegou nada: a contagem anterior estava errada</span></label>`}
  else{const o=box.querySelector('.arr-out');if(o)o.innerHTML=arrivalOutText(p,q,a)}}
-function decorateArrivals(){const form=document.getElementById('count-form');if(!form||!isWaiter())return;const shift=form.dataset.shift;
+function decorateArrivals(){const form=document.getElementById('count-form');if(!form||!(isWaiter()||isOffice()))return;const shift=form.dataset.shift;
  if(prevCountsW[shift]===undefined){ensurePrevCount(shift);return}if(!prevCountsW[shift])return;const ar=arrivalsOf(shift);for(const inp of form.querySelectorAll('input[data-item]'))arrivalRow(inp,shift,ar)}
 document.addEventListener('input',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.hasAttribute('data-arrival'))return;const form=t.closest('#count-form'),box=t.closest('.arrival');if(!form||!box)return;
- const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift),v=t.value.replace(/\D/g,'').slice(0,7);if(v!==t.value)t.value=v;ar[name]=v?{in:Number(v)}:{};saveArrivals(shift,ar);
+ const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift),v=t.value.replace(/\D/g,'').slice(0,7);if(v!==t.value)t.value=v;ar[name]=v?{in:Number(v)}:{cleared:true};saveArrivals(shift,ar);
  const inp=[...form.querySelectorAll('input[data-item]')].find(x=>x.dataset.item===name);if(inp)arrivalRow(inp,shift,ar)});
 document.addEventListener('change',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.hasAttribute('data-arrfix'))return;const form=t.closest('#count-form'),box=t.closest('.arrival');if(!form||!box)return;
  const shift=form.dataset.shift,name=box.dataset.item,ar=arrivalsOf(shift);ar[name]=t.checked?{fix:true}:{};saveArrivals(shift,ar);const inp=[...form.querySelectorAll('input[data-item]')].find(x=>x.dataset.item===name);if(inp)arrivalRow(inp,shift,ar)});

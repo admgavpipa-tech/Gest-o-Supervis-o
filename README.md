@@ -77,7 +77,8 @@ Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome 
 - **Caixas:** cada equipe tem um **valor fixo**. A sobra de um mês passa para o seguinte e a gestão registra a reposição. Cada pagamento tem recibo para imprimir e assinar, anexo da nota ou do recibo e observação opcional. A exportação gera a planilha no modelo "SPIFF - BASE".
 
 ### Estoque
-Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque. O **Bar são os itens do salão**: a lista é a mesma que os garçons contam, e o saldo vem da contagem deles (dia e noite, com as reposições). Por isso o Bar não tem baixa do administrativo.
+Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque. O **Bar são os itens do salão**: a lista é a mesma que os garçons contam. Contagem e lançamentos funcionam juntos: cada contagem enviada vira o **balanço** do Bar (o saldo passa a ser o contado) e o que "chegou" vira **entrada**. O administrativo também pode dar **baixa e entrada** no Bar; a entrada que ele lança já aparece preenchida como "chegou" na contagem seguinte e não é somada duas vezes. Corrigir ou apagar uma contagem refaz o saldo.
+- **Salão → Configurações do Bar (gestão):** **turnos** (dia e noite, ou só dia) e **quem conta o Bar** (garçons, administrativo ou os dois). Com o administrativo liberado, aparece para ele a tela **Contagem do Bar**, igual à dos garçons; o banco só aceita a contagem de quem estiver liberado.
 - **Configurar itens (gestão):** no Bar, é a lista da contagem do salão (o que mudar ali muda para os garçons). Nas outras áreas, cadastra cada item com unidade, tipo (escolhido na lista, ou **+ Novo tipo**) e saldo inicial. O cadastro é um só para as quatro áreas: escolher **Bar** abre o item da contagem dos garçons. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
 - **Lançar (assistentes e analistas):** **baixa** na hora em que pegam algo (item, quantidade, para quem) e **entrada** quando recebem uma compra. O saldo muda na hora, com nome e horário.
 - **Meus lançamentos:** o histórico de cada assistente. Por até 3 dias ela pode **corrigir** (quantidade, para quem, observação) ou **desfazer** a própria baixa ou entrada, e o saldo se ajusta. Depois disso, só a gestão.
@@ -155,7 +156,7 @@ As chaves de envio (VAPID) são criadas pela própria função na primeira vez e
 
 ## Atualizar
 
-Aplique os scripts de banco indicados na atualização antes de publicar o código. Para esta revisão, rode `supabase/estoque.sql` e `supabase/equipe.sql`. O agendamento de notificações existente pode continuar em uso. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
+Aplique os scripts de banco indicados na atualização antes de publicar o código. Quando vários mudarem juntos, rode nesta ordem: `notificacoes.sql` → `equipe.sql` → `administrativo.sql` → `estoque.sql` → `avisos.sql`. O agendamento de notificações existente pode continuar em uso. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
 
 Antes de publicar uma mudança no código, rode `npm run versao`. Isso atualiza a versão dos arquivos no `index.html`, para o navegador de todo mundo baixar a versão nova em vez de usar a guardada.
 

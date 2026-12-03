@@ -35,7 +35,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
  await t.test('recusa quantidade negativa, fracionada ou texto e turno inválido',async()=>{await actor(w1);
   for(const bad of [[{name:'X',qty:-1}],[{name:'X',qty:1.5}],[{name:'X',qty:'3'}],[],[{name:'',qty:1}]])await assert.rejects(()=>save('DIA',bad),/inválid/);
   await assert.rejects(()=>save('TARDE',items),/Turno inválido/)});
- await t.test('ASG não registra contagem e ninguém grava direto nas tabelas',async()=>{await actor(asg);await assert.rejects(()=>save('DIA',items),/Somente garçons/);await assert.rejects(()=>prog('DIA',items),/Somente garçons/);
+ await t.test('ASG não registra contagem e ninguém grava direto nas tabelas',async()=>{await actor(asg);await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/);await assert.rejects(()=>prog('DIA',items),/Somente garçons|não está liberado/);
   await actor(w1);await assert.rejects(()=>db.query(`insert into counts(key,date,shift,waiter_id,waiter_name,items) values('x',current_date,'DIA',$1,'x','[]')`,[w1]),/permission denied/);
   await assert.rejects(()=>db.query(`insert into count_progress(key,date,shift,waiter_id,waiter_name) values('x',current_date,'DIA',$1,'x')`,[w1]),/permission denied/)});
  await t.test('um turno, uma contagem: outro garçom não envia nem corrige a já enviada',async()=>{await actor(w2);await assert.rejects(()=>save('DIA',items),/já foi enviada por BRUNO NASCIMENTO/);await assert.rejects(()=>prog('DIA',items),/já foi enviada/);
@@ -64,9 +64,9 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   await actor(nova);await assert.rejects(()=>db.query(`select gav_request_access('Nova Pessoa','gestor')`),/Função inválida/);await db.query(`select gav_request_access('Nova Pessoa','garcom')`);
   await assert.rejects(()=>db.query(`select gav_request_access('Nova Pessoa','asg')`),/já existe/);
   const p={...(await db.query('select role,active,pending from profiles where id=$1',[nova])).rows[0],email:(await db.query('select email from gav_profile_emails()')).rows[0].email};assert.deepEqual(p,{role:'garcom',active:false,pending:true,email:'nova@example.test'});
-  await assert.rejects(()=>save('DIA',items),/Somente garçons/);assert.equal((await db.query('select count(*)::int n from counts')).rows[0].n,0);
+  await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/);assert.equal((await db.query('select count(*)::int n from counts')).rows[0].n,0);
   await actor(manager);await db.query('update profiles set role=$2,active=true,pending=false where id=$1',[nova,'asg']);
-  await actor(nova);await assert.rejects(()=>save('DIA',items),/Somente garçons/);
+  await actor(nova);await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/);
   await actor(manager);await db.query('update profiles set role=$2 where id=$1',[nova,'garcom']);await actor(nova);await assert.rejects(()=>save('DIA',items),/já foi enviada/)});
  await t.test('sem login não pede acesso',async()=>{await owner();await db.query(`select set_config('request.jwt.claim.sub','',false)`);await db.exec('set role authenticated');await assert.rejects(()=>db.query(`select gav_request_access('Alguém','asg')`),/Entre com/)});
  await t.test('recusa contagem incompleta quando a gestão definiu a lista',async()=>{await owner();await db.query(`insert into app_state(id,data,version) values(1,'{"rooms":[],"tasks":[],"lists":[],"countItems":["AGUA 500ML","PIRES"]}',100) on conflict(id) do update set data=app_state.data||excluded.data,version=app_state.version+1`);await actor(w1);await assert.rejects(()=>save('DIA',[{name:'AGUA 500ML',qty:1}]),/incompleta/);await save('DIA',[{name:'AGUA 500ML',qty:1},{name:'PIRES',qty:0}]);await owner();await db.query(`update app_state set data=data-'countItems',version=version+1 where id=1`)});
@@ -75,6 +75,6 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   await actor(w1);await assert.rejects(()=>save('DIA',items),/ainda não tem itens cadastrados/);
   await owner();await db.query("update app_state set data=data-'countItems',version=version+1 where id=1");
  });
- await t.test('garçom inativo não registra',async()=>{await actor(manager);await db.query('update profiles set active=false where id=$1',[w2]);await actor(w2);await assert.rejects(()=>save('DIA',items),/Somente garçons/)});
+ await t.test('garçom inativo não registra',async()=>{await actor(manager);await db.query('update profiles set active=false where id=$1',[w2]);await actor(w2);await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/)});
  }finally{await db.close()}
 });

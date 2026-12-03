@@ -342,7 +342,7 @@ create or replace function public.gav_count_previous(p_shift text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare d date := gav_today(); r record;
 begin
-  if not exists(select 1 from profiles where id = auth.uid() and active and not archived and role in ('garcom','gestor')) then
+  if not (public.is_manager() or public.gav_can_count()) then
     raise exception 'Acesso não autorizado.' using errcode = '42501'; end if;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   select key, date, shift, items into r from counts
@@ -357,8 +357,8 @@ grant execute on function public.gav_count_previous(text) to authenticated;
 create or replace function public.gav_count_progress_release(p_shift text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not exists(select 1 from profiles where id = auth.uid() and active and not archived and role = 'garcom') then
-    raise exception 'Somente garçons registram a contagem.' using errcode = '42501'; end if;
+  if not public.gav_can_count() then
+    raise exception 'Você não está liberado para a contagem do Bar.' using errcode = '42501'; end if;
   delete from count_progress where key = gav_today()::text || ':' || p_shift and waiter_id = auth.uid();
 end $$;
 revoke all on function public.gav_count_progress_release(text) from public, anon;
@@ -397,7 +397,7 @@ create schema if not exists private;
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 do $$ declare h text; o oid; def text; args text; params text; rt text; begin
-  foreach h in array array['is_member','is_manager','gav_cleaning','gav_adm_modules','gav_adm_office','gav_adm_office_assigned','gav_adm_can','gav_adm_task_mine','gav_adm_task_office'] loop
+  foreach h in array array['is_member','is_manager','gav_cleaning','gav_adm_modules','gav_adm_office','gav_adm_office_assigned','gav_adm_can','gav_adm_task_mine','gav_adm_task_office','gav_bar_count_by','gav_can_count'] loop
     select p.oid into o from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = h;
     if o is null then continue; end if;
     if (select prosecdef from pg_proc where oid = o) then

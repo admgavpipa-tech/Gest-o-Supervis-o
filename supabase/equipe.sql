@@ -23,9 +23,23 @@ alter table public.counts enable row level security;
 revoke insert, update, delete on public.counts from authenticated, anon;
 grant select on public.counts to authenticated;
 -- A gestão vê todo o histórico; o garçom vê só as contagens de hoje (para saber se o turno já foi enviado e corrigir).
+-- Quem pode fazer a contagem do Bar: garçons, administrativo ou os dois (Salão → Configurações do Bar).
+create or replace function public.gav_bar_count_by() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select nullif(data->'barCfg'->>'countBy', '') from app_state where id = 1), 'garcom') $$;
+create or replace function public.gav_can_count() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists(select 1 from profiles p where p.id = auth.uid() and p.active and not p.archived
+    and ((p.role = 'garcom' and public.gav_bar_count_by() in ('garcom', 'both'))
+      or (p.role in ('analista', 'contratos') and public.gav_bar_count_by() in ('adm', 'both')))) $$;
+revoke all on function public.gav_bar_count_by() from public, anon;
+revoke all on function public.gav_can_count() from public, anon;
+grant execute on function public.gav_bar_count_by() to authenticated;
+grant execute on function public.gav_can_count() to authenticated;
+
 drop policy if exists "contagens: leitura" on public.counts;
 create policy "contagens: leitura" on public.counts for select to authenticated
-  using (public.is_manager() or (date = gav_today() and public.is_member() and exists(select 1 from public.profiles p where p.id = auth.uid() and p.role = 'garcom')));
+  using (public.is_manager() or (date = gav_today() and public.is_member() and public.gav_can_count()));
 
 -- Uma contagem por turno, feita em equipe: quem está contando salva o progresso aqui; os outros garçons
 -- acompanham e podem assumir de onde a pessoa parou ("Continuar daqui"). Só quem está com a contagem edita.
@@ -50,7 +64,7 @@ revoke insert, update, delete on public.count_progress from authenticated, anon;
 grant select on public.count_progress to authenticated;
 drop policy if exists "contagem em andamento: leitura" on public.count_progress;
 create policy "contagem em andamento: leitura" on public.count_progress for select to authenticated
-  using (public.is_manager() or (date = gav_today() and public.is_member() and exists(select 1 from public.profiles p where p.id = auth.uid() and p.role = 'garcom')));
+  using (public.is_manager() or (date = gav_today() and public.is_member() and public.gav_can_count()));
 
 -- Valida e limpa os itens: nome até 80 caracteres, quantidade inteira entre 0 e 1.000.000.
 create or replace function public.gav_count_items(p_items jsonb, p_min int)
@@ -78,8 +92,8 @@ create or replace function public.gav_count_progress(p_shift text, p_items jsonb
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb;
 begin
-  select name into who from profiles where id = actor and active and not archived and role = 'garcom';
-  if not found then raise exception 'Somente garçons registram a contagem.' using errcode = '42501'; end if;
+  if not public.gav_can_count() then raise exception 'Você não está liberado para a contagem do Bar (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
+  select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
   clean := gav_count_items(coalesce(p_items, '[]'), 0);
@@ -112,8 +126,8 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; saved public.counts; done public.counts; cur public.count_progress;
   clean jsonb; expected jsonb; note text := nullif(trim(p_notes), ''); team jsonb; me jsonb;
 begin
-  select name into who from profiles where id = actor and active and not archived and role = 'garcom';
-  if not found then raise exception 'Somente garçons registram a contagem.' using errcode = '42501'; end if;
+  if not public.gav_can_count() then raise exception 'Você não está liberado para a contagem do Bar (veja Salão → Configurações do Bar).' using errcode = '42501'; end if;
+  select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
   clean := gav_count_items(p_items, 1);

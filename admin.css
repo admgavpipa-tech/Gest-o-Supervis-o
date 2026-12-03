@@ -728,3 +728,18 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
  .st-launch-options .st-mode{flex-direction:column}
  .home-areas .area-grid{grid-template-columns:minmax(0,1fr)}
 }
+.arr-reg{display:flex;gap:6px;align-items:center;color:#2f7a4c;margin:6px 0 2px}.arr-reg svg{width:16px;height:16px;flex:none}
+/* Configurações do Bar */
+.bar-cfg h2{font-size:15px;margin:22px 0 10px}
+.bar-cfg h2:first-child{margin-top:6px}
+.bar-opts,.bar-links{display:grid;gap:8px;max-width:640px}
+.bar-opt,.bar-link{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 14px;border:1px solid var(--line,#dfe3ea);border-radius:14px;background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer}
+.bar-opt strong,.bar-link strong{display:block;font-size:14.5px}
+.bar-opt small,.bar-link small{display:block;color:var(--muted,#667085);font-size:12.5px;line-height:1.35;margin-top:2px}
+.bar-opt-ic{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--cream,#eef2f8);color:var(--navy,#0b306b)}
+.bar-opt-ic svg,.bar-link>svg:first-child{width:18px;height:18px}
+.bar-link>svg:first-child{flex:none;color:var(--navy,#0b306b)}
+.bar-opt-dot{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--line,#c9d0da)}
+.bar-opt.on{border-color:var(--navy,#0b306b);box-shadow:0 0 0 1px var(--navy,#0b306b) inset}
+.bar-opt.on .bar-opt-dot{border:5px solid var(--navy,#0b306b)}
+.bar-cfg>.micro{max-width:640px;margin-top:12px}
