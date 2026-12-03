@@ -647,3 +647,4 @@ html{scrollbar-gutter:stable}
 /* Listas nativas (select, calendário, hora) no claro e na cor do app, mesmo com o sistema no modo escuro */
 :root{color-scheme:light;accent-color:var(--navy)}
 select option{background:#fff;color:var(--ink)}select option:checked{background:#e6ecf5;color:var(--navy)}
+.st-opts button[hidden]{display:none}
