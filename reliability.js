@@ -1,7 +1,10 @@
 /* Integridade e sincronização das rotinas. Não guarda senhas ou sessões neste arquivo. */
 let configVersion=0,configHistory=[],pendingSave=false,lastSaveError='',journalOwner=null,conflictDraft=null,dataEpoch=0;
 const PAGE_SIZE=300;
-function dateInSP(value){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(value);return ['year','month','day'].map(t=>p.find(x=>x.type===t).value).join('-')}
+const OPERATION_TIME_ZONE='America/Sao_Paulo';
+const operationDate=new Intl.DateTimeFormat('en-CA',{timeZone:OPERATION_TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit'});
+const operationTime=new Intl.DateTimeFormat('pt-BR',{timeZone:OPERATION_TIME_ZONE,hour:'2-digit',minute:'2-digit'});
+function dateInSP(value){const parts=Object.fromEntries(operationDate.formatToParts(value).map(p=>[p.type,p.value]));return `${parts.year}-${parts.month}-${parts.day}`}
 function configAt(date=today()){
  if(typeof date!=='string'||date>=today()||!configHistory.length)return db;
  let found=configHistory[0];for(const row of configHistory){if(dateInSP(new Date(row.recorded_at))<=date)found=row;else break}
@@ -34,17 +37,22 @@ function restoreJournal(){if(journalOwner===authId)return;journalOwner=authId;co
 // O e-mail não vem na lista de perfis: a gestão recebe o de todos, cada pessoa só o próprio.
 const PROFILE_COLS='id,name,role,active,archived,pending,created_at,adm_modules';
 async function profileEmails(){const r=await sb.rpc('gav_profile_emails');if(r.error){const old=await sb.from('profiles').select('id,email');if(old.error){console.warn('E-mails indisponíveis:',r.error.message);return {}}return Object.fromEntries((old.data||[]).map(x=>[x.id,x.email]))}return Object.fromEntries((r.data||[]).map(x=>[x.id,x.email]))}
-async function loadAll(force=false){
+async function loadAll(force=false,seedIfMissing=true){
  const epoch=dataEpoch,loadedFor=authId;
  const [users,state,records,picks,closedRows,hist]=await Promise.all([
   fetchAll('profiles',PROFILE_COLS,x=>x,'id'),sb.from('app_state').select('data,version').eq('id',1).maybeSingle(),
   fetchAll('records','key,data'),fetchAll('picks'),fetchAll('closed'),fetchAll('config_history','*',x=>x,'version')]);
  if(state.error)throw state.error;
- if(loadedFor!==authId||(!force&&(epoch!==dataEpoch||saving||pendingSave)))return false;
- const mails=await profileEmails();db.users=users.map(u=>({...u,email:mails[u.id]||u.email||'',created:u.created_at}));
+ const stillCurrent=()=>loadedFor===authId&&epoch===dataEpoch&&(force||(!saving&&!pendingSave));
+ if(!stillCurrent())return false;
+ const mails=await profileEmails();
+ if(!stillCurrent())return false;
+ db.users=users.map(u=>({...u,email:mails[u.id]||u.email||'',created:u.created_at}));
  if(!state.data&&isManager()){
-  const seeded=await sb.rpc('gav_apply_changes',{expected_version:0,changes:{cfg:initialConfig()}});if(seeded.error)throw seeded.error;
-  return loadAll();
+  if(!seedIfMissing)throw new Error('A configuração inicial ainda não está disponível.');
+  const seeded=await sb.rpc('gav_apply_changes',{expected_version:0,changes:{cfg:initialConfig()}});if(seeded.error&&seeded.error.code!=='40001')throw seeded.error;
+  if(stillCurrent())return loadAll(force,false);
+  return false;
  }
  const cfg=state.data?.data||{rooms:[],tasks:[],lists:[]};Object.assign(db,cfg);configVersion=state.data?.version||0;configHistory=hist;
  db.records=Object.fromEntries(records.map(x=>[x.key,x.data]));db.picks=Object.fromEntries(picks.map(x=>[x.key,{lists:x.lists,at:x.at}]));db.closed=Object.fromEntries(closedRows.map(x=>[x.key,{time:x.time}]));

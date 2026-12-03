@@ -119,6 +119,7 @@ begin
   clean := gav_count_items(p_items, 1);
   -- Nenhum item da lista da gestão pode ficar sem contagem.
   select a.data->'countItems' into expected from app_state a where a.id = 1;
+  if expected = '[]'::jsonb then raise exception 'A contagem ainda não tem itens cadastrados.'; end if;
   if jsonb_typeof(expected) = 'array' and exists(select 1 from jsonb_array_elements_text(expected) n
      where not exists(select 1 from jsonb_array_elements(clean) c where c->>'name' = trim(n))) then
     raise exception 'Contagem incompleta: conte todos os itens da lista antes de enviar.';

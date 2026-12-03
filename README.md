@@ -115,6 +115,14 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
 
 ---
 
+## Preparar outra operação
+
+Use um projeto Supabase e uma publicação próprios para cada operação. Em `operation.js`, preencha `supabaseUrl`, `supabaseKey` (chave pública `publishable`) e `name`. Use `useGavCatalog: false` para iniciar com listas de limpeza e itens de contagem vazios. Os dados de uma instalação existente são carregados do seu banco. A opção de catálogo inicial só se aplica à configuração de partida.
+
+Se a operação tiver marca própria, informe caminhos locais em `logo` e `fullLogo`. Para personalizar o aplicativo instalado na tela inicial, ajuste também os nomes e os ícones em `manifest.webmanifest` e os arquivos em `icons/`. Depois de criar o primeiro gestor, configure a equipe, os cômodos e as listas em **Limpeza**, e os itens em **Estoque → Configurar itens**.
+
+A estrutura atual usa os módulos de Limpeza, Salão, Administrativo e Estoque. O calendário operacional e as notificações seguem o fuso de São Paulo. Os turnos do Salão são Dia e Noite.
+
 ## Instalar do zero
 
 1. **Supabase → SQL Editor:** cole o conteúdo de `supabase/schema.sql` e clique em **Run**. Depois, faça o mesmo com `supabase/photo-retention.sql`.
@@ -127,7 +135,7 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
      select id, 'Nome do Gestor', lower(email), 'gestor' from auth.users where lower(email) = 'gestor@empresa.com.br'
      on conflict (id) do update set role = 'gestor', active = true;
    ```
-4. Publique o site (veja abaixo) e entre com esse login. Os outros gestores e a equipe são cadastrados pelo próprio app.
+4. Configure `operation.js` para o projeto, publique o site (veja abaixo) e entre com esse login. Os outros gestores e a equipe são cadastrados pelo próprio app.
 
 ### Estoque (uma vez)
 **SQL Editor:** rode `supabase/estoque.sql`. Depois, entre como gestão em **Estoque → Configurar itens** e cadastre os itens de cada área (o saldo inicial vai no próprio cadastro).
@@ -135,7 +143,7 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
 ### Notificações (uma vez)
 1. **SQL Editor:** rode `supabase/notificacoes.sql`.
 2. **Edge Functions → Deploy a new function → Via Editor:** dê o nome `gav-push`, apague o exemplo, cole o conteúdo de `supabase/functions/gav-push/index.ts` e clique em **Deploy**. Nos detalhes da função, desligue **Verify JWT** (o agendador do banco chama a função sem login; a função não revela dados e só entrega o que o banco pôs na fila).
-3. **SQL Editor:** rode `supabase/notificacoes-agenda.sql` (liga o envio a cada minuto e o resumo do dia).
+3. **SQL Editor:** substitua o endereço de exemplo em `supabase/notificacoes-agenda.sql` pelo endpoint HTTPS da função `gav-push` deste projeto e rode o script (liga o envio a cada minuto e o resumo do dia).
 4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**. No mesmo lugar cada pessoa escolhe o **horário do resumo do dia** (a saudação acompanha: bom dia, boa tarde ou boa noite).
 
 Quando o `notificacoes.sql` ou o `index.ts` mudarem: rode o SQL de novo e, em **Edge Functions → gav-push → Code**, cole o `index.ts` novo e clique em **Deploy updates**.
@@ -147,7 +155,7 @@ As chaves de envio (VAPID) são criadas pela própria função na primeira vez e
 
 ## Atualizar
 
-Quando houver mudança no banco, rode de novo o arquivo indicado no SQL Editor, quase sempre o `supabase/administrativo.sql`. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
+Aplique os scripts de banco indicados na atualização antes de publicar o código. Para esta revisão, rode `supabase/estoque.sql` e `supabase/equipe.sql`. O agendamento de notificações existente pode continuar em uso. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
 
 Antes de publicar uma mudança no código, rode `npm run versao`. Isso atualiza a versão dos arquivos no `index.html`, para o navegador de todo mundo baixar a versão nova em vez de usar a guardada.
 
@@ -171,6 +179,7 @@ Os testes usam um banco PostgreSQL local (PGlite), montado com os mesmos arquivo
 ## Arquivos
 
 - `index.html`: o app (entrada, limpeza, salão, pessoas).
+- `operation.js`: projeto Supabase, marca e catálogo inicial da instalação.
 - `admin.js` e `admin.css`: área administrativa e o início da gestão.
 - `reliability.js`: sincronização com o banco e fotos privadas.
 - `estoque.js` e `supabase/estoque.sql`: estoque (itens, baixas, entradas, contagens e pedido do mês).

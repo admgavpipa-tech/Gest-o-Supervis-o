@@ -669,3 +669,19 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .st-sal-row.zero .st-bal b{color:#a1352a}
 @media(max-width:560px){.st-sal-need>span:not(.grow){display:none}}
 .st-modes.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* Operação por teclado e formulários em telas estreitas. */
+.dialog{max-height:calc(100dvh - max(24px, env(safe-area-inset-top)));scroll-padding-block:16px}
+.dialog :is(a,button,input,select,textarea,summary):focus-visible,
+.gsel-opt:focus-visible{outline:2px solid #285ba6;outline-offset:2px}
+.gsel-opt:focus-visible{outline-offset:-3px}
+.st-chips button{min-height:44px}
+.st-foot{flex-wrap:wrap}
+.st-foot .button{margin-left:auto}
+@media(max-width:375px){
+ .st-foot{gap:6px 10px}
+ .st-foot .button{padding-inline:10px}
+}
+@media(max-width:560px){
+ .st-chips{flex-wrap:wrap;overflow:visible}
+}

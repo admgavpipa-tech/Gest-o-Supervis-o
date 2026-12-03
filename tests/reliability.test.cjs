@@ -2,10 +2,10 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),vm=requir
 const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const main=html.match(/<script>\s*([\s\S]*?)<\/script>/)[1],reliable=fs.readFileSync(path.join(root,'reliability.js'),'utf8'),adminJs=fs.readFileSync(path.join(root,'admin.js'),'utf8'),estoqueJs=fs.readFileSync(path.join(root,'estoque.js'),'utf8'),avisosJs=fs.readFileSync(path.join(root,'avisos.js'),'utf8');
 const cfg={rooms:[{id:'r',name:'Salão'}],tasks:[{id:'t',roomId:'r',title:'Lavar',photoRequired:false}],lists:[{id:'l',name:'Lista',asgIds:['u'],items:[]}]};
-function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new Map()){
+function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new Map(),useGavCatalog=true){
  const element=()=>({setAttribute(){},appendChild(){},classList:{contains(){return false}},dataset:{},style:{},innerHTML:'',hidden:false});
  const document={head:element(),body:element(),addEventListener(){},createElement:element,getElementById:()=>element(),querySelector:()=>null,querySelectorAll:()=>[]};
- const c=vm.createContext({window:{supabase:{createClient:()=>sb}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
+ const c=vm.createContext({window:{supabase:{createClient:()=>sb},GAV_OPERATION:{supabaseUrl:'https://example.test',supabaseKey:'public-test',useGavCatalog}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
  vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);vm.runInContext(avisosJs,c);
  vm.runInContext(`render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
@@ -77,7 +77,7 @@ test('auditoria de contratos: cor do contrato é a do pior item (quem lançou ta
  {id:'c2',kind:'contrato',data:{cliente:'CLIENTE DOIS',dataVenda:today(),turno:'NOTURNO',cotas:1,lancamento:{name:'OUTRA'},audit:{date:today(),by:'PESSOA'},checks:{erro:{level:'ok'},boletos:{level:'na'},uau:{level:'medio',note:'Valor da parcela errado'},crm:{level:'ok'},flow:{level:'ok',value:'SIM'}}},created_at:'2'},
  {id:'c3',kind:'contrato',data:{cliente:'CLIENTE TRES',dataVenda:today(),turno:'NOTURNO',cotas:3,lancamento:{name:'OUTRA'},audit:{date:today(),by:'PESSOA'},checks:{erro:{level:'grave',note:'Cliente saiu sem assinar'},uau:{level:'medio',note:'x'}}},created_at:'3'}]`);
  assert.equal(f.run(`adm.map(contractLevel).join()`),'pendente,medio,grave');const html=f.run('oContracts()');assert.match(html,/ck-medio">Valor da parcela errado/);assert.match(html,/ck-grave">Cliente saiu sem assinar/);assert.match(html,/6 cotas no mês · 2 de 3 auditados/);
- f.run(`view.contractFilter='grave'`);assert.doesNotMatch(f.run('oContracts()'),/CLIENTE DOIS/);f.run(`contractView(adm[0])`);});
+ f.run(`view.contractFilter='grave'`);assert.doesNotMatch(f.run('oContracts()'),/CLIENTE DOIS/);f.run(`openModal=()=>{};contractView(adm[0])`);});
 test('tarefa criada à noite (já é outro dia em UTC) aparece no cronograma de hoje',()=>{const f=fixture();f.run(`db.users[0].role='analista';adm=[{id:'t',kind:'tarefa',data:{title:'Checklist',assignees:['u'],repeat:{type:'daily',every:1},start:today()},created_at:new Date(today()+'T22:30:00-03:00').toISOString()}]`);
  assert.equal(f.run('tasksOn(today(),"u").length'),1);assert.match(f.run('oTasks()'),/Checklist/)});
 test('tarefa pontual fica na lista até alguém concluir; prazo vencido aparece como atraso',()=>{const f=fixture();f.run(`db.users[0].role='analista';var ca=addDays(today(),-3)+'T12:00:00Z';adm=[{id:'p1',kind:'tarefa',data:{title:'Rasgar caixas',mode:'pontual',due:addDays(today(),-1),assignees:['u']},created_at:ca},{id:'p2',kind:'tarefa',data:{title:'Organizar arquivo',mode:'pontual',assignees:['u']},created_at:ca}]`);
@@ -182,7 +182,7 @@ test('transferência para outra pessoa só vale depois do aceite; novidades avis
  f.run(`authId='ana'`);assert.ok(JSON.parse(f.run('JSON.stringify(admNews().map(x=>x.key))')).includes('x:x1:aceita'),'Ana é avisada do aceite');
  f.run(`adm[2].data.status='recusada'`);assert.deepEqual(ids('ana'),['t1'],'recusada: volta para Ana')});
 test('index.html carrega a versão atual de admin.css, reliability.js e admin.js (sem cache velho)',()=>{const fs=require('fs'),path=require('path'),crypto=require('crypto'),root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8');
- for(const f of ['admin.css','reliability.js','admin.js','estoque.js','avisos.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
+ for(const f of ['operation.js','admin.css','reliability.js','admin.js','estoque.js','avisos.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);assert.ok(html.includes(`${f}?v=${v}`),`${f} desatualizado no index.html: rode npm run versao`)}});
 test('observação do pagamento é opcional e não sai no recibo, no relatório nem na planilha',()=>{const f=fixture();f.run(`adm=[{id:'cx',kind:'caixa',data:{name:'Caixa',teams:[{id:'t',name:'Geral',amount:500}]}},{id:'p',kind:'pagamento',data:{caixa:'cx',team:'t',month:today().slice(0,7),date:today(),recipient:'Ana',value:50,action:'x',obs:'OBS-SECRETA-123'}}];view.cash='cx'`);
  assert.match(f.run('oCash()'),/OBS-SECRETA-123/);assert.doesNotMatch(f.run(`receiptHtml(adm[1])`),/OBS-SECRETA/);
  const src=require('fs').readFileSync(require('path').join(__dirname,'..','admin.js'),'utf8'),body=n=>{const i=src.indexOf('function '+n);return src.slice(i,src.indexOf('\nfunction ',i+10))};
@@ -243,7 +243,7 @@ test('notificação já entregue no aparelho não se repete no popup do app; o q
  f.run(`var d=today(),ts=d+'T12:00:00Z';db.users=[{id:'u',name:'Ana',role:'analista',active:true},{id:'g',name:'Carlos',role:'gestor',active:true}];
  const it=(id,kind,data,by='g')=>({id,kind,data,created_at:ts,updated_at:ts,created_by:by,created_by_name:'Carlos'});
  adm=[it('t1','tarefa',{title:'Nova informativa',assignees:['u'],repeat:{type:'daily',every:1},start:d}),it('t2','tarefa',{title:'Para aceitar',assignees:['u'],pending:['u'],repeat:{type:'daily',every:1},start:d})];
- localStorage.setItem(newsKey(),'[]');globalThis.__m=[];openModal=x=>__m.push(x);pushInfo={state:'on'};showAdmNews();`);
+ localStorage.setItem(newsKey(),'[]');globalThis.__m=[];openModal=x=>__m.push(x);pushInfo={state:'on'};view.page=startPage();showAdmNews();`);
  const h=f.run('__m.join("")');assert.match(h,/Para aceitar/);assert.doesNotMatch(h,/Nova informativa/);
  f.run(`__m.length=0;showAdmNews()`);assert.equal(f.run('__m.length'),0,'não reaparece');
  f.run(`localStorage.setItem(newsKey(),'[]');pushInfo={state:'off'};showAdmNews()`);assert.match(f.run('__m.join("")'),/Nova informativa/,'sem notificação no aparelho, o popup mostra tudo')});
@@ -383,7 +383,7 @@ test('estoque: gestão vê tudo; administrativo dá baixa e entrada, sem balanç
  f.run(`db.users[0].role='asg'`);assert.equal(f.run(`'o-stock-out' in officePages()`),false)});
 test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>{const f=fixture();stockSetup(f);
  const X='"\'><img src=x onerror=alert(1)>';f.run(`stItems[0].name=${JSON.stringify(X)};stItems[0].grp=${JSON.stringify(X)};stMoves[1].to_whom=${JSON.stringify(X)};stMoves[1].note=${JSON.stringify(X)};stMoves[1].created_by_name=${JSON.stringify(X)};stMoves[1].date=today()`);
- f.run(`stDraft().saida={agua:'3',copo:'0'};stDraftSave()`);assert.equal(f.run('stPicked().length'),1,'zero não conta');
+ f.run(`view.stStock='rec';stDraft().saida={agua:'3',copo:'0'};stDraftSave()`);assert.equal(f.run('stPicked().length'),1,'zero não conta');
  let modal='';f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}})`);f.run('stSaveDialog()');modal=f.run('__m');
  const pages=['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'].map(p=>f.run(p+'()'));f.run(`stItemDialog(stItems[0])`);
  for(const h of [...pages,modal,f.run('__m')])assert.doesNotMatch(h,/<img src=x/);assert.match(modal,/20 → <b class="">17<\/b>/,'mostra o saldo depois da baixa');
@@ -404,7 +404,63 @@ test('avisos: gestão escolhe para quem; cada um vê só os seus, uma vez, e o v
  assert.deepEqual(f.run(`authId='a';JSON.stringify(myUnread().map(n=>n.id))`),'[]','Ana já leu');
  assert.equal(f.run(`authId='z';JSON.stringify(myUnread().map(n=>n.id))`),'["n1"]','Zé (adm) recebe o de setores');
  assert.equal(f.run(`authId='g';JSON.stringify(myUnread().map(n=>n.id))`),'["n2"]','Gil só o dele');
- f.run(`openModal=x=>{globalThis.__m=x};document.querySelector=()=>null;showNotices()`);const m=f.run('__m');assert.match(m,/Aviso da gestão/);assert.match(m,/data-action="adm-ntc-ack" data-ids="n2"/);
+ f.run(`openModal=x=>{globalThis.__m=x};document.querySelector=()=>null;view.page=startPage();showNotices()`);const m=f.run('__m');assert.match(m,/Aviso da gestão/);assert.match(m,/data-action="adm-ntc-ack" data-ids="n2"/);
  assert.match(f.run(`profile()`),/Avisos da gestão[\s\S]*Só Gil/);
  f.run(`srvSeen=new Set(['novidade-x','resumo:'+today()])`);assert.equal(f.run(`[...readSeen()].includes('novidade-x')`),true,'visto em outro aparelho');assert.equal(f.run('dayDue()'),false,'resumo já visto hoje em outro aparelho');
  f.run(`pushInfo.state='off';pushInfo.devices=1`);assert.equal(f.run('pushReach()'),true,'notificação chega em outro aparelho: novidade não repete')});
+
+test('instalação nova começa sem catálogo e distingue uma lista salva vazia',()=>{
+ const fresh=fixture(undefined,new Map(),false),legacy=fixture();
+ assert.equal(fresh.run('JSON.stringify(initialConfig())'),'{"rooms":[],"tasks":[],"lists":[],"countItems":[]}');
+ assert.equal(fresh.run('countItems().length'),0);
+ assert.ok(legacy.run('countItems().length')>0);
+ legacy.run("db.countItems=[];db.users[0].role='garcom'");
+ assert.equal(legacy.run('countItems().length'),0);
+ const empty=legacy.run('wHome()');
+ assert.match(empty,/Contagem ainda sem itens/);
+ assert.doesNotMatch(empty,/id="count-form"|NaN/);
+});
+test('estoque: o lançamento e a limpeza do rascunho respeitam a área selecionada',()=>{
+ const f=fixture();
+ stockSetup(f);
+ f.run("stDraft().saida={agua:'3',papel:'2',copo:'8'};stById('copo').active=false;view.stStock='rec'");
+ assert.equal(f.run("stPicked().map(x=>x.it.id).join()"),'agua');
+ f.run("clearStockDraft('saida','rec');view.stStock='adm'");
+ assert.equal(f.run("stPicked().map(x=>x.it.id).join()"),'papel');
+ assert.equal(f.run("stHistoryRows(stMoves,'rec','ajuste').map(x=>x.id).join()"),'m0,m3');
+ assert.equal(f.run("timeOf('2026-10-30T01:00:00Z')"),'22:00');
+});
+test('sincronização descarta uma leitura que termina depois da troca de sessão',async()=>{
+ let finishEmails;
+ const emails=new Promise(resolve=>{finishEmails=resolve});
+ const f=fixture();
+ f.c.emails=emails;
+ f.run(`fetchAll=async table=>table==='profiles'?[{id:'u',name:'Anterior'}]:[];
+  profileEmails=()=>emails;sb.from=()=>({select:()=>({eq:()=>({maybeSingle:async()=>({data:{data:{rooms:[],tasks:[],lists:[]},version:1}})})})});`);
+ const loaded=f.run('loadAll()');
+ await new Promise(resolve=>setImmediate(resolve));
+ f.run("authId='next';dataEpoch++;db.users=[{id:'next',name:'Atual'}]");
+ finishEmails({});
+ assert.equal(await loaded,false);
+ assert.equal(f.run('db.users[0].id'),'next');
+});
+test('avisos automáticos aguardam o início e respeitam uma contagem em edição',()=>{
+ const f=fixture();
+ stockSetup(f);
+ f.run("view.page='o-stock-out'");
+ assert.equal(f.run('canShowAutomaticDialog()'),false);
+ f.run("db.users[0].role='garcom';view.page='w-home';document.querySelector=()=>({dataset:{dirty:'1'}})");
+ assert.equal(f.run('canShowAutomaticDialog()'),false);
+ f.run("document.querySelector=()=>null");
+ assert.equal(f.run('canShowAutomaticDialog()'),true);
+});
+test('o histórico geral preserva as contagens do Bar e respeita o filtro de movimentações',()=>{
+ const f=fixture();
+ stockSetup(f);
+ f.run("counts={[today()+':DIA']:{date:today(),shift:'DIA',waiter_name:'Garçom',items:[{name:'Água',qty:10}]}};view.stStock='all'");
+ const all=f.run('oStockMoves()');
+ assert.match(all,/Bar · contagem/);
+ assert.match(all,/COPO/);
+ f.run("view.stType='saida'");
+ assert.doesNotMatch(f.run('oStockMoves()'),/Bar · contagem|balanço · /);
+});

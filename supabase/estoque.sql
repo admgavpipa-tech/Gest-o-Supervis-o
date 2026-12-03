@@ -5,7 +5,7 @@
 --  * a gestão cadastra os itens de cada estoque (stock_items);
 --  * cada movimento fica em stock_moves: baixa (saida), entrada (compra que chegou) ou contagem (ajuste do saldo real);
 --  * o saldo de cada item é calculado pelo banco a cada movimento; ninguém digita o saldo direto;
---  * o administrativo dá baixa no que foi pego; a gestão faz tudo (itens, entradas, contagens e desfazer).
+--  * o administrativo registra baixas e entradas; a gestão cadastra itens, faz balanços e revisa todos os lançamentos.
 begin;
 
 create table if not exists public.stock_items(
@@ -67,8 +67,8 @@ begin
   if new.date > gav_today() then raise exception 'A data não pode ser no futuro.' using errcode = '22023'; end if;
   if not mgr and new.date < gav_today() - 3 then raise exception 'Lançamento só dos últimos 3 dias. Para datas antigas, fale com a gestão.' using errcode = '22023'; end if;
   if new.type in ('saida', 'entrada') and new.qty <= 0 then raise exception 'Informe a quantidade.' using errcode = '22023'; end if;
-  select qty into cur from stock_items where id = new.item_id for update;
-  if not found then raise exception 'Item não encontrado.' using errcode = '22023'; end if;
+  select qty into cur from stock_items where id = new.item_id and active for update;
+  if not found then raise exception 'Item não encontrado ou desativado.' using errcode = '22023'; end if;
   new.delta := case new.type when 'saida' then -new.qty when 'entrada' then new.qty else new.qty - cur end;
   new.balance := cur + new.delta;
   select name into who from profiles where id = auth.uid();
@@ -167,7 +167,8 @@ drop policy if exists "estoque: itens gestão" on public.stock_items;
 create policy "estoque: itens gestão" on public.stock_items for all to authenticated using (public.is_manager()) with check (public.is_manager());
 
 drop policy if exists "estoque: movimentos leitura" on public.stock_moves;
-create policy "estoque: movimentos leitura" on public.stock_moves for select to authenticated using (public.gav_stock_member());
+create policy "estoque: movimentos leitura" on public.stock_moves for select to authenticated
+  using (public.is_manager() or (public.gav_adm_office() and created_by = auth.uid()));
 drop policy if exists "estoque: movimentos inclusão" on public.stock_moves;
 create policy "estoque: movimentos inclusão" on public.stock_moves for insert to authenticated
   with check (public.is_manager() or (public.gav_adm_office() and type in ('saida', 'entrada')));
@@ -193,6 +194,29 @@ revoke all on function public.gav_stock_edit() from public, anon, authenticated;
 revoke all on function public.gav_stock_item_guard() from public, anon, authenticated;
 revoke all on function public.gav_stock_member() from public, anon;
 grant execute on function public.gav_stock_member() to authenticated;
+
+-- O cadastro e seu saldo inicial são gravados na mesma transação, sob as políticas de gestão.
+create or replace function public.gav_stock_create_item(
+  p_stock text, p_name text, p_unit text, p_grp text, p_initial numeric default 0
+) returns uuid
+language plpgsql security invoker set search_path = public as $$
+declare item uuid;
+begin
+  if not public.is_manager() then
+    raise exception 'Só a gestão cadastra itens.' using errcode = '42501';
+  end if;
+  if p_initial is null or not (p_initial >= 0 and p_initial < 1000000) then
+    raise exception 'Saldo inicial inválido.' using errcode = '22023';
+  end if;
+  insert into stock_items(stock, name, unit, grp)
+    values (p_stock, p_name, p_unit, p_grp) returning id into item;
+  if p_initial > 0 then
+    insert into stock_moves(item_id, type, qty, note) values (item, 'ajuste', p_initial, 'Saldo inicial');
+  end if;
+  return item;
+end $$;
+revoke all on function public.gav_stock_create_item(text,text,text,text,numeric) from public, anon;
+grant execute on function public.gav_stock_create_item(text,text,text,text,numeric) to authenticated;
 
 -- Acerta saldos já lançados com a regra nova (pode rodar de novo à vontade).
 do $$ declare i uuid; begin for i in select id from public.stock_items loop perform public.gav_stock_recalc(i); end loop; end $$;

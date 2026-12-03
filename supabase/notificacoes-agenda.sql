@@ -1,15 +1,28 @@
--- Agenda das notificações: a cada minuto o banco chama a função gav-push,
--- que entrega o que estiver na fila e, a partir das 7h30, o "bom dia".
--- Rode DEPOIS de publicar a função gav-push (veja o README). Pode ser executado de novo.
+-- Rode depois de publicar gav-push. Informe o endpoint deste projeto antes de executar.
+begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
-select cron.unschedule(jobid) from cron.job where jobname = 'gav-push';
-select cron.schedule('gav-push', '* * * * *', $$
-  select net.http_post(
-    url := 'https://lwegjqiavjfprrapxjle.supabase.co/functions/v1/gav-push',
-    body := '{"op":"run"}'::jsonb,
-    headers := '{"Content-Type":"application/json"}'::jsonb,
-    timeout_milliseconds := 20000
-  );
-$$);
+do $agenda$
+declare
+  endpoint text := 'https://SEU-PROJETO.supabase.co/functions/v1/gav-push';
+  job_id bigint;
+begin
+  if endpoint not like 'https://%' or endpoint like '%SEU-PROJETO%'
+     or endpoint not like '%/functions/v1/gav-push' then
+    raise exception 'Informe o endpoint HTTPS da função gav-push do seu projeto.';
+  end if;
+
+  select jobid into job_id from cron.job where jobname = 'gav-push';
+  if job_id is not null then perform cron.unschedule(job_id); end if;
+  perform cron.schedule('gav-push', '* * * * *', format($job$
+    select net.http_post(
+      url := %L,
+      body := '{"op":"run"}'::jsonb,
+      headers := '{"Content-Type":"application/json"}'::jsonb,
+      timeout_milliseconds := 20000
+    );
+  $job$, endpoint));
+end
+$agenda$;
+commit;

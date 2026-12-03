@@ -40,7 +40,7 @@ function admNews(){if(!me()||!(isOffice()||isManager()))return [];const out=[],n
 function pushElsewhere(){return typeof pushReach==='function'?pushReach():typeof pushInfo!=='undefined'&&pushInfo.state==='on'}
 function readSeen(){try{const v=JSON.parse(localStorage.getItem(newsKey())||'null');return Array.isArray(v)?new Set(v):null}catch(e){return null}}
 function writeSeen(set){try{localStorage.setItem(newsKey(),JSON.stringify([...set].slice(-400)))}catch(e){}}
-function showAdmNews(){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return;const all=admNews();let seen=readSeen();
+function showAdmNews(){if(!canShowAutomaticDialog()||!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return;const all=admNews();let seen=readSeen();
  if(!seen){seen=new Set(all.filter(x=>!x.act).map(x=>x.key));writeSeen(seen)}
  const fresh=all.filter(x=>!seen.has(x.key)&&(x.act||!pushElsewhere()));for(const x of all)if(!x.act&&!seen.has(x.key)&&pushElsewhere())seen.add(x.key);if(!fresh.length){writeSeen(seen);return}for(const x of fresh)seen.add(x.key);writeSeen(seen);navigator.vibrate?.([20,60,20]);
  openModal(modalHead('Novidades')+`<div class="news-list">${fresh.map(x=>`<div class="news-item${x.act?' act':''}">${icon(x.act?'swap':'bell')}<div class="grow">${x.html}${x.act?answerBtns(x.kind,x.act.id):''}</div></div>`).join('')}</div><div class="dialog-actions"><button class="button outline" data-action="adm-news-ok">Ok</button>${view.page!=='o-tasks'?`<button class="button" data-action="adm-news-go">Ver cronograma</button>`:''}</div>`);
@@ -81,7 +81,11 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
   parts.push(daySection(lists.length>1?'Listas que você pode assumir':'Sua lista de hoje',lists.map(l=>{const ts=tasksForList(l,today(),u.id),late=ts.filter(t=>t.overdue&&!resolved(t)).length,done=ts.filter(t=>resolved(t)).length;return dayRow('clipboard',l.name,[done?`${done} de ${plural(ts.length,'tarefa','tarefas')}`:plural(ts.length,'tarefa','tarefas'),late?plural(late,'atrasada','atrasadas'):'',lists.length>1&&took.has(l.id)?'assumida por você':''].filter(Boolean).join(' · '),'',late?'late':'')}))||`<div class="inbox-empty">${icon('clipboard')}<div><strong>Nenhuma lista liberada</strong>Fale com a gestão.</div></div>`)}
  return `<p class="eyebrow">${esc(longDate(d))}</p><h2 class="day-hello">${greet(u.name)}</h2>${kpi.length?`<div class="day-kpis">${kpi.map(([v,l,c])=>`<div class="${c||''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`:''}${parts.join('')}`}
 function dayDue(){let v=null;try{v=localStorage.getItem(dayKey())}catch(e){}return v!==today()}
-function showDay(force){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;if(!force&&(!dayDue()||(typeof tourKey==='function'&&TOURS[me().role]&&!readKey(tourKey()))))return false;
+function canShowAutomaticDialog(){
+ const initialPage=view.page===startPage()||(me()?.role==='asg'&&view.page==='choose');
+ return initialPage&&!document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')&&!document.querySelector('#count-form[data-dirty="1"]');
+}
+function showDay(force){if(!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;if(!force&&(!canShowAutomaticDialog()||!dayDue()||(typeof tourKey==='function'&&TOURS[me().role]&&!readKey(tourKey()))))return false;
  try{localStorage.setItem(dayKey(),today())}catch(e){}
  openModal(`<div class="dialog-top"><span class="micro">Resumo do dia</span><button class="icon-btn" data-action="close-modal" aria-label="Fechar janela">${icon('close')}</button></div>${dayContent()}<div class="dialog-actions"><button class="button" data-action="close-modal">${isWaiter()||!(isManager()||isOffice())?'Começar':'Ok, vamos lá'}</button></div>`);
  document.querySelector('.dialog')?.classList.add('daily');return true}
@@ -104,7 +108,7 @@ async function admRemove(id){const {error}=await sb.from('adm_items').delete().e
 /* ---------- Formatos ---------- */
 const brl=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 // Dia no horário de Brasília (as datas de criação vêm do servidor em UTC).
-const spDay=iso=>iso?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo'}).format(new Date(iso)):'';
+const spDay=iso=>iso?dateInSP(new Date(iso)):'';
 const dateBR=d=>{if(!d)return '';const s=String(d);return (s.length>10?spDay(s):s.slice(0,10)).split('-').reverse().join('/')};
 const monthLabel=m=>{const [y,mm]=m.split('-').map(Number);return new Date(y,mm-1,1).toLocaleDateString('pt-BR',{month:'long',year:'numeric'}).replace(/^./,c=>c.toUpperCase())};
 const shiftMonth=(m,n)=>{const [y,mm]=m.split('-').map(Number),d=new Date(y,mm-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
@@ -1013,14 +1017,14 @@ document.addEventListener('change',async e=>{const i=e.target;if(!(i instanceof 
  no lugar da lista do navegador/sistema (que fica preta, cinza ou diferente em cada aparelho). */
 {let pop=null,cur=null;
  const close=(focus)=>{if(!pop)return;pop.remove();pop=null;const s=cur;cur=null;s?.removeAttribute('data-gsel-open');if(focus&&s)try{s.focus({preventScroll:true})}catch(e){}};
- const pick=(s,v)=>{if(s.value!==v){s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}close(true)};
+ const pick=(s,v)=>{close(true);if(s.value!==v){s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}};
  const ok=s=>s instanceof HTMLSelectElement&&!s.multiple&&!(s.size>1)&&!s.disabled&&!s.closest('[data-native]');
- function open(s){close();cur=s;s.setAttribute('data-gsel-open','');pop=document.createElement('div');pop.className='gsel-pop';pop.setAttribute('role','listbox');
-  const row=o=>`<button type="button" role="option" class="gsel-opt${o.selected?' on':''}" data-i="${o.index}" aria-selected="${o.selected}"${o.disabled?' disabled':''}><span>${esc(o.textContent)}</span>${o.selected?icon('check'):''}</button>`;
+ function open(s){close();cur=s;s.setAttribute('data-gsel-open','');pop=document.createElement('div');pop.className='gsel-pop';pop.setAttribute('role','listbox');pop.setAttribute('aria-label',s.labels?.[0]?.querySelector('span')?.textContent||s.getAttribute('aria-label')||'Opções');
+  const row=o=>`<button type="button" role="option" class="gsel-opt${o.selected?' on':''}" data-i="${o.index}" aria-selected="${o.selected}"${(o.disabled||o.parentElement.disabled)?' disabled':''}><span>${esc(o.textContent)}</span>${o.selected?icon('check'):''}</button>`;
   pop.innerHTML=[...s.children].map(c=>c.tagName==='OPTGROUP'?`<div class="gsel-grp">${esc(c.label)}</div>${[...c.children].map(row).join('')}`:row(c)).join('');
-  document.body.appendChild(pop);const r=s.getBoundingClientRect(),vh=innerHeight,vw=innerWidth,w=Math.min(Math.max(r.width,200),vw-16),below=vh-r.bottom-12,above=r.top-12,up=below<220&&above>below;
-  pop.style.width=w+'px';pop.style.left=Math.max(8,Math.min(r.left,vw-w-8))+'px';pop.style.maxHeight=Math.max(160,Math.min(360,up?above:below))+'px';if(up)pop.style.bottom=(vh-r.top+6)+'px';else pop.style.top=(r.bottom+6)+'px';
-  const on=pop.querySelector('.gsel-opt.on')||pop.querySelector('.gsel-opt:not([disabled])');if(on){on.scrollIntoView({block:'nearest'});on.focus({preventScroll:true})}
+  (s.closest('.dialog')?document.getElementById('modal-root'):document.body).appendChild(pop);const r=s.getBoundingClientRect(),vh=innerHeight,vw=innerWidth,w=Math.min(Math.max(r.width,200),vw-16),below=vh-r.bottom-12,above=r.top-12,up=below<220&&above>below;
+  pop.style.width=w+'px';pop.style.left=Math.max(8,Math.min(r.left,vw-w-8))+'px';pop.style.maxHeight=Math.max(40,Math.min(360,up?above:below))+'px';if(up)pop.style.bottom=(vh-r.top+6)+'px';else pop.style.top=(r.bottom+6)+'px';
+  const on=pop.querySelector('.gsel-opt.on:not([disabled])')||pop.querySelector('.gsel-opt:not([disabled])');if(on){on.scrollIntoView({block:'nearest'});on.focus({preventScroll:true})}
   pop.addEventListener('click',e=>{const b=e.target.closest('.gsel-opt');if(b&&!b.disabled)pick(s,s.options[Number(b.dataset.i)].value)});
   pop.addEventListener('keydown',e=>{const l=[...pop.querySelectorAll('.gsel-opt:not([disabled])')],i=l.indexOf(document.activeElement);
    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();l[Math.max(0,Math.min(l.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()}else if(e.key==='Home'||e.key==='End'){e.preventDefault();l[e.key==='Home'?0:l.length-1]?.focus()}
@@ -1032,6 +1036,6 @@ document.addEventListener('change',async e=>{const i=e.target;if(!(i instanceof 
  let tY=0;document.addEventListener('touchstart',e=>{tY=e.touches[0]?.clientY||0;if(pop&&!pop.contains(e.target)&&e.target!==cur)close()},{capture:true,passive:true});
  document.addEventListener('touchend',e=>{const s=e.target;if(!ok(s))return;if(Math.abs((e.changedTouches[0]?.clientY||0)-tY)>10)return;e.preventDefault();if(cur===s){close();return}open(s)},{capture:true,passive:false});
  // Teclado: Enter, espaço ou setas abrem a lista do app.
- document.addEventListener('keydown',e=>{const s=e.target;if(!ok(s)||pop)return;if([' ','Enter','ArrowDown','ArrowUp','F4'].includes(e.key)||(e.altKey&&e.key==='ArrowDown')){e.preventDefault();open(s)}},true);
+ document.addEventListener('keydown',e=>{const s=e.target;if(pop&&!pop.isConnected)close();if(!ok(s)||pop)return;if([' ','Enter','ArrowDown','ArrowUp','F4'].includes(e.key)||(e.altKey&&e.key==='ArrowDown')){e.preventDefault();open(s)}},true);
  // Rolar a página ou mudar o tamanho da tela fecha a lista (não fica solta no lugar errado).
  document.addEventListener('scroll',e=>{if(pop&&!pop.contains(e.target))close()},true);if(typeof window.addEventListener==='function')window.addEventListener('resize',()=>close())}

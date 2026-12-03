@@ -1,6 +1,6 @@
 /* ---------- Estoque: administrativo, recreação, bar e limpeza ----------
  Itens cadastrados pela gestão. Cada movimento (baixa, entrada ou balanço) fica em stock_moves e o banco calcula o saldo.
- O administrativo dá baixa no que foi pego; a gestão vê tudo, registra entradas e contagens e monta o pedido do mês. */
+ O administrativo registra baixas e entradas; a gestão também faz balanços e monta o pedido do mês. */
 Object.assign(icons,{cart:'<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2h11.2l2-8H6.3"/>'});
 const STOCKS=[['adm','Administrativo','briefcase'],['rec','Recreação','kids'],['bar','Bar','cup'],['limp','Limpeza','spray']];
 const STOCK_PAGES=['o-stock','o-stock-out','o-stock-hist','o-stock-buy','g-buy','o-stock-moves','o-stock-items','g-salon'];
@@ -14,14 +14,40 @@ const st1=v=>v==null||!Number.isFinite(v)?'—':(Math.round(v*10)/10).toLocaleSt
 const stById=id=>stItems.find(i=>i.id===id);
 // O Bar não usa stock_items: são os itens do salão, controlados pela contagem dos garçons.
 const stActive=k=>stItems.filter(i=>i.active!==false&&i.stock!=='bar'&&(!k||k==='all'||i.stock===k)).sort((a,b)=>String(a.grp||'').localeCompare(String(b.grp||''),'pt-BR')||String(a.name).localeCompare(String(b.name),'pt-BR'));
-const stErrText=e=>/stock_|relation|schema cache|PGRST20[05]/i.test(`${e?.message} ${e?.code}`)?'Falta atualizar o banco: execute supabase/estoque.sql no Supabase.':/fetch|network/i.test(e?.message||'')?'Sem internet. Tente de novo.':/row-level|permission|não lança|Só a gestão/i.test(e?.message||'')?'Seu perfil não pode fazer isso no estoque.':(e?.message||'Não foi possível salvar.');
+function stErrText(error){
+ const message=error?.message||'';
+ if(/^(42P01|42883|PGRST20[0245])$/.test(error?.code||'')||/schema cache/i.test(message))return 'Falta atualizar o banco: execute supabase/estoque.sql no Supabase.';
+ if(/fetch|network/i.test(message))return 'Sem internet. Tente de novo.';
+ if(error?.code==='42501'||/row-level|permission/i.test(message))return 'Seu perfil não pode fazer isso no estoque.';
+ return message||'Não foi possível salvar.';
+}
 
-async function loadStock(force){if(!me()||!(isManager()||isOffice())){stItems=[];stMoves=[];stIdx=null;return}
- if(!force&&stLoadedAt&&Date.now()-stLoadedAt<60000)return;if(stLoading)return stLoading;
- stLoading=(async()=>{try{const since=addDays(today(),-STOCK_WINDOW);
-  const [items,moves,cfg]=await Promise.all([fetchAll('stock_items','*',q=>q,'id'),fetchAll('stock_moves','*',q=>q.gte('date',since),'id'),fetchAll('stock_config','*',q=>q,'stock')]);
-  stItems=items;stMoves=moves;stCfg=Object.fromEntries(cfg.map(c=>[c.stock,c]));stIdx=null;stError='';stLoadedAt=Date.now()}
-  catch(e){stError=stErrText(e)}finally{stLoading=null}})();return stLoading}
+function resetStock(){
+ stItems=[];stMoves=[];stCfg={};stIdx=null;stError='';stLoadedAt=0;stLoading=null;stMonthCache={};
+}
+async function loadStock(force){
+ if(!me()||!(isManager()||isOffice())){resetStock();return}
+ if(stLoading){
+  if(!force)return stLoading;
+  const actor=authId;
+  await stLoading;
+  if(actor===authId)return loadStock(true);
+  return;
+ }
+ if(!force&&stLoadedAt&&Date.now()-stLoadedAt<60000)return;
+ const actor=authId,role=me().role;
+ const current=()=>actor===authId&&role===me()?.role;
+ const since=addDays(today(),-STOCK_WINDOW);
+ const request=(async()=>{
+  try{
+   const [items,moves,cfg]=await Promise.all([fetchAll('stock_items','*',q=>q,'id'),fetchAll('stock_moves','*',q=>q.gte('date',since),'id'),fetchAll('stock_config','*',q=>q,'stock')]);
+   if(!current())return;
+   stItems=items;stMoves=moves;stCfg=Object.fromEntries(cfg.map(c=>[c.stock,c]));stIdx=null;stError='';stLoadedAt=Date.now();
+  }catch(e){if(current())stError=stErrText(e)}
+ })();
+ stLoading=request;
+ try{await request}finally{if(stLoading===request)stLoading=null}
+}
 {const a0=loadAdm;loadAdm=async function(...x){const r=await a0.apply(this,x);await loadStock();return r}}
 {const n0=navigate;navigate=function(page,...x){const r=n0.call(this,page,...x);if(STOCK_PAGES.includes(page)&&(!stLoadedAt||Date.now()-stLoadedAt>60000))loadStock(true).then(()=>{if(STOCK_PAGES.includes(view.page))render()});return r}}
 
@@ -42,7 +68,7 @@ function stCalc(it,margin=0){const t=today(),ms=stIndex().get(it.id)||[],first=m
  return {it,qty,rate,n,sold,loss,days,need,sug,status,trend,short:first&&n<7,cover:C,price:stNum(it.price)}}
 const ST_RANK={zero:0,acaba:1,pedir:2,ok:3,parado:4,novo:5};
 const stStatusTag=s=>({zero:`<span class="st-tag crit">Zerado</span>`,acaba:`<span class="st-tag crit">Acaba em menos de 7 dias</span>`,pedir:`<span class="st-tag warn">Pedir</span>`,parado:`<span class="st-tag mute">Sem saída</span>`,novo:`<span class="st-tag mute">Sem lançamentos</span>`}[s]||'');
-function stMonthMoves(m){const start=m+'-01';return start>=addDays(today(),-STOCK_WINDOW)?stMoves.filter(x=>x.date.slice(0,7)===m):stMonthCache[m]}
+function stMonthMoves(m){const start=m+'-01';return start>=addDays(today(),-STOCK_WINDOW)?stMoves.filter(x=>x.date.slice(0,7)===m):stMonthCache[m]?.rows}
 // Gastos do mês: consumo (baixas × preço do item) e compras (entradas × preço pago).
 function stSpend(moves,k){let cons=0,buy=0;for(const m of moves||[]){const it=stById(m.item_id);if(!it||(k&&k!=='all'&&it.stock!==k))continue;if(m.type==='saida')cons+=stNum(m.qty)*stNum(it.price);else if(m.type==='entrada')buy+=stNum(m.qty)*stNum(m.price??it.price)}return {cons,buy}}
 
@@ -110,20 +136,31 @@ const stDraftKey=()=>`gav-estoque-rascunho:${authId}`;
 function stDraft(){if(!stDraft.v||stDraft.owner!==authId){let v=null;try{v=JSON.parse(localStorage.getItem(stDraftKey())||'null')}catch(e){}stDraft.v=v&&typeof v==='object'?v:{};stDraft.owner=authId}for(const [k] of ST_MODES)if(!stDraft.v[k]||typeof stDraft.v[k]!=='object')stDraft.v[k]={};return stDraft.v}
 function stDraftSave(){try{localStorage.setItem(stDraftKey(),JSON.stringify(stDraft()))}catch(e){}}
 const stModes=()=>isManager()?ST_MODES:ST_MODES.filter(m=>m[0]!=='ajuste'),stMode=()=>stModes().some(m=>m[0]===view.stMode)?view.stMode:'saida';
-function stPicked(mode=stMode()){const d=stDraft()[mode];return Object.entries(d).filter(([id,v])=>stById(id)&&v!==''&&v!=null&&Number.isFinite(Number(v))&&(mode==='ajuste'?Number(v)>=0:Number(v)>0)).map(([id,v])=>({it:stById(id),v:Number(v)}))}
+function stPicked(mode=stMode(),stock=stCur(false,true)){
+ const draft=stDraft()[mode];
+ return stActive(stock).flatMap(it=>{
+  const raw=draft[it.id],v=Number(raw);
+  return raw==null||raw===''||!Number.isFinite(v)||(mode==='ajuste'?v<0:v<=0)?[]:[{it,v}];
+ });
+}
+function clearStockDraft(mode,stock){
+ const draft=stDraft()[mode];
+ for(const it of stActive(stock))delete draft[it.id];
+ stDraftSave();
+}
 function stFootHtml(){const mode=stMode(),p=stPicked(mode),[,,btn]=ST_MODES.find(m=>m[0]===mode);const one=p.length===1;return p.length?`<span><b>${plural(p.length,'item','itens')}</b> ${mode==='ajuste'?(one?'conferido':'conferidos'):(one?'marcado':'marcados')}</span><button class="text-btn" data-action="adm-st-clear">Limpar</button><button class="button" data-action="adm-st-save">${icon('check')}${btn}</button>`:''}
 function stFoot(){const f=document.getElementById('st-foot');if(f){f.innerHTML=stFootHtml();f.classList.toggle('on',stPicked().length>0)}}
 // Lançar: 1) o que aconteceu (administrativo: baixa ou entrada; balanço só a gestão), 2) a área, 3) os itens. O botão de salvar só aparece com algo marcado.
 const ST_MODE_INFO={saida:['box','Baixa','Saiu do estoque','Toque em + nos itens que foram pegos.'],entrada:['download','Entrada','Chegou compra','Informe quanto chegou de cada item.'],ajuste:['checklist','Balanço','Conferir a prateleira','Conte o que tem de verdade e digite. O saldo passa a ser esse e a diferença fica registrada: corrige baixa esquecida ou lançada errado.']};
 function oStockOut(){const mode=stMode(),k=stCur(false,true),items=stActive(k),d=stDraft()[mode],mgr=isManager(),mine=mgr?stMoves.filter(m=>m.date===today()||spDay(m.created_at)===today()):stMoves.filter(m=>m.created_by===authId&&spDay(m.created_at)===today()),todays=[...mine].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
  const groups=[];for(const it of items){const g=it.grp||'';let x=groups.find(y=>y.g===g);if(!x)groups.push(x={g,items:[]});x.items.push(it)}
- const row=it=>{const v=d[it.id]??'',low=stNum(it.qty)<=0;return `<div class="st-row${v!==''?' picked':''}" data-st-name="${esc(String(it.name).toLowerCase())}"><div class="grow"><strong>${esc(it.name)}</strong><small class="${low?'neg':''}">Tem ${stQ(it.qty)} ${esc(it.unit)}</small></div>${mode==='ajuste'?`<label class="st-count"><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="${stQ(it.qty)}" aria-label="Quantidade contada de ${esc(it.name)}"><small>${esc(it.unit)}</small></label>`:`<div class="stepper"><button type="button" data-action="adm-st-dec" data-id="${it.id}" aria-label="Menos">−</button><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="0" aria-label="Quantidade de ${esc(it.name)}"><button type="button" data-action="adm-st-inc" data-id="${it.id}" aria-label="Mais">+</button></div>`}</div>`};
+ const row=it=>{const v=d[it.id]??'',low=stNum(it.qty)<=0;return `<div class="st-row${v!==''?' picked':''}" data-st-name="${esc(String(it.name).toLowerCase())}"><div class="grow"><strong>${esc(it.name)}</strong><small class="${low?'neg':''}">Tem ${stQ(it.qty)} ${esc(it.unit)}</small></div>${mode==='ajuste'?`<label class="st-count"><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="${stQ(it.qty)}" aria-label="Quantidade contada de ${esc(it.name)}"><small>${esc(it.unit)}</small></label>`:`<div class="stepper"><button type="button" data-action="adm-st-dec" data-id="${it.id}" aria-label="Diminuir quantidade de ${esc(it.name)}">−</button><input type="number" min="0" step="any" inputmode="decimal" data-st-qty="${it.id}" value="${esc(v)}" placeholder="0" aria-label="Quantidade de ${esc(it.name)}"><button type="button" data-action="adm-st-inc" data-id="${it.id}" aria-label="Aumentar quantidade de ${esc(it.name)}">+</button></div>`}</div>`};
  const modes=`<div class="st-modes${mgr?'':' two'}" role="group" aria-label="O que aconteceu">${stModes().map(([m])=>{const [ic,l,h]=ST_MODE_INFO[m];return `<button class="st-mode${m===mode?' on':''}" data-action="adm-st-mode" data-v="${m}" aria-pressed="${m===mode}">${icon(ic)}<span><b>${l}</b><small>${h}</small></span></button>`}).join('')}</div>`;
  const hist=`<button class="text-btn" data-action="${mgr?'o-stock-moves':'o-stock-hist'}">${mgr?'Ver histórico':'Ver todas'}</button>`;
  return sectorTabs()+pageHead('Estoque','Lançar',mgr?'Escolha o que aconteceu, a área e os itens.':'Baixa quando você pega algo; entrada quando chega compra. O saldo muda na hora, com o seu nome.')+stNotice()+modes+stChips(k,false,'adm-st-stock',true)+
  (items.length?`<p class="st-hint">${esc(ST_MODE_INFO[mode][3])}</p>${items.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-search placeholder="Buscar item" aria-label="Buscar item"></label>`:''}<div class="st-list">${groups.map(x=>`<div class="st-group">${(x.g||groups.length>1)?stGrpHead(x.g):''}${x.items.map(row).join('')}</div>`).join('')}<p class="empty st-none" hidden>Nenhum item com esse nome.</p></div>`:stEmpty(k))+
  `<div class="st-foot${stPicked(mode).length?' on':''}" id="st-foot">${stFootHtml()}</div>
- ${todays.length?`<div class="section-title"><h2>${mgr?'Hoje':'Suas baixas de hoje'}</h2>${hist}</div><div class="st-moves">${todays.slice(0,40).map(x=>stMoveRow(x,true)).join('')}</div>`:mgr?`<p class="st-more">${hist}</p>`:''}`}
+ ${todays.length?`<div class="section-title"><h2>${mgr?'Hoje':'Seus lançamentos de hoje'}</h2>${hist}</div><div class="st-moves">${todays.slice(0,40).map(x=>stMoveRow(x,true)).join('')}</div>`:mgr?`<p class="st-more">${hist}</p>`:''}`}
 function stSaveDialog(){const mode=stMode(),p=stPicked(mode);if(!p.length)return;const recent=[...new Set(stMoves.filter(m=>m.to_whom).map(m=>m.to_whom))].slice(0,20);
  const lines=p.map(({it,v})=>{const after=mode==='saida'?stNum(it.qty)-v:mode==='entrada'?stNum(it.qty)+v:v,diff=v-stNum(it.qty);
   return `<div class="st-sum-row"><div class="grow"><strong>${esc(it.name)}</strong><small>${esc(stName(it.stock))} · saldo ${stQ(it.qty)} → <b class="${after<0?'neg':''}">${stQ(after)}</b> ${esc(it.unit)}${after<0?' · <b class="neg">fica negativo: confira</b>':''}</small></div><b class="st-sum-q ${mode==='ajuste'?(diff<0?'neg':diff>0?'pos':''):''}">${mode==='ajuste'?(diff>0?'+':'')+stQ(diff):stQ(v)} <small>${esc(it.unit)}</small></b></div>`}).join('');
@@ -137,7 +174,7 @@ function stSaveDialog(){const mode=stMode(),p=stPicked(mode);if(!p.length)return
  document.getElementById('st-save-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),btnEl=e.target.querySelector('[type=submit]'),date=String(f.get('date')||today());if(date>today()){toast('A data não pode ser no futuro.');return}
   const rows=p.map(({it,v})=>{const r={item_id:it.id,type:mode,qty:v,date,note:String(f.get('note')||'').trim()||null};if(mode==='saida')r.to_whom=String(f.get('to')||'').trim()||null;return r});
   btnEl.disabled=true;const {error}=await sb.from('stock_moves').insert(rows);btnEl.disabled=false;if(error){toast(stErrText(error));return}
-  stDraft()[mode]={};stDraftSave();closeModal();for(const x of Object.keys(stMonthCache))delete stMonthCache[x];await loadStock(true);render();toast(mode==='saida'?`Baixa registrada: ${plural(rows.length,'item','itens')}.`:mode==='entrada'?'Entrada registrada.':'Balanço salvo. Saldo corrigido.')})}
+  for(const {it,v} of p)if(Number(stDraft()[mode][it.id])===v)delete stDraft()[mode][it.id];stDraftSave();closeModal();for(const x of Object.keys(stMonthCache))delete stMonthCache[x];await loadStock(true);render();toast(mode==='saida'?`Baixa registrada: ${plural(rows.length,'item','itens')}.`:mode==='entrada'?'Entrada registrada.':'Balanço salvo. Saldo corrigido.')})}
 
 /* ---------- Pedido do mês ---------- */
 const stBuyKey=()=>`gav-estoque-pedido:${authId}`;
@@ -179,7 +216,15 @@ async function stExportBuy(){const k=stCur(false),P=stPlan(k);let X;try{toast('G
  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=`pedido-${k}-${today()}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);toast('Planilha do pedido baixada.')}
 
 /* ---------- Movimentações ---------- */
-async function stFetchMonth(m){const [y,mm]=m.split('-').map(Number),end=new Date(y,mm,0).getDate();try{stMonthCache[m]=await fetchAll('stock_moves','*',q=>q.gte('date',m+'-01').lte('date',`${m}-${String(end).padStart(2,'0')}`),'id')}catch(e){stMonthCache[m]=[];toast(stErrText(e))}if(view.page==='o-stock-moves')render()}
+async function stFetchMonth(m){
+ if(stMonthCache[m])return;
+ const entry={};
+ stMonthCache[m]=entry;
+ const [y,mm]=m.split('-').map(Number),end=new Date(y,mm,0).getDate();
+ try{entry.rows=await fetchAll('stock_moves','*',q=>q.gte('date',m+'-01').lte('date',`${m}-${String(end).padStart(2,'0')}`),'id')}
+ catch(e){entry.error=stErrText(e)}
+ if(stMonthCache[m]===entry&&isManager()&&view.page==='o-stock-moves'&&(view.stMonth||today().slice(0,7))===m)render();
+}
 function stBarNote(){return `<div class="empty">${icon('checklist')}O Bar é controlado pela contagem dos garçons: cada turno (dia e noite) é uma contagem, com as reposições que chegaram.<div class="space"></div><button class="button compact" data-action="g-counts">Ver as contagens</button></div>`}
 function stBarData(m){const all=Object.values(counts).filter(c=>Array.isArray(c.items)).sort((a,b)=>countT(a)-countT(b)),rows=[];let prev=null;
  for(const c of all){const out=[],got=[];if(prev)for(const it of c.items){const q=Number(it.qty);if(!Number.isFinite(q))continue;const p=prev.items.find(x=>x.name===it.name),pq=Number(p?.qty);if(!p||!Number.isFinite(pq)||it.fix)continue;const inn=Number(it.in)||0;
@@ -194,16 +239,31 @@ function stBarHist(m){const rows=stBarData(m);
  if(!rows.length)return `<div class="empty">${icon('checklist')}Nenhuma contagem dos garçons neste mês.<div class="space"></div><button class="button compact" data-action="g-counts">Ver as contagens</button></div>`;
  const days=[...new Set(rows.map(r=>r.c.date))];
  return `<p class="micro st-month-sum">${icon('checklist')}O Bar segue a contagem dos garçons: cada turno comparado com o anterior. ▼ saiu · ▲ chegou.</p>`+days.map(d=>`<div class="section-title"><h2>${esc(longDate(d).replace(/^./,c=>c.toUpperCase()))}</h2><small>${plural(rows.filter(r=>r.c.date===d).length,'contagem','contagens')}</small></div><div class="st-moves">${rows.filter(r=>r.c.date===d).map(r=>stBarRow(r)).join('')}</div>`).join('')}
+function stHistoryControls(m,k,moves=[]){
+ const countBar=Object.values(counts).filter(c=>Array.isArray(c.items)&&String(c.date).startsWith(m)).length;
+ const countArea=stock=>stock==='bar'?countBar:stHistoryRows(moves,stock,'all').length+(stock==='all'?countBar:0);
+ return `<div class="month-nav"><button class="icon-btn" data-action="adm-st-month" data-step="-1" aria-label="Mês anterior">${icon('back')}</button><strong>${esc(monthLabel(m))}</strong><button class="icon-btn" data-action="adm-st-month" data-step="1" aria-label="Próximo mês" ${m>=today().slice(0,7)?'disabled':''}>${icon('chevron')}</button></div>`+stChips(k,true,'adm-st-stock',false,countArea)}
+function stHistoryRows(moves,stock,type){
+ return moves.filter(m=>(stock==='all'||stById(m.item_id)?.stock===stock)&&(type==='all'||m.type===type));
+}
 function oStockMoves(){if(!isManager())return oStockHist();const m=view.stMonth||today().slice(0,7),k=stCur(true),type=['saida','entrada','ajuste'].includes(view.stType)?view.stType:'all',all=stMonthMoves(m);
- if(!all){stFetchMonth(m);return sectorTabs()+pageHead('Estoque','Histórico','')+`<p class="micro">Carregando ${esc(monthLabel(m))}…</p>`}
- const list=all.filter(x=>(k==='all'||stById(x.item_id)?.stock===k)&&(type==='all'||x.type===type)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.created_at).localeCompare(String(a.created_at))),days=[...new Set(list.map(x=>x.date))],sp=stSpend(all,k),bars=k==='all'&&type==='all'&&isManager()?stBarData(m):[],allDays=[...new Set([...days,...bars.map(r=>r.c.date)])].sort().reverse();
- const tchip=(v,l)=>`<button class="${v===type?'on':''}" data-action="adm-st-type" data-v="${v}" aria-pressed="${v===type}">${l}</button>`,cnt=t=>all.filter(x=>(k==='all'||stById(x.item_id)?.stock===k)&&x.type===t).length;
- return sectorTabs()+pageHead('Estoque','Histórico','Tudo o que saiu (baixas), entrou e foi conferido no balanço, com quem lançou e quando. Toque no lápis para corrigir ou desfazer um lançamento.',list.length?headBtn('adm-st-moves-export','Baixar planilha','download'):'')+stNotice()+
- `<div class="month-nav"><button class="icon-btn" data-action="adm-st-month" data-step="-1" aria-label="Mês anterior">${icon('back')}</button><strong>${esc(monthLabel(m))}</strong><button class="icon-btn" data-action="adm-st-month" data-step="1" aria-label="Próximo mês" ${m>=today().slice(0,7)?'disabled':''}>${icon('chevron')}</button></div>`+stChips(k,true,'adm-st-stock',!isManager(),x=>x==='bar'?Object.values(counts).filter(c=>Array.isArray(c.items)&&String(c.date).startsWith(m)).length:all.filter(y=>x==='all'||stById(y.item_id)?.stock===x).length+(x==='all'?Object.values(counts).filter(c=>Array.isArray(c.items)&&String(c.date).startsWith(m)).length:0))+
+ if(!all&&k!=='bar'){
+  void stFetchMonth(m);
+  const error=stMonthCache[m]?.error;
+  return sectorTabs()+pageHead('Estoque','Histórico','')+stHistoryControls(m,k)+(error?
+   `<div class="notice warn" role="status"><div>${esc(error)}</div><button class="button compact" data-action="adm-st-month-retry">Tentar de novo</button></div>`:
+   `<p class="micro" role="status">Carregando ${esc(monthLabel(m))}…</p>`);
+ }
+ const moves=all||[];
+ const list=stHistoryRows(moves,k,type).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.created_at).localeCompare(String(a.created_at))),sp=stSpend(moves,k);
+ const bars=k==='all'&&type==='all'?stBarData(m):[],allDays=[...new Set([...list.map(x=>x.date),...bars.map(r=>r.c.date)])].sort().reverse();
+ const tchip=(v,l)=>`<button class="${v===type?'on':''}" data-action="adm-st-type" data-v="${v}" aria-pressed="${v===type}">${l}</button>`,cnt=t=>moves.filter(x=>(k==='all'||stById(x.item_id)?.stock===k)&&x.type===t).length;
+ return sectorTabs()+pageHead('Estoque','Histórico','Tudo o que saiu (baixas), entrou e foi conferido no balanço, com quem lançou e quando. Toque no lápis para corrigir ou desfazer um lançamento.',k!=='bar'&&list.length?headBtn('adm-st-moves-export','Baixar planilha','download'):'')+stNotice()+
+ stHistoryControls(m,k,moves)+
  (k==='bar'?stBarHist(m):`<div class="seg st-types" role="group" aria-label="Tipo">${tchip('all','Todos')}${tchip('saida',`Baixas ${cnt('saida')}`)}${tchip('entrada',`Entradas ${cnt('entrada')}`)}${tchip('ajuste',`Balanços ${cnt('ajuste')}`)}</div>`)+`
  ${k!=='bar'&&(sp.cons||sp.buy)?`<p class="micro st-month-sum">${icon('wallet')}No mês: consumo de ${brl(sp.cons)} · compras de ${brl(sp.buy)} (pelo preço cadastrado)</p>`:''}
  ${k==='bar'?'':list.length||bars.length?allDays.map(d=>{const ms=list.filter(x=>x.date===d),bs=bars.filter(r=>r.c.date===d);return `<div class="section-title"><h2>${esc(longDate(d).replace(/^./,c=>c.toUpperCase()))}</h2><small>${ms.length+bs.length}</small></div><div class="st-moves">${bs.map(r=>stBarRow(r,true)).join('')}${ms.map(x=>stMoveRow(x,true)).join('')}</div>`}).join(''):`<div class="empty">${icon('box')}Nenhum lançamento neste mês.</div>`}`}
-async function stExportMoves(){const m=view.stMonth||today().slice(0,7),k=stCur(true),list=(stMonthMoves(m)||[]).filter(x=>k==='all'||stById(x.item_id)?.stock===k).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.created_at).localeCompare(String(b.created_at)));let X;
+async function stExportMoves(){const m=view.stMonth||today().slice(0,7),k=stCur(true),list=stHistoryRows(stMonthMoves(m)||[],k,view.stType||'all').sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.created_at).localeCompare(String(b.created_at)));let X;
  try{toast('Gerando a planilha…');X=await loadExcel()}catch(e){toast('Não foi possível gerar a planilha. Confira a internet e tente de novo.');return}
  const wb=new X.Workbook(),ws=wb.addWorksheet('Movimentações'),navy={type:'pattern',pattern:'solid',fgColor:{argb:'FF160678'}},white={argb:'FFFFFFFF'};
  ws.columns=[{header:'DATA',width:12},{header:'HORA',width:8},{header:'ESTOQUE',width:15},{header:'ITEM',width:44},{header:'UNIDADE',width:9},{header:'TIPO',width:11},{header:'QUANTIDADE',width:12},{header:'SALDO DEPOIS',width:13},{header:'PREÇO UN.',width:11},{header:'QUEM LANÇOU',width:22},{header:'PARA QUEM',width:22},{header:'OBSERVAÇÃO',width:34}];
@@ -227,10 +287,10 @@ function stGrpOpts(k,cur){const g=[...new Set(stItems.filter(i=>i.stock===k&&i.g
  return `<option value=""${cur?'':' selected'}>Sem tipo</option>${g.map(x=>`<option value="${esc(x)}"${x===cur?' selected':''}>${esc(x)}</option>`).join('')}<option value="__new">+ Novo tipo</option>`}
 function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar'&&!it){countItemDialog(null);return}if(k==='bar')k='adm';const groups=[...new Set(stItems.filter(i=>i.stock===k&&i.grp).map(i=>i.grp))].sort();
  openModal(modalHead(it?'Editar item':'Novo item')+`<form id="st-item-form">
- <label class="field"><span>Área (estoque)</span><select name="stock">${STOCKS.filter(x=>!it||x[0]!=='bar').map(([s,l])=>`<option value="${s}"${s===k?' selected':''}>${s==='bar'?l+' (contagem dos garçons)':l}</option>`).join('')}</select></label>
+ <label class="field"><span>Área (estoque)</span><select name="stock" aria-label="Área (estoque)">${STOCKS.filter(x=>!it||x[0]!=='bar').map(([s,l])=>`<option value="${s}"${s===k?' selected':''}>${s==='bar'?l+' (contagem dos garçons)':l}</option>`).join('')}</select></label>
  <label class="field"><span>Nome do item</span><input name="name" required maxlength="120" value="${esc(it?.name||'')}" placeholder="Ex.: ÁGUA MINERAL 500 ML"></label>
- <div class="field-row"><label class="field"><span>Unidade</span><select name="unit">${(()=>{const cur=it?.unit||'UN',l=ST_UNITS.some(u=>u[0]===cur)?ST_UNITS:[...ST_UNITS,[cur,cur]];return l.map(([u,n])=>`<option value="${esc(u)}"${u===cur?' selected':''}>${esc(n)}</option>`).join('')})()}</select></label>
- <label class="field"><span>Tipo (opcional)</span><select name="grp-sel">${stGrpOpts(k,it?.grp||'')}</select></label></div>
+ <div class="field-row"><label class="field"><span>Unidade</span><select name="unit" aria-label="Unidade">${(()=>{const cur=it?.unit||'UN',l=ST_UNITS.some(u=>u[0]===cur)?ST_UNITS:[...ST_UNITS,[cur,cur]];return l.map(([u,n])=>`<option value="${esc(u)}"${u===cur?' selected':''}>${esc(n)}</option>`).join('')})()}</select></label>
+ <label class="field"><span>Tipo (opcional)</span><select name="grp-sel" aria-label="Tipo (opcional)">${stGrpOpts(k,it?.grp||'')}</select></label></div>
  <label class="field st-newgrp" hidden><span>Nome do novo tipo</span><input name="grp-new" maxlength="60" autocomplete="off" placeholder="Ex.: Bebidas"></label>
  ${it?`<p class="micro">${icon('info')}Saldo atual: <b>${stQ(it.qty)} ${esc(it.unit)}</b>. Para corrigir, faça um balanço em Lançar → Balanço.</p>`:`<label class="field"><span>Saldo inicial (o que tem hoje)</span><input name="initial" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>`}
  <div class="dialog-actions">${it?`<button type="button" class="button outline" data-action="adm-st-item-toggle" data-id="${it.id}">${it.active===false?'Reativar':'Desativar'}</button>`:`<button type="submit" class="button outline" name="again" value="1">Salvar e cadastrar outro</button>`}<button class="button" type="submit">${icon('check')}Salvar</button></div></form>`);
@@ -239,22 +299,31 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
   sel.addEventListener('change',()=>{box.hidden=sel.value!=='__new';if(!box.hidden)fm.elements['grp-new'].focus()});
   fm.elements.stock.addEventListener('change',()=>{if(fm.elements.stock.value==='bar')return;sel.innerHTML=stGrpOpts(fm.elements.stock.value,'');box.hidden=true})}}
  document.getElementById('st-item-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),again=e.submitter?.name==='again',numOrNull=v=>{const s=String(v??'').trim().replace(',','.');if(!s)return null;const n=Number(s);return Number.isFinite(n)&&n>=0?n:NaN};
-  const price=it?.price??null,min=null,pack=null,initial=it?null:numOrNull(f.get('initial'));
-  if([min,pack,initial].some(Number.isNaN)||(price!==null&&!(price>=0))){toast('Confira os números.');return}
+  const initial=it?null:numOrNull(f.get('initial'));
+  if(Number.isNaN(initial)||initial>=1000000){toast('O saldo inicial precisa ser menor que um milhão e igual ou maior que zero.');return}
   if(f.get('grp-sel')==='__new'&&!String(f.get('grp-new')||'').trim()){toast('Escreva o nome do novo tipo.');e.target.elements['grp-new']?.focus();return}
-  const data={stock:String(f.get('stock')),name:String(f.get('name')||'').trim().replace(/\s+/g,' '),unit:String(f.get('unit')||'UN').trim().toUpperCase(),grp:(f.get('grp-sel')==='__new'?String(f.get('grp-new')||''):String(f.get('grp-sel')||'')).trim().replace(/\s+/g,' ')||null,min_qty:min,pack,price};
+  const data={stock:String(f.get('stock')),name:String(f.get('name')||'').trim().replace(/\s+/g,' '),unit:String(f.get('unit')||'UN').trim().toUpperCase(),grp:(f.get('grp-sel')==='__new'?String(f.get('grp-new')||''):String(f.get('grp-sel')||'')).trim().replace(/\s+/g,' ')||null};
   if(!data.name){toast('Informe o nome do item.');return}if(stItems.some(x=>x.id!==it?.id&&x.stock===data.stock&&x.name.toLowerCase()===data.name.toLowerCase())){toast('Já existe um item com esse nome neste estoque.');return}
-  const q=it?sb.from('stock_items').update(data).eq('id',it.id):sb.from('stock_items').insert(data);const {data:row,error}=await q.select().maybeSingle();if(error||!row){toast(/duplicate|unique/i.test(error?.message||'')?'Já existe um item com esse nome neste estoque.':stErrText(error));return}
-  if(!it&&initial>0){const r=await sb.from('stock_moves').insert({item_id:row.id,type:'ajuste',qty:initial,note:'Saldo inicial'});if(r.error)toast('Item salvo, mas o saldo inicial não: '+stErrText(r.error))}
+  const buttons=[...e.target.querySelectorAll('[type=submit]')];
+  if(buttons.some(b=>b.disabled))return;
+  buttons.forEach(b=>b.disabled=true);
+  try{
+   const result=it?await sb.from('stock_items').update(data).eq('id',it.id).select('id').single():
+    await sb.rpc('gav_stock_create_item',{p_stock:data.stock,p_name:data.name,p_unit:data.unit,p_grp:data.grp,p_initial:initial??0});
+   if(result.error)throw result.error;
+  }catch(error){
+   toast(error.code==='23505'?'Já existe um item com esse nome neste estoque.':stErrText(error));
+   return;
+  }finally{buttons.forEach(b=>b.disabled=false)}
   await loadStock(true);view.stStock=data.stock;if(again){stItemDialog(null,data.stock);toast('Item salvo. Pode cadastrar o próximo.')}else{closeModal();render();toast(it?'Item atualizado.':'Item cadastrado.')}})}
 
 /* ---------- Ações ---------- */
 {const a0=admAction;admAction=async function(a,b,e){if(!a.startsWith('adm-st-'))return a0.call(this,a,b,e);const id=b.dataset.id,v=b.dataset.v;
- if(a==='adm-st-stock'){view.stStock=v;if(view.page==='g-buy')navigate('o-stock-buy',{stStock:v});else if(view.page==='g-salon')navigate('o-stock-items',{stStock:v});else render();return}
+ if(a==='adm-st-stock'){view.stStock=v;view.stSalQ='';if(view.page==='g-buy')navigate('o-stock-buy',{stStock:v});else if(view.page==='g-salon')navigate('o-stock-items',{stStock:v});else render();return}
  if(a==='adm-st-go-buy'){navigate('o-stock-buy',{stStock:v});return}
  if(a==='adm-st-mode'){view.stMode=v;render();return}
  if(a==='adm-st-inc'||a==='adm-st-dec'){const d=stDraft()[stMode()],cur=Number(d[id])||0,nv=Math.max(0,cur+(a==='adm-st-inc'?1:-1));if(nv)d[id]=String(nv);else delete d[id];stDraftSave();const inp=document.querySelector(`[data-st-qty="${id}"]`);if(inp){inp.value=nv||'';inp.closest('.st-row')?.classList.toggle('picked',nv>0)}stFoot();return}
- if(a==='adm-st-clear'){stDraft()[stMode()]={};stDraftSave();render();return}
+ if(a==='adm-st-clear'){clearStockDraft(stMode(),stCur(false,true));render();return}
  if(a==='adm-st-save'){stSaveDialog();return}
  if(a==='adm-st-edit'){const m=stFindMove(id);if(m&&stCanEdit(m))stEditDialog(m);return}
  if(a==='adm-st-hist-stock'){view.stStock=v;render();return}
@@ -266,6 +335,7 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
  if(a==='adm-st-copy'){const txt=stBuyText();if(!txt){toast('Nada para comprar.');return}try{await navigator.clipboard.writeText(txt);toast('Pedido copiado.')}catch(err){toast('Não foi possível copiar.')}return}
  if(a==='adm-st-export'){await stExportBuy();return}
  if(a==='adm-st-month'){const m=view.stMonth||today().slice(0,7),[y,mm]=m.split('-').map(Number),d=new Date(y,mm-1+Number(b.dataset.step),1),nm=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;if(nm>today().slice(0,7))return;view.stMonth=nm;render();return}
+ if(a==='adm-st-month-retry'){delete stMonthCache[view.stMonth||today().slice(0,7)];render();return}
  if(a==='adm-st-type'){view.stType=v;render();return}
  if(a==='adm-st-moves-export'){await stExportMoves();return}
  if(a==='adm-st-item-new'){if(isManager())stItemDialog(null,v||null);return}
@@ -312,5 +382,5 @@ if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-stock','o-stock-out','o-stock-bu
 
 /* Novo item da contagem (Bar) também escolhe a área: trocar para outra abre o cadastro do estoque. */
 {const c0=countItemDialog;countItemDialog=function(i,...a){const r=c0.call(this,i,...a);if(i!=null||!isManager())return r;const fm=document.getElementById('ci-form');if(!fm||fm.querySelector('[name=st-area]'))return r;
- fm.insertAdjacentHTML('afterbegin',`<label class="field"><span>Área (estoque)</span><select name="st-area">${STOCKS.map(([s,l])=>`<option value="${s}"${s==='bar'?' selected':''}>${s==='bar'?l+' (contagem dos garçons)':l}</option>`).join('')}</select></label>`);
+ fm.insertAdjacentHTML('afterbegin',`<label class="field"><span>Área (estoque)</span><select name="st-area" aria-label="Área (estoque)">${STOCKS.map(([s,l])=>`<option value="${s}"${s==='bar'?' selected':''}>${s==='bar'?l+' (contagem dos garçons)':l}</option>`).join('')}</select></label>`);
  fm.elements['st-area'].addEventListener('change',e=>{const k=e.target.value;if(k==='bar')return;const n=fm.elements.name.value;stItemDialog(null,k);const x=document.querySelector('#st-item-form [name=name]');if(x)x.value=n});return r}}

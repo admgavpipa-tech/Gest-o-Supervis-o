@@ -33,7 +33,7 @@ function noticeCard(n,{full=true}={}){return `<article class="notice-card"><div 
 
 /* ---------- Avisos: ao abrir o app (uma vez, até tocar em "Li") ---------- */
 let noticeAfter=null;
-function showNotices(after){const list=myUnread();if(!list.length||!me()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;navigator.vibrate?.([20,60,20]);
+function showNotices(after){const list=myUnread();if(!list.length||!me()||!canShowAutomaticDialog()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;navigator.vibrate?.([20,60,20]);
  openModal(modalHead(list.length===1?'Aviso da gestão':`${list.length} avisos da gestão`)+`<div class="notice-list">${list.map(n=>noticeCard(n)).join('')}</div><div class="dialog-actions"><button class="button" data-action="adm-ntc-ack" data-ids="${esc(list.map(n=>n.id).join(','))}">${icon('check')}Li e entendi</button></div>`);
  document.querySelector('.dialog')?.classList.add('notices');return true}
 {const s0=showStart;showStart=async function(...a){await Promise.race([Promise.all([loadNotices(),loadSeen()]),new Promise(r=>setTimeout(r,3000))]);if(showNotices(()=>s0.apply(this,a)))return;return s0.apply(this,a)}}
