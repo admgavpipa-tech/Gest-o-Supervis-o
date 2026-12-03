@@ -687,9 +687,8 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 }
 
 /* Início da gestão e lançamento de estoque */
-.home-welcome{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px;padding:22px 24px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.home-welcome{margin-bottom:18px;padding:22px 24px;border:1px solid var(--line);border-radius:18px;background:#fff}
 .home-welcome h1{margin-bottom:0;overflow-wrap:anywhere}
-.home-welcome .button{flex:none;white-space:nowrap}
 .home-overview>section{min-width:0;margin-top:0}
 .home-areas .area-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .home-areas .area-card.wide{grid-column:1/-1}
@@ -719,7 +718,7 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
  .st-launch-options{grid-template-columns:minmax(0,1fr);gap:14px}
 }
 @media(max-width:560px){
- .home-welcome{align-items:flex-start;flex-direction:column;padding:16px;gap:12px}
+ .home-welcome{padding:16px}
  .home-attention .inbox-item{padding-inline:12px;gap:10px}
  .home-areas .area-card{padding:12px}
  .st-launch-options .st-mode{min-height:54px;justify-content:center;text-align:center}
