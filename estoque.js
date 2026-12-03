@@ -144,7 +144,7 @@ const stDraftKey=()=>`gav-estoque-rascunho:${authId}`;
 function stDraft(){if(!stDraft.v||stDraft.owner!==authId){let v=null;try{v=JSON.parse(localStorage.getItem(stDraftKey())||'null')}catch(e){}stDraft.v=v&&typeof v==='object'?v:{};stDraft.owner=authId}for(const [k] of ST_MODES)if(!stDraft.v[k]||typeof stDraft.v[k]!=='object')stDraft.v[k]={};return stDraft.v}
 function stDraftSave(){try{localStorage.setItem(stDraftKey(),JSON.stringify(stDraft()))}catch(e){}}
 const stModes=()=>(stCur(false,false)==='bar'?isManager()||(typeof canCount==='function'&&canCount()):isManager())?ST_MODES:ST_MODES.filter(m=>m[0]!=='ajuste'),stMode=()=>stModes().some(m=>m[0]===view.stMode)?view.stMode:'saida';
-function stPicked(mode=stMode(),stock=stCur(false,true)){
+function stPicked(mode=stMode(),stock=stCur(false,false)){
  const draft=stDraft()[mode];
  return stActive(stock).flatMap(it=>{
   const raw=draft[it.id],v=Number(raw);
@@ -158,11 +158,11 @@ function clearStockDraft(mode,stock){
 }
 const ST_REVIEW={saida:'Revisar baixa',entrada:'Revisar entrada',ajuste:'Revisar balanço'};
 function stFootHtml(){
- const mode=stMode(),stock=stCur(false,true),picked=stPicked(mode,stock);
+ const mode=stMode(),stock=stCur(false,false),picked=stPicked(mode,stock);
  if(!picked.length)return '';
  return `<span class="st-foot-summary" role="status"><b>${plural(picked.length,'item','itens')}</b><small>${esc(stName(stock))}</small></span><button class="text-btn" data-action="adm-st-clear">Limpar</button><button class="button" data-action="adm-st-save">${ST_REVIEW[mode]}${icon('chevron')}</button>`;
 }
-function stFoot(){const f=document.getElementById('st-foot');if(f){f.innerHTML=stFootHtml();f.classList.toggle('on',stPicked().length>0);document.querySelectorAll('.st-launch-options .st-chips button').forEach(btn=>{btn.querySelector('b').textContent=stPicked(stMode(),btn.dataset.v).length||''})}}
+function stFoot(){const f=document.getElementById('st-foot');if(f){f.innerHTML=stFootHtml();f.classList.toggle('on',stPicked().length>0);const cx=document.querySelector('[data-action="adm-st-cancel"]');if(cx)cx.lastChild.textContent=stPicked().length?'Cancelar':'Sair';document.querySelectorAll('.st-launch-options .st-chips button').forEach(btn=>{btn.querySelector('b').textContent=stPicked(stMode(),btn.dataset.v).length||''})}}
 // Lançar: 1) o que aconteceu (administrativo: baixa ou entrada; balanço só a gestão), 2) a área, 3) os itens. O botão de salvar só aparece com algo marcado.
 const ST_MODE_INFO={saida:['box','Baixa','Saiu do estoque','Toque em + nos itens que foram pegos.'],entrada:['download','Entrada','Chegou compra','Informe quanto chegou de cada item.'],ajuste:['checklist','Balanço','Conferir a prateleira','Conte o que tem de verdade e digite. O saldo passa a ser esse e a diferença fica registrada: corrige baixa esquecida ou lançada errado.']};
 function oStockOut(){const mode=stMode(),k=stCur(false,false),items=stActive(k),d=stDraft()[mode],mgr=isManager(),mine=mgr?stMoves.filter(m=>!m.count_key&&(m.date===today()||spDay(m.created_at)===today())):stMoves.filter(m=>m.created_by===authId&&spDay(m.created_at)===today()),todays=[...mine].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
@@ -336,7 +336,7 @@ function stItemDialog(it,stock){let k=it?.stock||stock||stCur(false);if(k==='bar
  if(a==='adm-st-go-buy'){navigate('o-stock-buy',{stStock:v});return}
  if(a==='adm-st-mode'){view.stMode=v;render();return}
  if(a==='adm-st-inc'||a==='adm-st-dec'){const d=stDraft()[stMode()],cur=Number(d[id])||0,nv=Math.max(0,cur+(a==='adm-st-inc'?1:-1));if(nv)d[id]=String(nv);else delete d[id];stDraftSave();const inp=document.querySelector(`[data-st-qty="${id}"]`);if(inp){inp.value=nv||'';inp.closest('.st-row')?.classList.toggle('picked',nv>0)}stFoot();return}
- if(a==='adm-st-clear'){const mode=stMode(),stock=stCur(false,true);confirmDialog('Limpar este rascunho?',`Os itens marcados de ${stName(stock)} para este tipo de lançamento serão removidos.`,'Limpar rascunho',()=>{clearStockDraft(mode,stock);closeModal();render()});return}
+ if(a==='adm-st-clear'){const mode=stMode(),stock=stCur(false,false);confirmDialog('Limpar este rascunho?',`Os itens marcados de ${stName(stock)} para este tipo de lançamento serão removidos.`,'Limpar rascunho',()=>{clearStockDraft(mode,stock);closeModal();render()});return}
  if(a==='adm-st-save'){stSaveDialog();return}
  if(a==='adm-st-edit'){const m=stFindMove(id);if(m&&stCanEdit(m))stEditDialog(m);return}
  if(a==='adm-st-hist-stock'){view.stStock=v;render();return}
