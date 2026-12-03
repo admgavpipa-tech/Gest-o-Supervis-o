@@ -98,7 +98,11 @@ function db(path, init = {}) {
   if (key.split('.').length === 3) headers.Authorization = `Bearer ${key}`;
   return fetch(`${env('SUPABASE_URL')}/rest/v1/${path}`, { ...init, headers }).then(async (r) => {
     const text = await r.text();
-    if (!r.ok) throw new Error(`${path}: ${r.status} ${text.slice(0, 200)}`);
+    if (!r.ok) {
+      const error = new Error(`${path.split('?')[0]}: ${r.status}`);
+      try { Object.assign(error, { code: JSON.parse(text).code }); } catch (_) { /* Resposta sem JSON. */ }
+      throw error;
+    }
     return text ? JSON.parse(text) : null;
   });
 }
@@ -112,34 +116,88 @@ async function vapidKeys() {
   return rows[0];
 }
 
-async function deliver(messages, keys) {
+const rpc = (name, args = {}) => db(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) });
+
+export function pushDeliveryStatus(status) {
+  if (status >= 200 && status < 300) return 'sent';
+  if (status === 404 || status === 410) return 'expired';
+  return status === 408 || status === 429 || status >= 500 ? 'retry' : 'failed';
+}
+
+async function deliver(messages, keys, token = null) {
   if (!messages.length) return 0;
   const ids = [...new Set(messages.map((m) => m.user_id))];
-  const subs = await db(`push_subs?select=endpoint,p256dh,auth,user_id,daily&user_id=in.(${ids.join(',')})`);
+  const subscriptions = await db(`push_subs?select=endpoint,p256dh,auth,user_id,daily&user_id=in.(${ids.join(',')})`);
+  const byUser = new Map();
+  for (const sub of subscriptions) {
+    if (!byUser.has(sub.user_id)) byUser.set(sub.user_id, []);
+    byUser.get(sub.user_id).push(sub);
+  }
   const subject = env('VAPID_SUBJECT') || 'https://admgavpipa-tech.github.io/Gest-o-Supervis-o/';
+  const timedFetch = (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(10000), redirect: 'error' });
+  async function deliverOne(message) {
+    const done = new Set(message.delivered_endpoints || []);
+    const devices = (byUser.get(message.user_id) || []).filter((sub) =>
+      (!message.daily || sub.daily) && (!message.endpoint || sub.endpoint === message.endpoint) && !done.has(sub.endpoint));
+    const delivered = [];
+    let retry = false, failed = devices.length === 0 && done.size === 0;
+    await Promise.all(devices.map(async (sub) => {
+      try {
+        const tag = message.tag || (message.id ? `gav-${message.id}` : undefined);
+        const status = await sendPush(sub, { title: message.title, body: message.body, go: message.go || '', tag }, keys, subject, timedFetch, message.daily ? 36000 : 86400);
+        const outcome = pushDeliveryStatus(status);
+        if (outcome === 'sent') delivered.push(sub.endpoint);
+        if (outcome === 'failed' || outcome === 'expired') failed = true;
+        if (outcome === 'retry') retry = true;
+        if (outcome === 'expired') await db(`push_subs?endpoint=eq.${encodeURIComponent(sub.endpoint)}&user_id=eq.${sub.user_id}`, { method: 'DELETE' });
+      } catch (error) {
+        // Sem confirmação do provedor, a reserva expira ou a fila tenta novamente.
+        console.error('Falha no envio push', error.name);
+        retry = true;
+      }
+    }));
+    if (token) await rpc('gav_push_finish', { p_id: message.id, p_token: token, p_delivered: delivered, p_retry: retry, p_failed: failed });
+    return delivered.length;
+  }
   let sent = 0;
-  await Promise.all(messages.flatMap((m) => subs.filter((s) => s.user_id === m.user_id && (!m.daily || s.daily) && (!m.endpoint || s.endpoint === m.endpoint)).map(async (s) => {
-    try {
-      // O resumo vale por 10 horas: se o aparelho estava desligado no horário, aparece quando ligar.
-      const status = await sendPush(s, { title: m.title, body: m.body, go: m.go || '', tag: m.tag || undefined }, keys, subject, fetch, m.daily ? 10 * 3600 : 86400);
-      if (status === 404 || status === 410) await db(`push_subs?endpoint=eq.${encodeURIComponent(s.endpoint)}`, { method: 'DELETE' });
-      else if (status < 300) sent++;
-    } catch (e) { console.error('push', e.message); }
-  })));
+  for (let offset = 0; offset < messages.length; offset += 8) {
+    const results = await Promise.allSettled(messages.slice(offset, offset + 8).map(deliverOne));
+    for (const result of results) {
+      if (result.status === 'fulfilled') sent += result.value;
+      else console.error('Falha ao confirmar envio push', result.reason?.message);
+    }
+  }
   return sent;
+}
+
+async function runQueue(keys) {
+  const token = crypto.randomUUID();
+  let legacy = false;
+  try { await rpc('gav_push_enqueue_daily'); }
+  catch (error) {
+    legacy = ['PGRST202', '42883'].includes(error.code);
+    if (!legacy) console.error('Falha ao preparar resumo', error.message);
+  }
+  if (legacy) {
+    const queue = await rpc('gav_push_claim');
+    const sent = await deliver(queue, keys);
+    const daily = (await rpc('gav_push_daily_claim')).map((m) => ({ ...m, daily: true, tag: 'bom-dia' }));
+    return sent + await deliver(daily, keys);
+  }
+  return deliver(await rpc('gav_push_take', { p_token: token }), keys, token);
 }
 
 if (globalThis.Deno) {
   Deno.serve(async (req) => {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    if (req.method !== 'POST') return json({ error: 'Método inválido.' }, 405);
     let op = 'run';
     try { op = (await req.json()).op || 'run'; } catch (_) { /* sem corpo: run */ }
     try {
+      if (op !== 'key' && op !== 'run') return json({ error: 'Operação inválida.' }, 400);
       const keys = await vapidKeys();
       if (op === 'key') return json({ key: keys.public_key });
-      const queue = await db('rpc/gav_push_claim', { method: 'POST', body: '{}' });
-      const daily = (await db('rpc/gav_push_daily_claim', { method: 'POST', body: '{}' })).map((m) => ({ ...m, daily: true, tag: 'bom-dia' }));
-      return json({ sent: await deliver([...queue, ...daily], keys) });
+      return json({ sent: await runQueue(keys) });
     } catch (e) {
       console.error(e);
       return json({ error: 'Falha ao enviar as notificações.' }, 500);

@@ -32,6 +32,12 @@ create table if not exists public.push_queue(
 );
 -- Aviso só para um aparelho (o teste vai só para onde foi pedido).
 alter table public.push_queue add column if not exists endpoint text;
+alter table public.push_queue add column if not exists daily boolean not null default false;
+alter table public.push_queue add column if not exists attempts integer not null default 0;
+alter table public.push_queue add column if not exists next_attempt_at timestamptz not null default now();
+alter table public.push_queue add column if not exists lease_token uuid;
+alter table public.push_queue add column if not exists delivered_endpoints text[] not null default '{}';
+alter table public.push_queue add column if not exists failed_at timestamptz;
 create index if not exists push_queue_pending on public.push_queue(id) where sent_at is null;
 
 create table if not exists public.push_daily(
@@ -184,9 +190,9 @@ begin
     if p_time is not null and p_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then raise exception 'Horário inválido.' using errcode = '22023'; end if;
     update push_subs set daily = coalesce(p_daily, daily), daily_at = coalesce(p_time::time, daily_at) where user_id = me;
   elsif p_op = 'test' then
-    if not exists(select 1 from push_subs where user_id = me and (p_endpoint is null or endpoint = p_endpoint)) then raise exception 'Ative as notificações neste aparelho primeiro.'; end if;
+    if not exists(select 1 from push_subs where user_id = me and endpoint = p_endpoint) then raise exception 'Ative as notificações neste aparelho primeiro.'; end if;
     -- Um teste de cada vez: o novo substitui os que ainda não saíram (não empilha se a entrega atrasar).
-    delete from push_queue q where q.user_id = me and q.tag = 'teste' and q.sent_at is null;
+    delete from push_queue q where q.user_id = me and q.tag = 'teste' and q.endpoint = p_endpoint and q.attempts = 0 and q.sent_at is null;
     insert into push_queue(user_id, title, body, go, tag, endpoint) values (me, 'Notificações ativadas ✓', 'É assim que os avisos do GAV vão chegar.', '', 'teste', p_endpoint);
   elsif p_op is distinct from 'status' then
     raise exception 'Operação inválida.' using errcode = '22023';
@@ -206,7 +212,7 @@ begin
   delete from push_queue q where q.created_at < now() - interval '7 days';
   return query
     update push_queue q set sent_at = now()
-    where q.id in (select x.id from push_queue x where x.sent_at is null and x.created_at > now() - interval '1 day' order by x.id limit 300 for update skip locked)
+    where q.id in (select x.id from push_queue x where x.sent_at is null and x.failed_at is null and x.lease_token is null and x.created_at > now() - interval '1 day' order by x.id limit 300 for update skip locked)
     returning q.id, q.user_id, q.title, q.body, q.go, q.tag, q.endpoint;
 end $$;
 
@@ -288,6 +294,46 @@ begin
   delete from push_daily where day < d - 7;
 end $$;
 
+-- A entrega do resumo usa a mesma fila dos demais avisos. Gerar e enfileirar é uma só operação.
+create or replace function public.gav_push_enqueue_daily()
+returns void language sql security definer set search_path = public as $$
+  insert into push_queue(user_id, title, body, go, tag, daily)
+    select d.user_id, d.title, d.body, 'day-summary', 'bom-dia', true
+    from gav_push_daily_claim() d;
+$$;
+
+-- Reserva um lote por dois minutos. Outra execução só pode pegar os mesmos avisos depois que a reserva vencer.
+create or replace function public.gav_push_take(p_token uuid)
+returns table(id bigint, user_id uuid, title text, body text, go text, tag text, endpoint text, daily boolean, delivered_endpoints text[])
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_token is null then raise exception 'Reserva inválida.' using errcode = '22023'; end if;
+  delete from push_queue q where q.created_at < now() - interval '7 days';
+  update push_queue q set failed_at = now(), lease_token = null
+    where q.sent_at is null and q.failed_at is null and q.attempts >= 6 and q.next_attempt_at <= now();
+  return query
+    update push_queue q set lease_token = p_token, next_attempt_at = now() + interval '2 minutes', attempts = q.attempts + 1
+    where q.id in (
+      select x.id from push_queue x
+      where x.sent_at is null and x.failed_at is null and x.next_attempt_at <= now() and x.attempts < 6
+        and x.created_at > now() - case when x.daily then interval '10 hours' else interval '1 day' end
+      order by x.id limit 40 for update skip locked
+    )
+    returning q.id, q.user_id, q.title, q.body, q.go, q.tag, q.endpoint, q.daily, q.delivered_endpoints;
+end $$;
+
+-- Confirma apenas o lote reservado pelo processo que enviou. Aparelhos que já receberam ficam fora da próxima tentativa.
+create or replace function public.gav_push_finish(p_id bigint, p_token uuid, p_delivered text[], p_retry boolean, p_failed boolean)
+returns void language sql security definer set search_path = public as $$
+  update push_queue q set
+    delivered_endpoints = array(select distinct unnest(q.delivered_endpoints || coalesce(p_delivered, '{}'))),
+    lease_token = null,
+    sent_at = case when not p_retry and (not p_failed or cardinality(q.delivered_endpoints || coalesce(p_delivered, '{}')) > 0) then now() end,
+    failed_at = case when (p_retry and q.attempts >= 6) or (not p_retry and p_failed and cardinality(q.delivered_endpoints || coalesce(p_delivered, '{}')) = 0) then now() end,
+    next_attempt_at = now() + (least(30, power(2, q.attempts - 1)) * interval '1 minute')
+  where q.id = p_id and q.lease_token = p_token and q.sent_at is null and q.failed_at is null;
+$$;
+
 revoke all on function public.gav_push_add(uuid, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.gav_push_managers(text, text, text, text) from public, anon, authenticated;
 revoke all on function public.gav_push_who() from public, anon, authenticated;
@@ -300,9 +346,11 @@ revoke all on function public.gav_push_claim() from public, anon, authenticated;
 revoke all on function public.gav_push_daily_claim(timestamptz) from public, anon, authenticated;
 revoke all on function public.gav_push_device(text, text, text, text, boolean, text) from public, anon;
 grant execute on function public.gav_push_device(text, text, text, text, boolean, text) to authenticated;
+revoke all on function public.gav_push_enqueue_daily(), public.gav_push_take(uuid), public.gav_push_finish(bigint,uuid,text[],boolean,boolean) from public, anon, authenticated;
 do $$ begin
   execute 'grant execute on function public.gav_push_claim() to service_role';
   execute 'grant execute on function public.gav_push_daily_claim(timestamptz) to service_role';
+  execute 'grant execute on function public.gav_push_enqueue_daily(), public.gav_push_take(uuid), public.gav_push_finish(bigint,uuid,text[],boolean,boolean) to service_role';
 exception when undefined_object then null; end $$;
 
 commit;

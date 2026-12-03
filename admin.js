@@ -567,10 +567,11 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-ptask-accept'&&x){b.disabled=true;return answerTask(x,true)}
  if(a==='adm-ptask-decline'&&x){b.disabled=true;return answerTask(x,false)}
  if(a==='adm-transfer-decline'&&x){b.disabled=true;return answerTransfer(x,false)}
- if(a==='adm-push-on'){await pushEnable();return}
- if(a==='adm-push-off'){await pushDisable();return}
- if(a==='adm-push-test'){const sub=await pushSub();const {error}=await sb.rpc('gav_push_device',{p_op:'test',p_endpoint:sub?.endpoint||null});if(error){toast(error.message);return}pushKick(200);toast('Teste enviado. Deve chegar em alguns segundos.');return}
- if(a==='adm-push-daily'){const on=b.checked;const {data,error}=await sb.rpc('gav_push_device',{p_op:'daily',p_daily:on});if(error){toast(error.message);b.checked=!on;return}pushInfo.daily=data.daily!==false;toast(on?`Resumo do dia ativado, às ${pushInfo.time||'07:30'}.`:'Resumo do dia desativado.');render();return}
+ if(a==='adm-push-on'){b.disabled=true;try{await pushEnable()}finally{b.disabled=false}return}
+ if(a==='adm-push-retry'){b.disabled=true;await pushRefresh();render();return}
+ if(a==='adm-push-off'){b.disabled=true;try{await pushDisable()}finally{b.disabled=false}return}
+ if(a==='adm-push-test'){b.disabled=true;try{await pushTest()}finally{b.disabled=false}return}
+ if(a==='adm-push-daily'){const on=b.checked;b.disabled=true;try{if(!await setPushDaily({p_daily:on}))b.checked=!on;else render()}finally{b.disabled=false}return}
  if(a==='adm-day-go'){const go=b.dataset.go;closeModal();if(go){const t=document.createElement('button');t.dataset.action=go;t.hidden=true;document.body.append(t);t.click();t.remove()}return}
  if(a==='adm-news-ok'){closeModal();return}
  if(a==='adm-news-go'){closeModal();navigate('o-tasks');return}
@@ -948,58 +949,132 @@ function normalizeCounts(){if(!db.countRenames||!Object.keys(db.countRenames).le
 /* ---------- Notificações no aparelho (Web Push) ---------- */
 // O aparelho se inscreve (permissão do navegador + service worker) e fica ligado a quem está logado.
 // O banco põe os avisos na fila e a função gav-push do Supabase entrega, mesmo com o app fechado.
-const PUSH_GO=['o-tasks','o-cash','o-orders','o-contracts','o-tickets','g-asgs','g-fixes','g-counts','g-home','w-home','home'];
-let pushInfo={state:'checking'},pushRegP=null,pushKickTimer=null,pendingGo=null;
+const PUSH_GO=['day-summary','management-notice','profile','o-tasks','o-cash','o-orders','o-contracts','o-tickets','g-asgs','g-fixes','g-counts','g-home','w-home','home'];
+let pushInfo={state:'checking'},pushRegP=null,pushKickTimer=null,pendingGo=null,pushEditPending=false;
 const pushSupported=()=>typeof window!=='undefined'&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const pushIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const pushStandalone=()=>!!(window.matchMedia?.('(display-mode: standalone)')?.matches||navigator.standalone);
-const pushDbMissing=e=>/gav_push_device|PGRST202|schema cache/i.test(`${e?.message} ${e?.code}`);
+const pushDbMissing=e=>/^(42883|PGRST202)$/.test(e?.code||'')||/schema cache/i.test(e?.message||'');
 function pushKey(s){const t=atob(String(s).replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((String(s).length+3)%4)),o=new Uint8Array(t.length);for(let i=0;i<t.length;i++)o[i]=t.charCodeAt(i);return o}
 function sameKey(a,b){if(!a||!b)return false;a=new Uint8Array(a);return a.length===b.length&&a.every((v,i)=>v===b[i])}
-function pushReg(){if(!('serviceWorker' in navigator))return Promise.resolve(null);return pushRegP||(pushRegP=navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null))}
-async function pushSub(){const reg=await pushReg();return reg?await reg.pushManager.getSubscription().catch(()=>null):null}
+function pushReg(){
+ if(!('serviceWorker' in navigator))return Promise.resolve(null);
+ if(!pushRegP)pushRegP=navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>{pushRegP=null;return null});
+ return pushRegP;
+}
+async function pushSub(){const reg=await pushReg();return reg?await reg.pushManager.getSubscription():null}
 const pushSave=sub=>{const j=sub.toJSON();return sb.rpc('gav_push_device',{p_op:'subscribe',p_endpoint:j.endpoint,p_p256dh:j.keys?.p256dh,p_auth:j.keys?.auth})};
+const pushSettings=(data,state='on')=>({state,daily:data?.daily!==false,time:/^\d\d:\d\d$/.test(data?.time||'')?data.time:'07:30',devices:Number(data?.devices)||0});
 async function pushRefresh(){
- if(!me())return pushInfo;
+ const actor=me()?.id;
+ if(!actor)return pushInfo;
  if(!pushSupported())return pushInfo={state:pushIOS()&&!pushStandalone()?'ios':'unsupported'};
  if(Notification.permission==='denied')return pushInfo={state:'denied'};
- const sub=await pushSub();if(!sub||Notification.permission!=='granted')return pushInfo={state:'off'};
- let {data,error}=await sb.rpc('gav_push_device',{p_op:'status',p_endpoint:sub.endpoint});
- if(error)return pushInfo={state:pushDbMissing(error)?'nodb':'off'};
- // Aparelho com permissão, mas cadastrado por outro login: passa a ser de quem está aqui.
- if(!data.here){({data,error}=await pushSave(sub));if(error)return pushInfo={state:'off'}}
- return pushInfo={state:'on',daily:data.daily!==false,time:/^\d\d:\d\d$/.test(data.time||'')?data.time:'07:30'}}
+ if(Notification.permission!=='granted')return pushInfo={state:'off'};
+ try{
+  const reg=await pushReg();
+  if(me()?.id!==actor)return pushInfo;
+  if(!reg)return pushInfo={state:'unavailable'};
+  const sub=await reg.pushManager.getSubscription();
+  if(me()?.id!==actor)return pushInfo;
+  if(!sub)return pushInfo={state:'off'};
+  const {data,error}=await sb.rpc('gav_push_device',{p_op:'status',p_endpoint:sub.endpoint});
+  if(me()?.id!==actor)return pushInfo;
+  if(error)return pushInfo={state:pushDbMissing(error)?'nodb':'unavailable'};
+  return pushInfo=pushSettings(data,data?.here?'on':'off');
+ }catch(e){if(me()?.id===actor)pushInfo={state:'unavailable'};return pushInfo}
+}
 async function pushEnable(){
  if(!pushSupported()){toast(pushIOS()?'No iPhone, adicione o GAV à Tela de Início e abra por lá.':'Este navegador não recebe notificações.');return}
- const perm=await Notification.requestPermission();
+ const actor=me()?.id;if(!actor)return;
+ try{const perm=await Notification.requestPermission();
+ if(me()?.id!==actor)return;
  if(perm!=='granted'){toast(perm==='denied'?'As notificações foram bloqueadas. Libere nas configurações do navegador.':'As notificações não foram ativadas.');await pushRefresh();render();return}
- try{const reg=await pushReg();if(!reg)throw new Error('sw');
+ const reg=await pushReg();if(!reg)throw new Error('sw');
   const {data,error}=await sb.functions.invoke('gav-push',{body:{op:'key'}});
   if(error||!data?.key){toast('As notificações ainda não foram configuradas no servidor. Avise a gestão.');return}
   const key=pushKey(data.key);let sub=await reg.pushManager.getSubscription();
   if(sub&&!sameKey(sub.options?.applicationServerKey,key)){await sub.unsubscribe().catch(()=>{});sub=null}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
-  const r=await pushSave(sub);if(r.error){toast(pushDbMissing(r.error)?'Falta atualizar o banco: execute supabase/notificacoes.sql.':'Não foi possível ativar: '+r.error.message);return}
-  pushInfo={state:'on',daily:r.data.daily!==false};toast('Notificações ativadas neste aparelho.');document.querySelector('.push-cta')?.remove();render();
+  if(me()?.id!==actor)return;
+  const r=await pushSave(sub);if(me()?.id!==actor)return;if(r.error){toast(pushDbMissing(r.error)?'Falta atualizar o banco: execute supabase/notificacoes.sql.':'Não foi possível ativar: '+r.error.message);return}
+  pushInfo=pushSettings(r.data);toast('Notificações ativadas neste aparelho.');document.querySelector('.push-cta')?.remove();render();
   await sb.rpc('gav_push_device',{p_op:'test',p_endpoint:sub.endpoint});pushKick(300)}
  catch(e){toast('Não foi possível ativar as notificações neste aparelho.')}}
-async function pushDisable(){const sub=await pushSub();if(sub){await sb.rpc('gav_push_device',{p_op:'unsubscribe',p_endpoint:sub.endpoint});await sub.unsubscribe().catch(()=>{})}pushInfo={state:'off'};toast('Notificações desativadas neste aparelho.');render()}
+async function pushDisable(){
+ try{
+  const sub=await pushSub();
+  if(sub){
+   const {error}=await sb.rpc('gav_push_device',{p_op:'unsubscribe',p_endpoint:sub.endpoint});
+   if(error)throw error;
+   await sub.unsubscribe().catch(()=>{});
+  }
+  pushInfo={state:'off'};toast('Notificações desativadas neste aparelho.');render();
+ }catch(e){toast('Não foi possível desativar. Confira a conexão e tente de novo.')}
+}
+async function pushTest(){
+ try{
+  const sub=await pushSub();
+  if(!sub){toast('Ative as notificações neste aparelho primeiro.');return}
+  const {error}=await sb.rpc('gav_push_device',{p_op:'test',p_endpoint:sub.endpoint});
+  if(error)throw error;
+  pushKick(200);toast('Teste solicitado para este aparelho.');
+ }catch(e){toast('Não foi possível solicitar o teste. Confira se os avisos estão ativados neste aparelho.')}
+}
+async function setPushDaily(change){
+ if(pushEditPending)return false;
+ pushEditPending=true;
+ const actor=me()?.id;
+ try{
+  const {data,error}=await sb.rpc('gav_push_device',{p_op:'daily',...change});
+  if(error)throw error;
+  if(me()?.id!==actor)return false;
+  pushInfo=pushSettings(data);
+  toast(pushInfo.daily?`Resumo do dia às ${pushInfo.time}, horário de Brasília.`:'Resumo do dia desativado.');
+  return true;
+ }catch(e){toast('Não foi possível salvar a preferência. Tente de novo.');return false}
+ finally{pushEditPending=false}
+}
 // Entrega na hora o que acabou de entrar na fila (o agendador do banco também entrega a cada minuto).
 function pushKick(ms=1200){if(pushInfo.state==='nodb')return;clearTimeout(pushKickTimer);pushKickTimer=setTimeout(()=>{try{sb.functions?.invoke('gav-push',{body:{op:'run'}}).catch(()=>{})}catch(e){}},ms)}
 {const s0=admSave;admSave=async function(...a){const r=await s0.apply(this,a);if(r)pushKick();return r}}
 // Ao sair, este aparelho deixa de receber os avisos de quem saiu.
-{const o0=signOutLocal;signOutLocal=async function(...a){try{const sub=pushSupported()&&Notification.permission==='granted'?await pushSub():null;if(sub&&me())await Promise.race([sb.rpc('gav_push_device',{p_op:'unsubscribe',p_endpoint:sub.endpoint}),new Promise(r=>setTimeout(r,1500))])}catch(e){}pushInfo={state:'checking'};return o0.apply(this,a)}}
-// Tocar na notificação abre a tela certa.
+{const o0=signOutLocal;signOutLocal=async function(...a){
+ const remove=async()=>{
+  if(!pushSupported())return;
+  const sub=await pushSub();
+  if(!sub)return;
+  const tasks=[sub.unsubscribe()];
+  if(me())tasks.push(sb.rpc('gav_push_device',{p_op:'unsubscribe',p_endpoint:sub.endpoint}));
+  await Promise.allSettled(tasks);
+ };
+ await Promise.race([remove().catch(()=>{}),new Promise(r=>setTimeout(r,1500))]);
+ clearTimeout(pushKickTimer);pushInfo={state:'checking'};
+ return o0.apply(this,a);
+}}
+// Tocar na notificação abre a tela certa após o login.
 function runAction(go){if(!go)return;const t=document.createElement('button');t.dataset.action=go;t.hidden=true;document.body.append(t);t.click();t.remove()}
-function goFromPush(go){if(!PUSH_GO.includes(go)||!me())return;if(document.querySelector('.dialog'))closeModal();runAction(go)}
-try{const g=new URLSearchParams(location.search).get('go');if(g){pendingGo=g;window.gavHistory?.replaceState?.(null,'',location.pathname+location.hash)}}catch(e){}
-try{navigator.serviceWorker?.addEventListener('message',e=>{if(e.data&&'gavGo' in e.data)goFromPush(e.data.gavGo)})}catch(e){}
+async function goFromPush(go){
+ if(!PUSH_GO.includes(go))return false;
+ if(!me()){pendingGo=go;return false}
+ if(document.querySelector('.dialog'))closeModal();
+ if(go==='day-summary'){navigate(startPage());showDay(true)}
+ else if(go==='management-notice'){navigate('profile');await loadNotices();if(view.page==='profile'&&me()){render();showNotices(null,true)}}
+ else runAction(go);
+ return true;
+}
+try{
+ const url=new URL(location.href),go=url.searchParams.get('go');
+ if(PUSH_GO.includes(go)){pendingGo=go;url.searchParams.delete('go');window.gavHistory?.replaceState?.(null,'',url)}
+}catch(e){}
+try{navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.gavGo)void goFromPush(e.data.gavGo)})}catch(e){}
 function pushCard(){const s=pushInfo.state,box=(body,tone='')=>`<div class="push-card ${tone}" id="push-card"><div class="push-head">${icon('bell')}<strong>Notificações</strong>${s==='on'?'<span class="chip done">Ativadas</span>':''}</div>${body}</div>`;
- if(s==='on')return box(`<p>Este aparelho recebe os avisos: tarefas novas, transferências, respostas${isManager()?', pagamentos, pedidos, cadastros e correções':''}.</p><div class="push-daily"><label><input type="checkbox" data-action="adm-push-daily"${pushInfo.daily?' checked':''}><span>Resumo do dia</span></label><label class="push-time${pushInfo.daily?'':' off'}"><span>às</span><input type="time" data-push-time value="${esc(pushInfo.time||'07:30')}" step="300" aria-label="Horário do resumo do dia"${pushInfo.daily?'':' disabled'}></label></div><div class="push-actions"><button class="button outline" data-action="adm-push-test">Enviar um teste</button><button class="text-btn" data-action="adm-push-off">Desativar neste aparelho</button></div>`,'on');
+ if(s==='on')return box(`<p>Este aparelho recebe os avisos: tarefas novas, transferências, respostas${isManager()?', pagamentos, pedidos, cadastros e correções':''}.</p><div class="push-daily"><label><input type="checkbox" data-action="adm-push-daily"${pushInfo.daily?' checked':''}><span>Resumo do dia</span></label><label class="push-time${pushInfo.daily?'':' off'}"><span>às</span><input type="time" data-push-time value="${esc(pushInfo.time||'07:30')}" step="60" aria-label="Horário do resumo do dia (Brasília)"${pushInfo.daily?'':' disabled'}></label></div><div class="push-actions"><button class="button outline" data-action="adm-push-test">Enviar um teste</button><button class="text-btn" data-action="adm-push-off">Desativar neste aparelho</button></div>`,'on');
  if(s==='off')return box(`<p>Receba no celular ou no computador, mesmo com o app fechado: tarefas novas, transferências para aceitar${isManager()?', pagamentos para transferir, pedidos com pendência, cadastros e correções de contagem':''} e um resumo do dia no horário que você escolher.</p><button class="button" data-action="adm-push-on">${icon('bell')}Ativar notificações</button>`);
  if(s==='denied')return box('<p>As notificações estão bloqueadas neste navegador. Para liberar, toque no cadeado ao lado do endereço do site → Notificações → Permitir. Depois volte aqui.</p>','warn');
  if(s==='ios')return box('<p>No iPhone, as notificações funcionam com o GAV na Tela de Início: abra o site no Safari, toque em <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>. Depois abra o GAV pelo ícone e ative aqui.</p>','warn');
  if(s==='nodb')return box(`<p>As notificações ainda não foram configuradas no servidor.${isManager()?' Execute supabase/notificacoes.sql no Supabase e publique a função gav-push (veja o README).':' Avise a gestão.'}</p>`,'warn');
+ if(s==='unavailable')return box('<p>Não foi possível verificar os avisos neste aparelho.</p><button class="button outline" data-action="adm-push-retry">Tentar de novo</button>','warn');
  if(s==='unsupported')return box('<p>Este navegador não recebe notificações. Use o Chrome ou o Edge (Android e computador) ou, no iPhone, o GAV pela Tela de Início.</p>','warn');
  return box('<p class="micro">Verificando…</p>')}
 {const p0=profile;profile=function(...a){return p0.apply(this,a).replace('<button class="button soft" data-action="logout">',m=>pushCard()+m)}}
@@ -1007,13 +1082,16 @@ function pushCta(){const s=pushInfo.state;if(s==='off'&&pushSupported()&&Notific
  if(s==='ios')return `<div class="push-cta">${icon('bell')}<div class="grow"><strong>Quer receber avisos no iPhone?</strong><span>Safari → Compartilhar → Adicionar à Tela de Início. Depois ative no Perfil.</span></div></div>`;return ''}
 {const d0=dayContent;dayContent=function(...a){const h=d0.apply(this,a),c=pushCta();return c?h.replace('<div class="day-sec">',c+'<div class="day-sec">'):h}}
 // Ao abrir pela notificação, vai direto para a tela (o resumo do dia fica para a próxima abertura).
-{const s0=showStart;showStart=async function(){if(pendingGo){const g=pendingGo;pendingGo=null;goFromPush(g);pushRefresh().catch(()=>{});return}
+{const s0=showStart;showStart=async function(){if(pendingGo&&me()){const g=pendingGo;pendingGo=null;await goFromPush(g);pushRefresh().then(()=>{if(view.page==='profile')render()}).catch(()=>{});return}
  if(me()&&pushInfo.state==='checking')await Promise.race([pushRefresh().catch(()=>{}),new Promise(r=>setTimeout(r,2000))]);if(view.page==='profile')render();return s0()}}
 
 // Horário do resumo do dia (notificação): vale para todos os aparelhos da pessoa.
 document.addEventListener('change',async e=>{const i=e.target;if(!(i instanceof HTMLInputElement)||!i.hasAttribute('data-push-time'))return;const v=i.value;if(!/^\d\d:\d\d$/.test(v)){i.value=pushInfo.time||'07:30';return}
- const {data,error}=await sb.rpc('gav_push_device',{p_op:'daily',p_time:v});if(error){toast(/função|function|p_time/i.test(error.message)?'Falta atualizar o banco: execute supabase/notificacoes.sql.':error.message);i.value=pushInfo.time||'07:30';return}
- pushInfo.time=data.time||v;toast(`Resumo do dia às ${pushInfo.time}.`)});
+ i.disabled=true;
+ try{if(!await setPushDaily({p_time:v}))i.value=pushInfo.time||'07:30'}
+ finally{i.disabled=!pushInfo.daily}
+});
+
 
 /* ---------- Listas (select) no padrão do app ----------
  O campo continua o mesmo (mesmo visual e o mesmo valor no formulário); só a lista que abre é desenhada pelo app,

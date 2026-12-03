@@ -39,7 +39,7 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  await t.test('ninguém do app lê as tabelas de notificação nem chama as funções do servidor',async()=>{
   for(const role of ['anon','authenticated']){await owner();await db.exec('set role '+role);
    for(const tb of ['push_subs','push_queue','push_daily','push_keys'])await assert.rejects(()=>db.query(`select * from ${tb}`),/permission denied/,role+' lê '+tb);
-   for(const fn of ['gav_push_claim()','gav_push_daily_claim()',"gav_push_add(gen_random_uuid(),'a','b','c')","gav_push_managers('a','b','c')"])await assert.rejects(()=>db.query('select * from '+fn),/permission denied/,role+' chama '+fn)}
+   for(const fn of ['gav_push_claim()','gav_push_daily_claim()','gav_push_enqueue_daily()','gav_push_take(gen_random_uuid())','gav_push_finish(1,gen_random_uuid(),null,false,false)',"gav_push_add(gen_random_uuid(),'a','b','c')","gav_push_managers('a','b','c')"])await assert.rejects(()=>db.query('select * from '+fn),/permission denied/,role+' chama '+fn)}
   await owner();await db.exec('set role service_role');assert.ok(Array.isArray((await db.query('select * from gav_push_claim()')).rows));await owner()});
 
  await t.test('o aparelho passa a ser de quem logou nele; desativar só tira o próprio',async()=>{
@@ -86,7 +86,7 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  await t.test('quem não tem aparelho não acumula aviso; teste só para si',async()=>{await queue();
   await actor(ids.gestor);await add('tarefa',{title:'Para quem não tem aparelho',assignees:[ids.semaparelho]});assert.equal((await queue()).length,0);
   await actor(ids.semaparelho);await assert.rejects(()=>device('test'),/primeiro/);
-  await actor(ids.analista);await device('test');const q=await queue();assert.deepEqual(q.map(x=>who(x.user_id)),['analista'])});
+  await actor(ids.analista);await assert.rejects(()=>device('test'),/primeiro/);await device('test',{endpoint:'https://push.example/analista'});const q=await queue();assert.deepEqual(q.map(x=>who(x.user_id)),['analista'])});
 
  await t.test('teste: só no aparelho que pediu e sem empilhar (ativar + testar = um aviso pendente)',async()=>{await queue();
   await actor(ids.analista);await device('subscribe',{endpoint:'https://push.example/analista-pc',p256dh:P256DH,auth:AUTH});
@@ -100,6 +100,34 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  await t.test('fila: cada aviso sai uma vez',async()=>{await queue();await actor(ids.gestor);await add('tarefa',{title:'Uma vez',assignees:[ids.analista]});
   await owner();await db.exec('set role service_role');const a=(await db.query('select * from gav_push_claim()')).rows,b=(await db.query('select * from gav_push_claim()')).rows;
   assert.equal(a.length,1);assert.equal(a[0].title,'Nova tarefa para você');assert.equal(b.length,0);await owner()});
+
+ await t.test('fila confirma depois da entrega e repete apenas nos aparelhos restantes',async()=>{
+  await queue();await actor(ids.gestor);await add('tarefa',{title:'Entrega parcial',assignees:[ids.analista]});
+  const first='e1111111-1111-4111-8111-111111111111',second='e2222222-2222-4222-8222-222222222222',third='e3333333-3333-4333-8333-333333333333';
+  await owner();await db.exec('set role service_role');
+  const take=async token=>(await db.query('select * from gav_push_take($1)',[token])).rows;
+  const finish=(id,token,devices,retry,failed=false)=>db.query('select gav_push_finish($1,$2,$3,$4,$5)',[id,token,devices,retry,failed]);
+  const [message]=await take(first);
+  assert.ok(message.id);
+  assert.equal((await take(second)).length,0);
+  const endpoint='https://push.example/analista';
+  await finish(message.id,first,[endpoint],true);
+  assert.equal((await take(second)).length,0,'aguarda o intervalo');
+  await owner();
+  await db.query("update push_queue set next_attempt_at=now()-interval '1 second' where id=$1",[message.id]);
+  await db.exec('set role service_role');
+  const [retry]=await take(second);
+  assert.equal(retry.id,message.id);assert.deepEqual(retry.delivered_endpoints,[endpoint]);
+  await finish(message.id,first,[],false);
+  await owner();
+  assert.equal((await db.query('select sent_at from push_queue where id=$1',[message.id])).rows[0].sent_at,null,'processo antigo perdeu a reserva');
+  await db.exec('set role service_role');
+  await finish(message.id,second,[],false);
+  assert.equal((await take(third)).length,0);
+  await owner();
+  assert.ok((await db.query('select sent_at from push_queue where id=$1',[message.id])).rows[0].sent_at);
+  await owner();
+ });
 
  await t.test('resumo do dia: no horário de cada um (padrão 7h30), uma vez por dia, saudação pela hora e respeita quem desligou',async()=>{await owner();
   await actor(ids.contratos);await device('daily',{daily:false});
@@ -115,6 +143,20 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   const t=await claim('2026-12-02T16:01:00Z');assert.deepEqual(t.map(x=>who(x.user_id)),['gestor2']);assert.match(t[0].title,/^Boa tarde, /);
   await actor(ids.gestor2);await device('daily',{time:'19:00'});await owner();
   assert.equal((await claim('2026-12-03T11:00:00Z')).length,3,'no dia seguinte manda de novo');const n=await claim('2026-12-03T22:05:00Z');assert.match(n[0].title,/^Boa noite, /,'19h: boa noite')});
+ await t.test('o resumo diário entra na fila persistente uma vez, com destino próprio',async()=>{
+  await owner();
+  await db.query("delete from push_daily where day=gav_today()");
+  await db.query("update push_subs set daily_at='00:00' where daily");
+  await db.exec('set role service_role');
+  await db.query('select gav_push_enqueue_daily()');
+  await db.query('select gav_push_enqueue_daily()');
+  await owner();
+  const {rows}=await db.query('select user_id,go,tag from push_queue where daily');
+  assert.ok(rows.length>0);
+  assert.equal(rows.length,new Set(rows.map(row=>row.user_id)).size);
+  assert.ok(rows.every(row=>row.go==='day-summary'&&row.tag==='bom-dia'));
+  await owner();
+ });
  }finally{await db.close()}
 });
 test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetição do app) e o que está pendente',async()=>{
@@ -182,3 +224,69 @@ test('função gav-push: mensagem cifrada só abre no aparelho (RFC 8291) e a as
  assert.ok(crypto.verify('sha256',Buffer.from(a+'.'+b),{key,dsaEncoding:'ieee-p1363'},Buffer.from(f.unb64u(sig))));
  assert.equal(JSON.parse(Buffer.from(f.unb64u(b)).toString()).aud,'https://fcm.googleapis.com');
  assert.ok(!('d' in JSON.parse(Buffer.from(f.unb64u(b)).toString())),'o token não leva a chave privada')});
+
+test('service worker abre o resumo, o recado ou o teste ao clicar',async()=>{
+ const vm=require('node:vm'),handlers={},shown=[],focused=[],opened=[];
+ let windows=[];
+ const self={
+  addEventListener:(name,fn)=>{handlers[name]=fn},
+  registration:{scope:'https://app.example/gestao/',showNotification:(title,data)=>shown.push({title,...data})},
+  clients:{matchAll:async()=>windows,openWindow:async url=>opened.push(url)},
+ };
+ vm.runInNewContext(fs.readFileSync(path.join(root,'sw.js'),'utf8'),{self,URL});
+ let pending;
+ const waitUntil=promise=>{pending=promise};
+ for(const [tag,go] of [['bom-dia','day-summary'],['aviso-1','management-notice'],['teste','profile']]){
+  handlers.push({data:{json:()=>({title:'Aviso',tag})},waitUntil});
+  await pending;
+  assert.equal(shown.at(-1).data.go,go);
+  handlers.notificationclick({notification:{tag,close(){}},waitUntil});
+  await pending;
+  assert.equal(new URL(opened.at(-1)).searchParams.get('go'),go);
+ }
+ windows=[{url:self.registration.scope,focus:async()=>{throw Error('Janela fechada')}},
+  {url:self.registration.scope,focus:async()=>({postMessage:msg=>focused.push(msg.gavGo)})}];
+ handlers.notificationclick({notification:{data:{go:'o-tasks'},close(){}},waitUntil});
+ await pending;
+ assert.deepEqual(focused,['o-tasks']);
+ assert.equal(opened.length,3);
+});
+
+test('Edge Function confirma o aparelho aceito e mantém o que teve erro transitório na fila',async()=>{
+ const crypto=require('node:crypto');
+ const webKey=crypto.createECDH('prime256v1');webKey.generateKeys();
+ const auth=crypto.randomBytes(16).toString('base64url');
+ const src=fs.readFileSync(path.join(root,'supabase/functions/gav-push/index.ts'),'utf8');
+ const {makeVapidKeys}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+ const keys=await makeVapidKeys();
+ const mockUser='77777777-7777-4777-8777-777777777777';
+ const targets=['https://push.example/sent','https://push.example/retry','https://push.example/done'];
+ const p256dh=webKey.getPublicKey().toString('base64url');
+ let handled, finish;
+ const calls=[];
+ const origFetch=globalThis.fetch,origDeno=globalThis.Deno;
+ try{
+  globalThis.Deno={env:{get:key=>key==='SUPABASE_URL'?'https://db.example':key==='SUPABASE_SERVICE_ROLE_KEY'?'key':undefined},serve:handler=>{handled=handler}};
+  globalThis.fetch=async (url,options)=>{
+   calls.push(url);
+   const pathname=new URL(url).pathname;
+   const result=data=>new Response(JSON.stringify(data),{status:200});
+   if(url.startsWith('https://push.example/'))return new Response(null,{status:url.endsWith('/retry')?503:201});
+   if(pathname.endsWith('/push_keys'))return result([keys]);
+   if(pathname.endsWith('/gav_push_enqueue_daily'))return result(null);
+   if(pathname.endsWith('/gav_push_take'))return result([{id:1,user_id:mockUser,title:'Aviso',body:'Teste',delivered_endpoints:[targets[2]]}]);
+   if(pathname.endsWith('/push_subs'))return result(targets.map(endpoint=>({endpoint,p256dh,auth,user_id:mockUser})));
+   if(pathname.endsWith('/gav_push_finish')){finish=JSON.parse(options.body);return result(null)}
+   throw Error('Destino inesperado: '+url);
+  };
+  await import('data:text/javascript;base64,'+Buffer.from(src+'\n// teste da função').toString('base64'));
+  const response=await handled(new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"run"}'}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{sent:1});
+  assert.deepEqual(finish.p_delivered,[targets[0]]);assert.equal(finish.p_retry,true);
+  assert.equal(calls.includes(targets[2]),false);
+ }finally{
+  globalThis.fetch=origFetch;
+  if(origDeno===undefined)delete globalThis.Deno;else globalThis.Deno=origDeno;
+ }
+});

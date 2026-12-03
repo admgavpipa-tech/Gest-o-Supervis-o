@@ -8,7 +8,7 @@ const sectorOfRole=r=>({asg:'limpeza',garcom:'salao',analista:'adm',contratos:'a
 let ntcList=[],noticeReads=[],noticesErr='',noticesAt=0,srvSeen=null;
 
 /* ---------- Visto (no banco, por pessoa) ---------- */
-async function loadSeen(){if(!me())return;try{const {data,error}=await sb.from('gav_seen').select('key').gte('seen_at',new Date(Date.now()-60*864e5).toISOString()).limit(3000);if(error)throw error;srvSeen=new Set((data||[]).map(x=>x.key))}catch(e){srvSeen=null}}
+async function loadSeen(){const actor=me()?.id;if(!actor)return;try{const {data,error}=await sb.from('gav_seen').select('key').gte('seen_at',new Date(Date.now()-60*864e5).toISOString()).limit(3000);if(error)throw error;if(me()?.id===actor)srvSeen=new Set((data||[]).map(x=>x.key))}catch(e){if(me()?.id===actor)srvSeen=null}}
 function seenPush(keys){if(!srvSeen)return;const add=[...new Set(keys)].filter(k=>k&&!srvSeen.has(k)).slice(-200);if(!add.length)return;add.forEach(k=>srvSeen.add(k));try{sb.from('gav_seen').upsert(add.map(key=>({key})),{onConflict:'user_id,key',ignoreDuplicates:true}).then(()=>{},()=>{})}catch(e){}}
 {const r0=readSeen;readSeen=function(){const l=r0();if(!srvSeen)return l;if(!l&&!srvSeen.size)return null;return new Set([...(l||[]),...srvSeen])}}
 {const w0=writeSeen;writeSeen=function(set){w0(set);seenPush([...set])}}
@@ -16,27 +16,33 @@ function seenPush(keys){if(!srvSeen)return;const add=[...new Set(keys)].filter(k
 {const s0=showDay;showDay=function(...a){const r=s0.apply(this,a);if(r)seenPush(['resumo:'+today()]);return r}}
 // Avisado por notificação em qualquer aparelho da pessoa: não repete nas novidades ao abrir.
 function pushReach(){return typeof pushInfo!=='undefined'&&(pushInfo.state==='on'||Number(pushInfo.devices)>0)}
-{const p0=pushRefresh;pushRefresh=async function(...a){const r=await p0.apply(this,a);if(r&&r.state==='off'&&me()){try{const {data}=await sb.rpc('gav_push_device',{p_op:'status'});if(data)pushInfo.devices=Number(data.devices)||0}catch(e){}}return pushInfo}}
+{const p0=pushRefresh;pushRefresh=async function(...a){const actor=me()?.id,r=await p0.apply(this,a);if(r&&r.state==='off'&&actor&&me()?.id===actor&&!r.devices){try{const {data}=await sb.rpc('gav_push_device',{p_op:'status'});if(data&&me()?.id===actor&&pushInfo===r)pushInfo.devices=Number(data.devices)||0}catch(e){}}return pushInfo}}
+
+{const signOut=signOutLocal;signOutLocal=async function(...args){
+ try{return await signOut.apply(this,args)}
+ finally{ntcList=[];noticeReads=[];noticesAt=0;noticesErr='';srvSeen=null;noticeAfter=null}
+}}
 
 /* ---------- Avisos: dados ---------- */
 function noticeFor(n,u=me()){if(!u||!n)return false;return n.audience==='all'||(n.audience==='sectors'&&(n.sectors||[]).includes(sectorOfRole(u.role)))||(n.audience==='people'&&(n.people||[]).includes(u.id))}
 const noticeRead=(n,uid=authId)=>noticeReads.some(r=>r.notice_id===n.id&&r.user_id===uid);
 const noticeTargets=n=>db.users.filter(u=>u.active!==false&&!u.archived&&!u.pending&&noticeFor(n,u));
 function noticeTo(n){if(n.audience==='all')return 'Todos';if(n.audience==='sectors')return (n.sectors||[]).map(s=>NOTICE_SECTORS.find(x=>x[0]===s)?.[1]||s).join(', ');const ps=(n.people||[]).map(id=>userById(id)?.name).filter(Boolean);return ps.length<=3?ps.map(shortName).join(', '):`${ps.slice(0,2).map(shortName).join(', ')} e mais ${ps.length-2}`}
-async function loadNotices(){if(!me())return;try{const since=new Date(Date.now()-120*864e5).toISOString();
+async function loadNotices(){const actor=me()?.id;if(!actor)return;try{const since=new Date(Date.now()-120*864e5).toISOString();
  const n=await sb.from('gav_notices').select('*').gte('created_at',since).order('created_at',{ascending:false}).limit(300);if(n.error)throw n.error;
  const ids=(n.data||[]).map(x=>x.id);let reads=[];if(ids.length){const r=await sb.from('gav_notice_reads').select('*').in('notice_id',ids).limit(10000);if(r.error)throw r.error;reads=r.data||[]}
- ntcList=n.data||[];noticeReads=reads;noticesErr='';noticesAt=Date.now()}catch(e){noticesErr=/gav_notice|relation|schema cache|PGRST20[05]/i.test(`${e?.message} ${e?.code}`)?'Falta atualizar o banco: execute supabase/avisos.sql no Supabase.':''}}
+ if(me()?.id!==actor)return;
+ ntcList=n.data||[];noticeReads=reads;noticesErr='';noticesAt=Date.now()}catch(e){if(me()?.id!==actor)return;noticesErr=/gav_notice|relation|schema cache|PGRST20[05]/i.test(`${e?.message} ${e?.code}`)?'Falta atualizar o banco: execute supabase/avisos.sql no Supabase.':''}}
 const myUnread=()=>ntcList.filter(n=>n.created_by!==authId&&noticeFor(n)&&!noticeRead(n)).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
 const noticeWhen=n=>`${dateBR(String(n.created_at).slice(0,10)===today()?today():spDay(n.created_at))} às ${timeOf(n.created_at)}`;
 function noticeCard(n,{full=true}={}){return `<article class="notice-card"><div class="notice-top">${icon('megaphone')}<div class="grow"><strong>${esc(n.title)}</strong><small>${esc(shortName(n.created_by_name||'Gestão'))} · ${esc(noticeWhen(n))}</small></div></div>${n.body?`<p class="notice-body">${esc(full?n.body:n.body.slice(0,160)+(n.body.length>160?'…':''))}</p>`:''}</article>`}
 
 /* ---------- Avisos: ao abrir o app (uma vez, até tocar em "Li") ---------- */
 let noticeAfter=null;
-function showNotices(after){const list=myUnread();if(!list.length||!me()||!canShowAutomaticDialog()||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;navigator.vibrate?.([20,60,20]);
+function showNotices(after,force=false){const list=myUnread();if(!list.length||!me()||(!force&&!canShowAutomaticDialog())||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;navigator.vibrate?.([20,60,20]);
  openModal(modalHead(list.length===1?'Aviso da gestão':`${list.length} avisos da gestão`)+`<div class="notice-list">${list.map(n=>noticeCard(n)).join('')}</div><div class="dialog-actions"><button class="button" data-action="adm-ntc-ack" data-ids="${esc(list.map(n=>n.id).join(','))}">${icon('check')}Li e entendi</button></div>`);
  document.querySelector('.dialog')?.classList.add('notices');return true}
-{const s0=showStart;showStart=async function(...a){await Promise.race([Promise.all([loadNotices(),loadSeen()]),new Promise(r=>setTimeout(r,3000))]);if(showNotices(()=>s0.apply(this,a)))return;return s0.apply(this,a)}}
+{const s0=showStart;showStart=async function(...a){await Promise.race([Promise.all([loadNotices(),loadSeen()]),new Promise(r=>setTimeout(r,3000))]);if(!pendingGo&&showNotices(()=>s0.apply(this,a)))return;return s0.apply(this,a)}}
 // Voltou para o app (outra aba, celular desbloqueado): confere se chegou aviso novo.
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!me()||Date.now()-noticesAt<45000)return;await loadNotices();if(!document.querySelector('.dialog'))showNotices();if(view.page==='o-notices'||view.page==='profile')render()});
 
@@ -64,7 +70,7 @@ function peopleTabs(){const t=[['g-asgs','Equipe',['g-asgs','g-asg','g-pick-list
 
 /* ---------- Avisos recebidos (Perfil de cada um) ---------- */
 function noticesMine(){const list=ntcList.filter(n=>noticeFor(n)&&n.created_by!==authId).slice(0,5);if(!list.length)return '';return `<div class="push-card ntc-mine"><div class="push-head">${icon('megaphone')}<strong>Avisos da gestão</strong></div>${list.map(n=>noticeCard(n,{full:false})).join('')}</div>`}
-{const p0=profile;profile=function(...a){const h=p0.apply(this,a);return isManager()?h:h.replace('<button class="button soft" data-action="logout">',m=>noticesMine()+m)}}
+{const p0=profile;profile=function(...a){const h=p0.apply(this,a);return h.replace('<button class="button soft" data-action="logout">',m=>noticesMine()+m)}}
 
 /* ---------- Ações ---------- */
 {const a0=admAction;admAction=async function(a,b,e){if(!a.startsWith('adm-ntc-'))return a0.call(this,a,b,e);const d=ntcDraft();

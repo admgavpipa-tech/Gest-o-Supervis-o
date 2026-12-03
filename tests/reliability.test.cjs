@@ -464,3 +464,21 @@ test('o histórico geral preserva as contagens do Bar e respeita o filtro de mov
  f.run("view.stType='saida'");
  assert.doesNotMatch(f.run('oStockMoves()'),/Bar · contagem|balanço · /);
 });
+
+test('notificações: o teste exige um aparelho e falha ao desativar sem mudar o estado',async()=>{
+ const f=fixture();
+ await f.run("pushSub=async()=>null;sb.rpc=async()=>{throw Error('Não deveria chamar a API')};pushTest()");
+ assert.match(f.run('notices.at(-1)'),/neste aparelho primeiro/);
+ await f.run("pushInfo={state:'on'};pushSub=async()=>({endpoint:'https://push.example/1'});sb.rpc=async()=>({error:{message:'offline'}});pushDisable()");
+ assert.equal(f.run('pushInfo.state'),'on');
+ assert.match(f.run('notices.at(-1)'),/não foi possível desativar/i);
+});
+test('menu lateral recolhe setores e abre o setor da tela atual',()=>{
+ const f=fixture();
+ f.run("db.users[0].role='gestor';view.page='g-home'");
+ assert.match(f.run('sideNav()'),/<details class="side-section" data-sector="Estoque">/);
+ f.run("view.page='o-stock-items'");
+ assert.match(f.run('sideNav()'),/<details class="side-section current" data-sector="Estoque" open>/);
+ f.run("sideSections.open.delete('Estoque')");
+ assert.match(f.run('sideNav()'),/<details class="side-section current" data-sector="Estoque">/);
+});

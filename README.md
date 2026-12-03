@@ -147,7 +147,7 @@ A estrutura atual usa os módulos de Limpeza, Salão, Administrativo e Estoque. 
 3. **SQL Editor:** substitua o endereço de exemplo em `supabase/notificacoes-agenda.sql` pelo endpoint HTTPS da função `gav-push` deste projeto e rode o script (liga o envio a cada minuto e o resumo do dia).
 4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**. No mesmo lugar cada pessoa escolhe o **horário do resumo do dia** (a saudação acompanha: bom dia, boa tarde ou boa noite).
 
-Quando o `notificacoes.sql` ou o `index.ts` mudarem: rode o SQL de novo e, em **Edge Functions → gav-push → Code**, cole o `index.ts` novo e clique em **Deploy updates**.
+Quando o `notificacoes.sql` ou o `index.ts` mudarem, aplique primeiro o SQL e depois publique o arquivo novo em **Edge Functions → gav-push → Code → Deploy updates**. Mantenha o agendamento atual. A fila confirma o envio depois da resposta do provedor e tenta novamente em falhas transitórias, sem voltar a enviar aos aparelhos já confirmados. O botão **Enviar um teste** solicita o envio para o aparelho que está aberto.
 
 ### Avisos (uma vez, depois das notificações)
 **SQL Editor:** rode `supabase/avisos.sql`.

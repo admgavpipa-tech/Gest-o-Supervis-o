@@ -1,10 +1,40 @@
-// GAV · service worker: só para as notificações (não guarda páginas nem dados).
+// O service worker recebe Web Push e encaminha o clique ao app.
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={body:e.data?e.data.text():''}}
- e.waitUntil(self.registration.showNotification(d.title||'GAV Gestão',{body:d.body||'',icon:'icons/icon-192.png',badge:'icons/icon-192.png',tag:d.tag||undefined,renotify:!!d.tag,data:{go:d.go||''}}))});
-self.addEventListener('notificationclick',e=>{e.notification.close();const go=(e.notification.data&&e.notification.data.go)||'';
- const url=new URL(go?'./?go='+encodeURIComponent(go):'./',self.registration.scope).href;
- e.waitUntil((async()=>{const all=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-  for(const c of all)if(c.url.startsWith(self.registration.scope)){await c.focus();c.postMessage({gavGo:go});return}
-  await self.clients.openWindow(url)})())});
+
+function notificationTarget(go,tag){
+ if(go)return go;
+ if(tag==='bom-dia')return 'day-summary';
+ if(tag?.startsWith('aviso-'))return 'management-notice';
+ return tag==='teste'?'profile':'';
+}
+
+self.addEventListener('push',e=>{
+ let d={};
+ if(e.data){
+  try{d=e.data.json()||{}}catch(_){d={body:e.data.text()}}
+ }
+ const go=notificationTarget(d.go,d.tag);
+ e.waitUntil(self.registration.showNotification(d.title||'GAV Gestão',{
+  body:d.body||'',icon:'icons/icon-192.png',badge:'icons/icon-192.png',
+  tag:d.tag||undefined,renotify:!!d.tag,data:{go},
+ }));
+});
+
+self.addEventListener('notificationclick',e=>{
+ e.notification.close();
+ const go=notificationTarget(e.notification.data?.go,e.notification.tag);
+ const url=new URL('./',self.registration.scope);
+ if(go)url.searchParams.set('go',go);
+ e.waitUntil((async()=>{
+  const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  for(const client of clients){
+   if(!client.url.startsWith(self.registration.scope))continue;
+   try{
+    const focused=await client.focus();
+    if(focused){focused.postMessage({gavGo:go});return}
+   }catch(_){/* Tenta outra janela ou abre o app. */}
+  }
+  await self.clients.openWindow(url.href);
+ })());
+});
