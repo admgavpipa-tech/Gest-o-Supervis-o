@@ -668,3 +668,4 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .st-sal-row .grow{flex:1;min-width:0}.st-sal-row strong{display:block;font-size:14px;overflow-wrap:anywhere}.st-sal-row small{display:block;font-size:12px;color:var(--muted)}
 .st-sal-row.zero .st-bal b{color:#a1352a}
 @media(max-width:560px){.st-sal-need>span:not(.grow){display:none}}
+.st-modes.two{grid-template-columns:repeat(2,minmax(0,1fr))}

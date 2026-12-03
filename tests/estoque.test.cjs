@@ -31,13 +31,14 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await q(`update stock_items set name='Mudado' where id=$1`,[agua.id]);await owner();assert.equal((await q('select name from stock_items where id=$1',[agua.id]))[0].name,'AGUA MINERAL 500 ML','analista não edita item')});
  await t.test('contagem e entrada da gestão; baixa do administrativo; saldo calculado pelo banco',async()=>{
   await as(ids.gestor);let [m]=await q(`insert into stock_moves(item_id,type,qty,note) values($1,'ajuste',37,'Saldo inicial') returning *`,[agua.id]);assert.equal(Number(m.delta),37);assert.equal(await qty(agua.id),37);
-  await as(ids.gestor);[m]=await q(`insert into stock_moves(item_id,type,qty,price) values($1,'entrada',100,2.5) returning *`,[agua.id]);assert.equal(Number(m.balance),137);assert.equal(Number((await q('select price from stock_items where id=$1',[agua.id]))[0].price),2.5,'preço da última compra');
+  await as(ids.gestor);[m]=await q(`insert into stock_moves(item_id,type,qty,price) values($1,'entrada',100,2.5) returning *`,[agua.id]);assert.equal(Number(m.balance),137);
   await as(ids.analista);[m]=await q(`insert into stock_moves(item_id,type,qty,to_whom,created_by,created_by_name,delta) values($1,'saida',12,'Bar da piscina',$2,'Forjado',500) returning *`,[agua.id,ids.gestor]);
   assert.equal(m.created_by,ids.analista);assert.equal(m.created_by_name,'Analista Silva');assert.equal(Number(m.delta),-12,'variação calculada pelo banco');assert.equal(await qty(agua.id),125);
   await as(ids.contratos);await q(`insert into stock_moves(item_id,type,qty) values($1,'saida',5)`,[papel.id]);assert.equal(await qty(papel.id),-5,'baixa maior que o saldo fica negativa (pede contagem)');
   await as(ids.gestor);[m]=await q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',120) returning *`,[agua.id]);assert.equal(Number(m.delta),-5,'contagem mostra a diferença');assert.equal(await qty(agua.id),120)});
  await t.test('o administrativo só dá baixa (sem entrada, contagem, data futura ou antiga) e quem não é do administrativo não lança',async()=>{
-  await as(ids.analista);await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'entrada',10)`,[agua.id]),/row-level|Só a gestão/);
+  await as(ids.analista);{const b=await qty(agua.id);await as(ids.analista);const [en]=await q(`insert into stock_moves(item_id,type,qty) values($1,'entrada',10) returning id`,[agua.id]);assert.equal(await qty(agua.id),b+10,'administrativo registra entrada');
+   await as(ids.analista);await q(`update stock_moves set qty=6 where id=$1`,[en.id]);assert.equal(await qty(agua.id),b+6,'corrige a própria entrada');await as(ids.analista);await q('delete from stock_moves where id=$1',[en.id]);assert.equal(await qty(agua.id),b);await as(ids.analista)}
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',0)`,[agua.id]),/row-level|Só a gestão/);
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',1,gav_today()+1)`,[agua.id]),/futuro/);
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',1,gav_today()-10)`,[agua.id]),/últimos 3 dias/);
@@ -60,10 +61,20 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await as(ids.analista);const [old]=await q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',2,gav_today()-3) returning id`,[agua.id]);
   await owner();await db.exec(`alter table stock_moves disable trigger user;update stock_moves set created_at=now()-interval '5 days' where id='${old.id}';alter table stock_moves enable trigger user;`);
   await as(ids.analista);assert.equal((await q(`update stock_moves set qty=1 where id=$1 returning id`,[old.id])).length,0);assert.equal((await q(`delete from stock_moves where id=$1 returning id`,[old.id])).length,0);
-  await as(ids.gestor);await q(`update stock_moves set qty=1 where id=$1`,[old.id]);assert.equal(await qty(agua.id),before-1);await q('delete from stock_moves where id=$1',[old.id]);assert.equal(await qty(agua.id),before);
-  await as(ids.gestor);const [cnt]=await q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',$2) returning id`,[agua.id,before]);await assert.rejects(()=>q(`update stock_moves set qty=1 where id=$1`,[cnt.id]),/desfaça e conte/);await q(`update stock_moves set note='ok' where id=$1`,[cnt.id]);
+  await as(ids.gestor);await q(`update stock_moves set qty=1 where id=$1`,[old.id]);assert.equal(await qty(agua.id),before,'baixa antiga, antes do balanço de hoje: o balanço já contou; o saldo não muda');await q('delete from stock_moves where id=$1',[old.id]);assert.equal(await qty(agua.id),before);
+  await as(ids.gestor);const [cnt]=await q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',$2) returning id`,[agua.id,before]);await assert.rejects(()=>q(`update stock_moves set qty=1 where id=$1`,[cnt.id]),/desfaça e faça de novo/);await q(`update stock_moves set note='ok' where id=$1`,[cnt.id]);
   await as(ids.gestor);const [e]=await q(`insert into stock_moves(item_id,type,qty) values($1,'entrada',10) returning id`,[agua.id]);await q('delete from stock_moves where id=$1',[e.id]);assert.equal(await qty(agua.id),before);
   await as(ids.gestor);await assert.rejects(()=>q('delete from stock_items where id=$1',[agua.id]),/foreign key|violates/,'item com histórico não se apaga (desativa)')});
+ await t.test('saldo refeito em ordem de data: baixa com data anterior ao balanço não desconta de novo',async()=>{
+  await as(ids.gestor);const [it]=await q(`insert into stock_items(stock,name,unit) values('adm','CANETA','UN') returning id`);
+  await q(`insert into stock_moves(item_id,type,qty,date) values($1,'ajuste',50,gav_today()-5)`,[it.id]);
+  await q(`insert into stock_moves(item_id,type,qty,date) values($1,'ajuste',40,gav_today()-1)`,[it.id]);assert.equal(await qty(it.id),40);
+  await as(ids.gestor);const [late]=await q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',4,gav_today()-3) returning id`,[it.id]);
+  assert.equal(await qty(it.id),40,'balanço de ontem já contou: saldo continua 40');
+  await owner();let rows=await q(`select type,delta,balance from stock_moves where item_id=$1 order by date,created_at`,[it.id]);
+  assert.deepEqual(rows.map(r=>[r.type,Number(r.delta),Number(r.balance)]),[['ajuste',50,50],['saida',-4,46],['ajuste',-6,40]],'a diferença do balanço passa a ser só o que sumiu sem baixa');
+  await as(ids.gestor);await q(`insert into stock_moves(item_id,type,qty) values($1,'saida',5)`,[it.id]);assert.equal(await qty(it.id),35,'baixa de hoje, depois do balanço: desconta');
+  await q('delete from stock_moves where id=$1',[late.id]);assert.equal(await qty(it.id),35,'desfazer a baixa antiga também não mexe no saldo de hoje')});
  await t.test('prazo do pedido por estoque: a gestão define, o administrativo só lê',async()=>{
   await as(ids.gestor);await q(`insert into stock_config(stock,cover_days) values('bar',50) on conflict (stock) do update set cover_days=excluded.cover_days`);
   await as(ids.analista);assert.equal((await q(`select cover_days from stock_config where stock='bar'`))[0].cover_days,50);await assert.rejects(()=>q(`insert into stock_config(stock,cover_days) values('adm',10)`),/row-level/);

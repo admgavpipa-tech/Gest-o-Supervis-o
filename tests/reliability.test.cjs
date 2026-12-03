@@ -371,14 +371,14 @@ test('estoque: média de saída, dias de estoque e sugestão de compra',()=>{con
  assert.equal(f.run(`stCalc(stById('papel'),0).status`),'parado','tem saldo e nada saiu');
  assert.equal(f.run(`stCalc(stById('copo'),0).sug`),90,'3 saíram hoje: 3/dia × 30');assert.equal(f.run(`stCalc(stById('copo'),0).short`),true,'só 1 dia de lançamentos: média ainda se firmando');
  f.run(`localStorage.setItem(stBuyKey(),JSON.stringify({at:Date.now(),ed:{agua:5}}));view.stStock='rec'`);assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 5 UN/,'a quantidade editada vale no pedido copiado')});
-test('estoque: gestão vê tudo; administrativo só dá baixa',()=>{const f=fixture();stockSetup(f);
+test('estoque: gestão vê tudo; administrativo dá baixa e entrada, sem balanço',()=>{const f=fixture();stockSetup(f);
  assert.equal(f.run(`Object.keys(officePages()).filter(p=>p.startsWith('o-stock')).join()`),'o-stock,o-stock-out,o-stock-hist,o-stock-buy,o-stock-moves,o-stock-items');
  for(const p of ['oStock','oStockOut','oStockBuy','oStockMoves','oStockItems'])assert.doesNotThrow(()=>f.run(p+'()'),p);
  const home=f.run("view.stStock='rec';oStock()");assert.match(home,/itens para pedir/);assert.match(home,/ÁGUA 500 ML/);assert.match(f.run('sideNav()'),/Pedido do mês/);
  assert.match(f.run('homeInbox().map(x=>x.title).join("|")'),/1 item zerado · 1 acaba em menos de 7 dias/);
  assert.match(f.run(`view.stMode='entrada';oStockOut()`),/Registrar entrada|Entrada/);
- f.run(`db.users[0].role='analista';view.stMode='entrada'`);assert.equal(f.run('stMode()'),'saida','o administrativo não registra entrada');
- const out=f.run('oStock()');assert.match(out,/Dar baixa/);assert.doesNotMatch(out,/Contagem|Balanço|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
+ f.run(`db.users[0].role='analista';view.stMode='entrada'`);assert.equal(f.run('stMode()'),'entrada','o administrativo registra entrada (quem recebe a compra)');f.run(`view.stMode='ajuste'`);assert.equal(f.run('stMode()'),'saida','balanço é só da gestão');
+ const out=f.run('oStock()');assert.match(out,/Lançar/);assert.match(out,/Entrada/);assert.doesNotMatch(out,/Contagem|Balanço|Pedido do mês|R\$/);assert.match(f.run('officeNav()'),/Estoque/);
  assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m4'))`),true,'desfaz a própria baixa de hoje');assert.equal(f.run(`stCanUndo(stMoves.find(m=>m.id==='m1'))`),false);
  f.run(`db.users[0].role='asg'`);assert.equal(f.run(`'o-stock-out' in officePages()`),false)});
 test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>{const f=fixture();stockSetup(f);
@@ -390,8 +390,8 @@ test('estoque: lançamento guarda o rascunho e não aceita texto malicioso',()=>
  assert.match(f.run(`localStorage.getItem(stDraftKey())`),/"agua":"3"/)});
 test('estoque: histórico de baixas com correção (só as próprias, até 3 dias)',()=>{const f=fixture();stockSetup(f,'analista');
  f.run(`stMoves.push({id:'h1',item_id:'agua',type:'saida',qty:2,delta:-2,balance:18,date:addDays(today(),-2),created_at:addDays(today(),-2)+'T15:00:00Z',created_by:'u',created_by_name:'Carlos',to_whom:'Kids'},{id:'h2',item_id:'agua',type:'saida',qty:1,delta:-1,balance:17,date:addDays(today(),-10),created_at:addDays(today(),-10)+'T15:00:00Z',created_by:'u',created_by_name:'Carlos',edited_at:today()+'T10:00:00Z',edited_by_name:'Carlos'});stIdx=null`);
- const h=f.run('oStockHist()');assert.match(h,/Minhas baixas/);assert.match(h,/data-action="adm-st-edit" data-id="h1"/,'baixa de 2 dias atrás: corrige');assert.doesNotMatch(h,/data-id="h2"/,'10 dias atrás: só vê');assert.match(h,/corrigido/);
- assert.doesNotMatch(h,/data-id="m1"/,'baixa de 5 dias atrás: só vê');assert.match(f.run("view.page='o-stock-hist';sectorTabs()"),/Minhas baixas/);
+ const h=f.run('oStockHist()');assert.match(h,/Meus lançamentos/);assert.match(h,/data-action="adm-st-edit" data-id="h1"/,'baixa de 2 dias atrás: corrige');assert.doesNotMatch(h,/data-id="h2"/,'10 dias atrás: só vê');assert.match(h,/corrigido/);
+ assert.doesNotMatch(h,/data-id="m1"/,'baixa de 5 dias atrás: só vê');assert.match(f.run("view.page='o-stock-hist';sectorTabs()"),/Meus lançamentos/);
  f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}});stEditDialog(stFindMove('h1'))`);const d=f.run('__m');assert.match(d,/name="qty"[^>]*value="2"/);assert.match(d,/value="Kids"/);assert.match(d,/Desfazer baixa/);
  f.run(`db.users[0].role='gestor';view.page='g-buy'`);assert.match(f.run('sectorTabs()'),/class="active" aria-current="page" data-action="o-stock-buy"/,'pedido do salão = pedido do Bar');assert.doesNotMatch(f.run('sideNav()'),/data-action="g-buy"|data-action="g-salon"/,'saíram do Salão');assert.match(f.run('gSalon()'),/Configurar itens[\s\S]*data-action="ci-new"/,'itens da contagem = itens do Bar');assert.match(f.run(`view.page='o-stock-moves';view.stStock='bar';oStockMoves()`),/contagem dos garçons/);assert.match(f.run('sideNav()'),/Configurar itens/);
  assert.match(f.run('nav()'),/data-action="o-stock"/);assert.match(f.run(`view.page='o-stock';nav()`),/class="active" aria-current="page" data-action="o-stock"/)});
