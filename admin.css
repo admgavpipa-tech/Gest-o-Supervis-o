@@ -648,3 +648,11 @@ html{scrollbar-gutter:stable}
 :root{color-scheme:light;accent-color:var(--navy)}
 select option{background:#fff;color:var(--ink)}select option:checked{background:#e6ecf5;color:var(--navy)}
 .st-opts button[hidden]{display:none}
+/* Lista do select no padrão do app */
+.gsel-pop{position:fixed;z-index:1000;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(13,30,61,.18);padding:6px;overflow:auto;overscroll-behavior:contain;animation:gsel-in .12s ease-out}
+@keyframes gsel-in{from{opacity:0;transform:translateY(-4px)}}
+.gsel-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-radius:10px;padding:11px 12px;min-height:44px;font-size:15px;color:var(--ink)}
+.gsel-opt:hover,.gsel-opt:focus-visible{background:#f4f7fc;outline:none}.gsel-opt.on{background:#e9eef7;color:var(--navy);font-weight:700}.gsel-opt[disabled]{color:var(--muted);opacity:.6}
+.gsel-opt svg{width:18px;height:18px;color:var(--navy);flex:none}.gsel-opt span{overflow-wrap:anywhere}
+.gsel-grp{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:10px 12px 4px}
+select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}

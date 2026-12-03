@@ -1007,3 +1007,31 @@ function pushCta(){const s=pushInfo.state;if(s==='off'&&pushSupported()&&Notific
 document.addEventListener('change',async e=>{const i=e.target;if(!(i instanceof HTMLInputElement)||!i.hasAttribute('data-push-time'))return;const v=i.value;if(!/^\d\d:\d\d$/.test(v)){i.value=pushInfo.time||'07:30';return}
  const {data,error}=await sb.rpc('gav_push_device',{p_op:'daily',p_time:v});if(error){toast(/função|function|p_time/i.test(error.message)?'Falta atualizar o banco: execute supabase/notificacoes.sql.':error.message);i.value=pushInfo.time||'07:30';return}
  pushInfo.time=data.time||v;toast(`Resumo do dia às ${pushInfo.time}.`)});
+
+/* ---------- Listas (select) no padrão do app ----------
+ O campo continua o mesmo (mesmo visual e o mesmo valor no formulário); só a lista que abre é desenhada pelo app,
+ no lugar da lista do navegador/sistema (que fica preta, cinza ou diferente em cada aparelho). */
+{let pop=null,cur=null;
+ const close=(focus)=>{if(!pop)return;pop.remove();pop=null;const s=cur;cur=null;s?.removeAttribute('data-gsel-open');if(focus&&s)try{s.focus({preventScroll:true})}catch(e){}};
+ const pick=(s,v)=>{if(s.value!==v){s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}close(true)};
+ const ok=s=>s instanceof HTMLSelectElement&&!s.multiple&&!(s.size>1)&&!s.disabled&&!s.closest('[data-native]');
+ function open(s){close();cur=s;s.setAttribute('data-gsel-open','');pop=document.createElement('div');pop.className='gsel-pop';pop.setAttribute('role','listbox');
+  const row=o=>`<button type="button" role="option" class="gsel-opt${o.selected?' on':''}" data-i="${o.index}" aria-selected="${o.selected}"${o.disabled?' disabled':''}><span>${esc(o.textContent)}</span>${o.selected?icon('check'):''}</button>`;
+  pop.innerHTML=[...s.children].map(c=>c.tagName==='OPTGROUP'?`<div class="gsel-grp">${esc(c.label)}</div>${[...c.children].map(row).join('')}`:row(c)).join('');
+  document.body.appendChild(pop);const r=s.getBoundingClientRect(),vh=innerHeight,vw=innerWidth,w=Math.min(Math.max(r.width,200),vw-16),below=vh-r.bottom-12,above=r.top-12,up=below<220&&above>below;
+  pop.style.width=w+'px';pop.style.left=Math.max(8,Math.min(r.left,vw-w-8))+'px';pop.style.maxHeight=Math.max(160,Math.min(360,up?above:below))+'px';if(up)pop.style.bottom=(vh-r.top+6)+'px';else pop.style.top=(r.bottom+6)+'px';
+  const on=pop.querySelector('.gsel-opt.on')||pop.querySelector('.gsel-opt:not([disabled])');if(on){on.scrollIntoView({block:'nearest'});on.focus({preventScroll:true})}
+  pop.addEventListener('click',e=>{const b=e.target.closest('.gsel-opt');if(b&&!b.disabled)pick(s,s.options[Number(b.dataset.i)].value)});
+  pop.addEventListener('keydown',e=>{const l=[...pop.querySelectorAll('.gsel-opt:not([disabled])')],i=l.indexOf(document.activeElement);
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();l[Math.max(0,Math.min(l.length-1,i+(e.key==='ArrowDown'?1:-1)))]?.focus()}else if(e.key==='Home'||e.key==='End'){e.preventDefault();l[e.key==='Home'?0:l.length-1]?.focus()}
+   else if(e.key==='Escape'){e.preventDefault();close(true)}else if(e.key==='Tab')close(true);
+   else if(e.key.length===1){const k=e.key.toLowerCase(),n=[...l.slice(i+1),...l.slice(0,i+1)].find(b=>b.textContent.trim().toLowerCase().startsWith(k));n?.focus()}})}
+ // Mouse: abre a lista do app no lugar da do navegador.
+ document.addEventListener('mousedown',e=>{if(pop&&!pop.contains(e.target)&&e.target!==cur)close();const s=e.target;if(!ok(s)||e.button!==0)return;e.preventDefault();if(cur===s){close(true);return}try{s.focus({preventScroll:true})}catch(x){}open(s)},true);
+ // Toque (celular): idem, sem abrir a lista do sistema.
+ let tY=0;document.addEventListener('touchstart',e=>{tY=e.touches[0]?.clientY||0;if(pop&&!pop.contains(e.target)&&e.target!==cur)close()},{capture:true,passive:true});
+ document.addEventListener('touchend',e=>{const s=e.target;if(!ok(s))return;if(Math.abs((e.changedTouches[0]?.clientY||0)-tY)>10)return;e.preventDefault();if(cur===s){close();return}open(s)},{capture:true,passive:false});
+ // Teclado: Enter, espaço ou setas abrem a lista do app.
+ document.addEventListener('keydown',e=>{const s=e.target;if(!ok(s)||pop)return;if([' ','Enter','ArrowDown','ArrowUp','F4'].includes(e.key)||(e.altKey&&e.key==='ArrowDown')){e.preventDefault();open(s)}},true);
+ // Rolar a página ou mudar o tamanho da tela fecha a lista (não fica solta no lugar errado).
+ document.addEventListener('scroll',e=>{if(pop&&!pop.contains(e.target))close()},true);if(typeof window.addEventListener==='function')window.addEventListener('resize',()=>close())}
