@@ -1017,8 +1017,8 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .bar-balance-filters button.on{border-color:var(--navy);background:var(--navy);color:#fff}
 .bar-balance-filters button.on b{color:#e3edfd}
 .bar-balance-result{margin:8px 0}
-.bar-balance-grid{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
-.bar-balance-group{min-width:0;border:1px solid var(--line);border-radius:14px;background:#fff}
+.bar-balance-grid{columns:2;column-gap:12px}
+.bar-balance-group{break-inside:avoid;margin-bottom:12px;border:1px solid var(--line);border-radius:14px;background:#fff}
 .bar-balance-group h2{display:flex;align-items:center;gap:8px;margin:0;padding:12px 14px;border-bottom:1px solid var(--line);border-radius:14px 14px 0 0;background:#f6f8fb;color:var(--navy);font-family:inherit;font-size:15px;font-weight:700;line-height:1.35;letter-spacing:0}
 .bar-balance-group h2 svg{width:18px;height:18px;color:var(--bronze)}
 .bar-balance-group h2 small{margin-left:auto;color:var(--muted);font-weight:600}
@@ -1032,7 +1032,7 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .bar-balance-item.zero b{color:inherit}
 .bar-balance-item.zero small{font-size:11px}
 @media(max-width:680px){
- .bar-balance-grid{grid-template-columns:minmax(0,1fr)}
+ .bar-balance-grid{columns:1}
  .bar-balance-tools .bar-balance-search{flex-basis:100%}
 }
 @media(max-width:480px){
