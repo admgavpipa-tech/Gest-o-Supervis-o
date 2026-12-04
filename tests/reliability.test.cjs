@@ -51,7 +51,7 @@ test('um turno, uma contagem: outro garçom acompanha e pode continuar de onde p
  f.run(`liveCounts[today()+':NOITE'].waiter_id=authId;liveCounts[today()+':NOITE'].team.push({id:authId,name:'BRUNO'});view.shift='NOITE'`);html=f.run('wHome()');assert.match(html,/Você continuou a contagem de Pedro/);assert.match(html,/data-mode="new"/);assert.match(html,/value="4"/)});
 test('gestão vê entrada e saída de cada turno: uso, reposição e o que não fecha',()=>{const f=fixture();f.run(`db.users[0].role='gestor';var d=today();const mk=(k,ph,q)=>counts[d+':'+k]={key:d+':'+k,date:d,shift:k.split(':')[0],phase:ph,waiter_name:'BRUNO NASCIMENTO',items:[{name:'AGUA 500ML',qty:q[0]},{name:'COCA LATA',qty:q[1]}]};mk('DIA:E','entrada',[230,40]);mk('DIA','saida',[206,30]);mk('NOITE:E','entrada',[250,28]);mk('NOITE','saida',[150,28])`);
  const html=f.run('gCounts()');assert.match(html,/<b>206<\/b>[\s\S]*?<\/button><i class="var use">usou 24<\/i>/);assert.match(html,/<b>250<\/b>[\s\S]*?<\/button><i class="var up">\+44 repôs<\/i>/);assert.match(html,/<b>150<\/b>[\s\S]*?<\/button><i class="var use">usou 100<\/i>/);
- assert.match(html,/Mais usados no dia/);assert.match(html,/Não fecha/);assert.match(html,/COCA LATA<small>Passagem para noite: diminuiu/);assert.match(html,/▼ 2 sumiu/);
+ assert.match(html,/Mais usados no dia/);assert.match(html,/Diferenças a conferir/);assert.match(html,/COCA LATA<small>Passagem para noite: diminuiu/);assert.match(html,/▼ 2 sumiu/);
  assert.match(f.run('nav()'),/Salão/);assert.match(html,/Conferências/);assert.equal((f.run(`view.page='g-counts';gCounts()`).match(/area-nav/g)||[]).length,1);assert.match(f.run('gRecords()'),/data-action="g-counts"/);
  const home=f.run('gHome()');assert.match(home,/Mais usado hoje/);assert.match(home,/AGUA 500ML/);assert.match(home,/usou 124/)});
 test('cadastro pendente fica fora da equipe e aparece para aprovação',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.users.push({id:'p',name:'Nova Pessoa',email:'n@x',role:'garcom',active:false,pending:true})`);
@@ -624,6 +624,15 @@ test('auditoria da reposição: reposto pelas contagens × saída do depósito d
  // ÁGUA: repôs 18 (30→48) e 6 (40→46) = 24; saiu 18 → +6 na geladeira. COCA: repôs 4 + 2 = 6; saiu 4 + balanço 3 = 7 → 1 sumiu.
  assert.equal(a,JSON.stringify([['AGUA 500ML',24,0,18,6],['COCA LATA',6,0,7,-1]]));
  const html=f.run(`view.page='o-bar-audit';oBarAudit()`);assert.match(html,/Auditoria da reposição/);assert.match(html,/\+6 no Bar/);assert.match(html,/1 a menos no Bar/);assert.match(html,/2 passagens de turno/);});
+test('auditoria do Bar não trata passagem sem saída anterior como reposição zero',()=>{
+ const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['ÁGUA'];var d=today(),old=addDays(d,-2);
+  counts[old+':NOITE']={date:old,shift:'NOITE',items:[{name:'ÁGUA',qty:5}]};
+  counts[d+':DIA:E']={date:d,shift:'DIA',phase:'entrada',items:[{name:'ÁGUA',qty:20}]};
+  stItems=[{id:'agua',stock:'bar',name:'ÁGUA'}];stMoves=[{type:'saida',item_id:'agua',qty:15,date:d}];stLoadedAt=Date.now();`);
+ assert.equal(f.run("slotFlow(countOf(d,'DIA:E'),'ÁGUA')"),null);
+ assert.equal(f.run('barAudit(7).list[0].diff'),null);
+ assert.match(f.run('oBarAudit()'),/Sem comparação/);
+});
 test('garçom: entrada e saída do turno, a entrada vem primeiro e orienta a saída depois de enviada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);
  let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/conte ao chegar/);
  f.run(`counts[today()+':DIA:E']={key:today()+':DIA:E',date:today(),shift:'DIA',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[{id:authId,name:'B'}],items:countItems().map(name=>({name,qty:2})),created_at:new Date().toISOString()};view.phase=null`);

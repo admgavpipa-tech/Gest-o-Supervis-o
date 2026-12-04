@@ -495,7 +495,7 @@ function barAudit(days){
  // Passagens: cada entrada com a saída imediatamente anterior.
  let passOk=0;const passMiss=[];
  for(const e of ents.sort((a,b)=>countOrder(a).localeCompare(countOrder(b)))){const before=barPassageExit(e);if(!before){passMiss.push(e);continue}passOk++;
-  for(const n of names){const a=qtyOf(before,n),b=qtyOf(e,n);if(a==null||b==null)continue;rows[n].pairs++;const v=b-a;if(v>0)rows[n].rep+=v;if(v<0)rows[n].gone+=-v;if(v)rows[n].pass.push({from:before,to:e,a,b,v})}}
+  for(const n of names){const a=qtyOf(before,n),b=qtyOf(e,n);if(a==null||b==null)continue;rows[n].pairs++;const v=b-a;if(v>0)rows[n].rep+=v;if(v<0)rows[n].gone+=-v;rows[n].pass.push({from:before,to:e,v})}}
  const noIn=outs.filter(x=>!countOf(x.date,x.shift+':E'));
  // Depósito do Bar: baixas e balanços do período.
  const items=stItems.filter(i=>i.stock==='bar'),itemName=Object.fromEntries(items.map(i=>[i.id,byKey[key(i.name)]]));for(const i of items)if(itemName[i.id])rows[itemName[i.id]].stock=true;
@@ -526,11 +526,11 @@ function oBarAudit(){if(!isManager())return '<div class="empty">Somente a gestã
 function barAuditDialog(n){const a=barAudit(AUDIT_DAYS.includes(view.auditDays)?view.auditDays:7),r=a.list.find(x=>x.n===n);if(!r)return;
  // Por dia: reposto pelas contagens × saída do depósito. O dia que não bate fica destacado.
  const byDay={};const at=d=>byDay[d]||(byDay[d]={rep:0,gone:0,dep:0,moves:[]});
- for(const x of r.pass){const g=at(x.to.date);if(x.v>0)g.rep+=x.v;else g.gone+=-x.v}
+ for(const x of r.pass){const g=at(x.to.date);g.pairs++;if(x.v>0)g.rep+=x.v;else g.gone+=-x.v}
  for(const m of r.moves){const g=at(m.date);g.dep+=m.type==='saida'?Number(m.qty)||0:-(Number(m.delta)||0);g.moves.push(m)}
- const dayRows=Object.keys(byDay).sort().reverse().map(d=>{const g=byDay[d],df=g.rep-g.dep;return `<tr class="${df?'bad':''}"><td>${shortDate(d)}${g.gone?`<small class="neg">diminuiu ${g.gone} na passagem</small>`:''}${g.moves.filter(m=>m.type==='ajuste').map(m=>`<small>balanço ${Number(m.delta)>0?'+':''}${Number(m.delta)}</small>`).join('')}</td><td>${g.rep}</td><td>${g.dep}</td><td>${df?`<i class="var alert">${df>0?'+':''}${df}</i>`:'<i class="var zero">bate</i>'}</td></tr>`}).join('');
+ const dayRows=Object.keys(byDay).sort().reverse().map(d=>{const g=byDay[d],df=g.pairs&&r.stock?g.rep-g.dep:null;return `<tr class="${df?'bad':''}"><td>${shortDate(d)}${g.gone?`<small class="neg">diminuiu ${g.gone} na passagem</small>`:''}${g.moves.filter(m=>m.type==='ajuste').map(m=>`<small>balanço ${Number(m.delta)>0?'+':''}${Number(m.delta)}</small>`).join('')}</td><td>${g.pairs?g.rep:'—'}</td><td>${r.stock?g.dep:'—'}</td><td>${df==null?'—':df?`<i class="var alert">${df>0?'+':''}${df}</i>`:'<i class="var zero">bate</i>'}</td></tr>`}).join('');
  openModal(modalHead(esc(n))+`<p class="subtitle">${dateBR(a.from)} a ${dateBR(a.to)}</p><div class="audit-kpis three">${[['Repôs',r.pairs?r.rep:'—'],['Saiu do depósito',r.stock?r.dep:'—'],['Diferença',(r.diff>0?'+':'')+(r.diff??'—')]].map(([l,v],i)=>`<div class="audit-kpi ${i===2&&r.diff?'bad':''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
- <p class="micro">${r.diff==null?'Faltam dados para comparar este item.':r.diff>0?`Entrou ${r.diff} a mais na geladeira e nos armários do que saiu do depósito: baixa não lançada ou item que veio de outro lugar.`:r.diff<0?`Saíram ${-r.diff} do depósito que não chegaram à geladeira e aos armários.`:'O que foi reposto bate com o que saiu do depósito.'}</p>
+ <p class="micro">${r.diff==null?'Faltam dados para comparar este item.':r.diff>0?`Entrou ${r.diff} a mais na geladeira e nos armários do que saiu do depósito: confira os registros de saída do depósito e a passagem de turno.`:r.diff<0?`A reposição medida ficou ${-r.diff} abaixo da saída registrada do depósito. Confira os registros.`:'O que foi reposto bate com o que saiu do depósito.'}</p>
  <h3 class="audit-sub">Dia a dia</h3>${dayRows?`<div class="table-wrap"><table class="count-table audit-days"><thead><tr><th>Dia</th><th>Repôs</th><th>Depósito</th><th></th></tr></thead><tbody>${dayRows}</tbody></table></div>`:`<p class="micro">${r.stock?'Nada reposto nem lançado no período.':'Item sem cadastro no estoque do Bar.'}</p>`}
  <div class="space"></div><button class="button outline" data-action="close-modal">Fechar</button>`)}
 OFFICE_PAGES['o-bar-audit']=oBarAudit;

@@ -47,9 +47,9 @@ A gestão acompanha o andamento, as justificativas e as fotos. As fotos são apa
 
 Os garçons contam a geladeira (freezer) e os armários do Bar **na entrada e na saída de cada turno**, no lugar da comanda com baixa item por item. Cada item recebe um número, inclusive zero, e a equipe pode continuar uma contagem iniciada por outra pessoa. A entrada só pode ser feita antes da saída do mesmo turno. Depois da saída, o turno reabastece para o próximo.
 
-Em **Salão → Conferências do Bar**, a gestão vê as quatro contagens do dia (dia entrada, dia saída, noite entrada, noite saída): **usou** = entrada − saída do turno; **repôs** = entrada − saída anterior. O que diminuiu na passagem de turno ou aumentou durante o turno aparece em "Não fecha". A gestão corrige números pelo calendário.
+Em **Salão → Conferências do Bar**, a gestão vê as quatro contagens do dia (dia entrada, dia saída, noite entrada, noite saída): **usou** = entrada − saída do turno; **repôs** = entrada − saída anterior. O que diminuiu na passagem de turno ou aumentou durante o turno aparece em "Diferenças a conferir". A gestão corrige números pelo calendário.
 
-Em **Salão → Auditoria da reposição**, para 7, 15 ou 30 dias, o que foi reposto pelas contagens é comparado com o que saiu do depósito do Bar (baixas lançadas no Estoque e diferenças de balanço). O app **não** dá baixa sozinho no depósito: a diferença é o que se audita (+N na geladeira = baixa não lançada ou item de outro lugar; N sumiram = saiu do depósito e não chegou à geladeira).
+Em **Salão → Auditoria da reposição**, para 7, 15 ou 30 dias, o que foi reposto pelas contagens é comparado com o que saiu do depósito do Bar (baixas lançadas no Estoque e diferenças negativas dos balanços administrativos). O app **não** dá baixa sozinho no depósito: a diferença indica quais registros precisam de conferência. Sem as contagens da passagem ou sem vínculo com o depósito, o item aparece como "Sem comparação".
 
 **Salão → Itens compartilhados do Bar** é o cadastro usado tanto na conferência quanto no estoque do Bar. Incluir, renomear ou remover um item altera a lista nos dois lugares. Cada fluxo mantém seus próprios números e histórico.
 
