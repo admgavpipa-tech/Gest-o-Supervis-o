@@ -944,7 +944,10 @@ document.addEventListener('input',e=>{const f=e.target.closest?.('#signup-form')
 // Garçom: esconde o conteúdo quando o app perde o foco (lista de apps abertos, troca de janela).
 {const guard=on=>{if(typeof isWaiter==='function'&&isWaiter())document.body?.classList.toggle('privacy',on)};
  document.addEventListener('visibilitychange',()=>guard(document.visibilityState==='hidden'));
- window.addEventListener?.('blur',()=>guard(true));window.addEventListener?.('focus',()=>guard(false));window.addEventListener?.('pagehide',()=>guard(true));window.addEventListener?.('pageshow',()=>guard(false))}
+ window.addEventListener?.('blur',()=>guard(true));window.addEventListener?.('focus',()=>guard(false));window.addEventListener?.('pagehide',()=>guard(true));window.addEventListener?.('pageshow',()=>guard(false));
+ // Logo já carregada para a tela preta aparecer na hora; tecla de captura no computador também apaga a tela.
+ try{const img=new Image();img.src='icons/brand-logo.png'}catch{}
+ document.addEventListener('keydown',e=>{if(e.key==='PrintScreen'||(e.metaKey&&e.shiftKey&&/^[345s]$/i.test(e.key))){guard(true);setTimeout(()=>guard(false),1500)}})}
 
 // Contagem do salão: a gestão corrige a quantidade de um item específico (fica no histórico da contagem).
 function countQtyDialog(key,item){const c=counts[key];if(!c)return;const it=(c.items||[]).find(x=>x.name===item),hist=(c.history||[]).filter(h=>h.status==='gestao'&&countCanon(h.item)===item).slice().reverse();
