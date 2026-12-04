@@ -883,3 +883,13 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){
  .confetti,.sent-ring{display:none}
 }
+
+.task-month-picker{max-width:400px}
+.task-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin-bottom:8px}
+.task-month-grid>small{color:var(--muted)}
+.task-month-day{position:relative;display:grid;min-height:40px;cursor:pointer}
+.task-month-day input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.task-month-day span{display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+.task-month-day input:checked+span{background:var(--navy);border-color:var(--navy);color:#fff}
+.task-month-day input:focus-visible+span{outline:2px solid var(--navy);outline-offset:2px}
+.task-month-day input:disabled+span{opacity:.45;background:#f4f6fa;cursor:default}

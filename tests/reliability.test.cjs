@@ -106,6 +106,72 @@ test('parceiro que sai da lista some dos meses seguintes, mas o histórico fica'
 test('chamado novo avisa a gestão; pedido resolvido aparece como resolvido e entra no resumo do mês',()=>{const f=fixture();f.run(`db.users[0].role='gestor';adm=[{id:'t',kind:'chamado',data:{number:'12660',description:'Fechadura',status:'aberto',openedAt:today()},created_at:new Date().toISOString()},{id:'o',kind:'pedido',data:{month:today().slice(0,7),arrivedAt:today(),status:'nao_conforme',issues:'Faltou copo',resolved:true,resolvedBy:'Ana',resolvedAt:today(),comments:[]}}]`);
  assert.match(f.run('gHome()'),/1 chamado novo/);f.run('markTicketsSeen()');assert.doesNotMatch(f.run('gHome()'),/chamado novo/);
  const o=f.run(`view.order='o';oOrder()`);assert.match(o,/Pendência resolvida/);assert.doesNotMatch(o,/Pendência em aberto/);assert.match(f.run('oOrders()'),/1 resolvidos · 0 em aberto/)});
+test('voucher abre pelo armazenamento privado, tem link se a nova aba for bloqueada e baixa com o nome do arquivo',async()=>{
+ const paths=[],urls=[];
+ let missing=false,clicked;
+ const f=fixture({storage:{from(bucket){assert.equal(bucket,'vouchers');return {async download(path){
+  paths.push(path);
+  return missing?{error:{statusCode:'404'}}:{data:new Blob(['arquivo'],{type:'application/octet-stream'})};
+ }}}}});
+ f.c.fileUrl=blob=>{assert.equal(blob.type,'application/pdf');const url=URL.createObjectURL(blob);urls.push(url);return url};
+ f.c.onDownload=name=>{clicked=name};
+ f.run(`URL={createObjectURL:fileUrl};var voucher={path:'parceiro/2026-12/x.pdf',name:'Baixa de dezembro.pdf'},
+  ready={hidden:true,focus(){}},button={dataset:voucher,closest:()=>({querySelector:()=>ready})},
+  tab={closed:false,location:{replace(url){tab.url=url}},close(){tab.closed=true}};
+  window.open=()=>tab;document.createElement=()=>({click(){onDownload(this.download)},remove(){}})`);
+ try{
+  assert.match(f.run('vfileHtml(voucher)'),/data-action="adm-vfile-download"/);
+  await f.run("admAction('adm-vfile-open',button)");
+  assert.match(f.run('tab.url'),/^blob:/);
+  assert.equal(f.run('tab.opener'),null);
+  f.run('window.open=()=>null');
+  await f.run("admAction('adm-vfile-open',button)");
+  assert.equal(f.run('ready.hidden'),false);
+  assert.match(f.run('ready.href'),/^blob:/);
+  await f.run("admAction('adm-vfile-download',button)");
+  assert.equal(clicked,'Baixa de dezembro.pdf');
+  missing=true;
+  f.run('window.open=()=>tab');
+  await f.run("admAction('adm-vfile-open',button)");
+  assert.match(f.run('notices.at(-1)'),/Anexo indisponível/);
+  assert.equal(f.run('tab.closed'),true);
+  assert.equal(f.run('button.disabled'),false);
+  assert.deepEqual(paths,Array(4).fill('parceiro/2026-12/x.pdf'));
+ }finally{for(const url of urls)URL.revokeObjectURL(url)}
+});
+test('voucher anterior só é apagado depois que a nova versão da nota for salva',async()=>{
+ const f=fixture();
+ f.run(`var d=today(),removed=[],saveOK=false,msg='';
+  adm=[{id:'n',kind:'nota',data:{steps:{vouchers:{date:d,file:{path:'antigo.pdf'}}}}}];
+  admSave=async()=>saveOK;dropAdmFile=(b,p)=>removed.push(p);
+  var form={dataset:{kind:'nota',id:'n',partner:'p',month:d.slice(0,7),type:'parceiro'},querySelector:()=>null};
+  var fields={get:k=>({vouchers:d,voucherFile:JSON.stringify({path:'novo.pdf'})}[k])};
+  var submitNote=()=>admSubmit(form,fields,m=>{msg=m})`);
+ await f.run("form.dataset.voucherUploading='1';submitNote()");
+ assert.match(f.run('msg'),/Aguarde o envio/);
+ await f.run('delete form.dataset.voucherUploading;submitNote()');
+ assert.equal(f.run('removed.length'),0);
+ await f.run('saveOK=true;submitNote()');
+ assert.equal(f.run('removed.join()'),'antigo.pdf');
+});
+test('cronograma: dias do mês salvam uma atividade e só aparecem nas datas escolhidas',async()=>{
+ const f=fixture();
+ f.run(`db.users[0].role='analista';var month=shiftMonth(today().slice(0,7),1),days=[month+'-03',month+'-16'],saved=null,msg='';
+  admSave=async(kind,data)=>{saved={id:'nova',kind,data,created_at:new Date().toISOString()};adm=[saved];return saved};
+  var form={dataset:{kind:'tarefa'},querySelector:()=>null}, fields={get:k=>({tmode:'dates',taskMonth:month,title:'Revisar vouchers'}[k]),getAll:k=>k==='assignees'?['u']:[]};
+  var submitTask=()=>admSubmit(form,fields,m=>{msg=m})`);
+ await f.run('submitTask()');assert.match(f.run('msg'),/Marque pelo menos um dia/);
+ await f.run("fields.getAll=k=>k==='assignees'?['u']:[days[1],days[0],days[0],'2024-02-29'];submitTask()");
+ assert.equal(f.run("saved.data.repeat.dates.join()"),f.run('days.join()'));
+ assert.equal(f.run("tasksOn(days[0],'u').length"),1);
+ assert.equal(f.run("tasksOn(addDays(days[0],1),'u').length"),0);
+ assert.equal(f.run("tasksOn(days[1],'u').length"),1);
+ assert.equal(f.run("tasksOn(shiftMonth(month,1)+'-03','u').length"),0);
+ assert.equal(f.run("taskMonthDays('2028-02').at(-1)"),'2028-02-29');
+ f.run("openModal=h=>globalThis.taskHtml=h;admTaskDialog(saved)");
+ assert.match(f.run('taskHtml'),/name="tmode" value="dates" checked/);
+ assert.match(f.run('taskHtml'),/name="taskDates" value="[^"]+-03" aria-label="[^"]+" checked/);
+});
 test('nota com problema fica pendente até resolver; painel sem a parte de pagas',()=>{const f=fixture();f.run(`db.users[0].role='analista';var m=today().slice(0,7);adm=[{id:'a',kind:'parceiro',data:{name:'Sabor',type:'parceiro'}},{id:'n',kind:'nota',data:{partner:'a',month:m,problem:{text:'Valor errado',by:'Ana'},steps:{recebida:{date:today()},vouchers:{date:today()}}}}]`);
  assert.equal(f.run('pendingPartners().length'),1);const h=f.run('oNotes()');assert.match(h,/Nota com problema/);assert.match(h,/Valor errado/);assert.doesNotMatch(h,/Pagas/);assert.match(f.run(`chargeText('parceiro',today().slice(0,7))`),/correção da nota \(Valor errado\)/);
  f.run(`adm[1].data.problem.resolved=true`);assert.equal(f.run('pendingPartners().length'),0)});

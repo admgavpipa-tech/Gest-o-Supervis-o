@@ -184,6 +184,8 @@ test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetiç�
  await db.exec('reset role');await db.query(`select set_config('request.jwt.claim.sub','',false)`);
  const ins=(kind,data,by=chefe,at='2026-11-01T12:00:00Z')=>db.query('insert into adm_items(kind,data,created_by,created_at) values($1,$2,$3,$4)',[kind,JSON.stringify(data),by,at]);
  await ins('tarefa',{title:'Diária',assignees:[ana],repeat:{type:'daily',every:1},start:'2026-11-01'});
+ await ins('tarefa',{title:'Datas escolhidas',assignees:[ana],repeat:{type:'dates',dates:['2026-12-02','2026-12-05']},start:'2026-12-02',end:'2026-12-05'});
+ await ins('tarefa',{title:'Outra data',assignees:[ana],repeat:{type:'dates',dates:['2026-12-01','2026-12-06']},start:'2026-12-01',end:'2026-12-06'});
  await ins('tarefa',{title:'Só quinta',assignees:[ana],repeat:{type:'weekly',every:1,weekdays:[4]},start:'2026-11-01'});
  await ins('tarefa',{title:'Pausada',assignees:[ana],active:false,repeat:{type:'daily',every:1},start:'2026-11-01'});
  await ins('tarefa',{title:'Pontual',assignees:[ana],mode:'pontual'});
@@ -193,7 +195,7 @@ test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetiç�
  await db.exec(`alter table adm_items disable trigger user;update adm_items set created_at='2026-11-01T12:00:00Z';alter table adm_items enable trigger user;`);
  await db.exec('set role service_role');const r=(await db.query(`select * from gav_push_daily_claim('2026-12-02T11:00:00Z')`)).rows;await db.exec('reset role');
  const a=r.find(x=>x.user_id===ana),c=r.find(x=>x.user_id===cris);
- assert.equal(a.title,'Bom dia, Ana!');assert.equal(a.body,'1 tarefa para hoje · 1 pontual em aberto · 1 para aceitar · 1 pedido com pendência.');
+ assert.equal(a.title,'Bom dia, Ana!');assert.equal(a.body,'2 tarefas para hoje · 1 pontual em aberto · 1 para aceitar · 1 pedido com pendência.');
  assert.equal(c.body,'1 contrato sem auditoria · 1 chamado aberto.','cada uma vê as pendências das áreas dela');
  // Contrato novo avisa quem audita (não quem lançou nem a analista).
  await db.query('delete from push_queue');await as(cris);await db.query(`insert into adm_items(kind,data) values('contrato','{"cliente":"Novo"}')`);await db.exec('reset role');

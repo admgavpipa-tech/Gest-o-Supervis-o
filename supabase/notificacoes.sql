@@ -223,6 +223,7 @@ declare t text := coalesce(r->>'type', 'once'); every int := greatest(1, coalesc
 begin
   if p_start is null or d < p_start or (p_end is not null and d > p_end) then return false; end if;
   if t = 'once' then return d = p_start; end if;
+  if t = 'dates' then return coalesce((r->'dates') @> to_jsonb(d), false); end if;
   if t = 'daily' then return (d - p_start) % every = 0; end if;
   if t = 'weekly' then
     if jsonb_array_length(coalesce(r->'weekdays', '[]')) > 0 then
