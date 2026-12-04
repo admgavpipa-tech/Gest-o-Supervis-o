@@ -61,7 +61,7 @@ async function loadAll(force=false,seedIfMissing=true){
  if(!stillCurrent())return false;
  const mails=await mailsP;
  if(!stillCurrent())return false;
- db.users=users.map(u=>({...u,email:mails[u.id]||u.email||'',created:u.created_at}));
+ db.users=users.map(u=>({...u,name:personName(u.name),email:mails[u.id]||u.email||'',created:u.created_at}));
  if(!state.data&&isManager()){
   if(!seedIfMissing)throw new Error('A configuração inicial ainda não está disponível.');
   const seeded=await sb.rpc('gav_apply_changes',{expected_version:0,changes:{cfg:initialConfig()}});if(seeded.error&&seeded.error.code!=='40001')throw seeded.error;

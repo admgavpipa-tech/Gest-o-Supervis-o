@@ -10,6 +10,14 @@ function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new M
  vm.runInContext(`render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
 }
+test('nomes dos perfis são exibidos com capitalização uniforme',async()=>{
+ const f=fixture({rpc:async()=>({data:[]}),from:()=>({select(){return this},eq(){return this},async maybeSingle(){return {data:{data:cfg,version:1}}}})});
+ f.run(`fetchAll=async table=>table==='profiles'?[{id:'u',name:'  ánA   LUIZA DOS SANTOS  ',role:'analista',active:true}]:[]`);
+ await f.run('loadAll()');
+ assert.equal(f.run('me().name'),'Ána Luiza dos Santos');
+ assert.equal(f.run(`personName("joÃO d'ÁVILA duarte-SILVA III")`),"João D'Ávila Duarte-Silva III");
+ assert.equal(f.run(`personName('ANA  DE LIMA E COSTA')`),'Ana de Lima e Costa');
+});
 test('todos os scripts passam na análise de sintaxe',()=>{for(const m of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g))new vm.Script(m[1]);new vm.Script(reliable)});
 test('atraso de tarefa única continua disponível após 20 e 400 dias',()=>{const f=fixture();for(const days of [20,400]){f.run(`db.lists[0].items=[{id:'i',taskId:'t',active:true,start:addDays(today(),-${days}),created:addDays(today(),-${days})+'T12:00:00Z',repeat:{type:'once'}}]`);assert.equal(f.run(`tasksForList(db.lists[0]).filter(t=>t.overdue).length`),1)}});
 test('atividade de hoje não gera cobrança duplicada',()=>{const f=fixture();f.run(`db.lists[0].items=[{id:'i',taskId:'t',active:true,start:addDays(today(),-20),created:addDays(today(),-20)+'T12:00:00Z',repeat:{type:'daily',every:1}}]`);assert.equal(f.run(`tasksForList(db.lists[0]).length`),1);assert.equal(f.run(`tasksForList(db.lists[0])[0].overdue`),false)});

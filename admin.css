@@ -893,3 +893,60 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .task-month-day input:checked+span{background:var(--navy);border-color:var(--navy);color:#fff}
 .task-month-day input:focus-visible+span{outline:2px solid var(--navy);outline-offset:2px}
 .task-month-day input:disabled+span{opacity:.45;background:#f4f6fa;cursor:default}
+
+/* Editor de tarefas do cronograma */
+.dialog:has(.task-editor){display:flex;flex-direction:column;max-width:680px;padding:0;overflow:hidden}
+.dialog:has(.task-editor)>.dialog-top{flex:none;align-items:center;margin:0;padding:16px 24px;border-bottom:1px solid var(--line)}
+.task-editor{display:flex;flex-direction:column;min-height:0}
+.task-editor-body{display:grid;gap:18px;overflow:auto;overscroll-behavior:contain;padding:18px 24px;scroll-padding-block:12px}
+.task-editor-body>.field,.task-editor .field-grid .field{margin:0}
+.task-editor-schedule{min-width:0}
+.task-editor-schedule>legend{padding:0;margin-bottom:8px;font-size:12px;font-weight:700}
+.task-editor-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#f1f4f8;border-radius:12px}
+.task-editor-modes label,.task-assignee{position:relative;cursor:pointer}
+.task-editor-modes input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.task-editor-modes span{display:grid;place-items:center;min-height:40px;padding:4px;border-radius:9px;text-align:center;font-size:13px;font-weight:700;color:var(--muted)}
+.task-editor-modes input:checked+span{background:#fff;color:var(--navy);box-shadow:0 1px 4px #16304f2b}
+.task-editor-modes input:focus-visible+span,.task-assignees summary:focus-visible{outline:2px solid var(--navy);outline-offset:2px}
+.task-editor-schedule>fieldset{min-width:0;margin:12px 0 0}
+.task-editor-schedule .task-month-picker{margin-inline:auto;padding:10px 12px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;width:100%}
+.task-editor-schedule .task-month-picker .micro{margin:6px 0 0}
+.task-editor-schedule .task-month-day span{background:#fff}
+.task-editor-schedule .task-month-day input:checked+span{background:var(--navy)}
+.task-editor-schedule .repeat-box{display:grid;gap:10px}
+.task-editor-schedule .repeat-box>.field,.task-editor-schedule .repeat-preview{margin:0}
+.task-editor-schedule .repeat-preview{padding:10px 12px}
+.task-editor-schedule .repeat-preview p,.task-editor-schedule fieldset>p.micro{margin:0}
+.task-editor-schedule .field-grid>label:only-child{grid-column:1/-1}
+.task-editor-schedule #t-pontual .field{margin:10px 0 0}
+.task-assignees{border:1px solid var(--line);border-radius:12px}
+.task-assignees summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 12px;cursor:pointer;list-style:none}
+.task-assignees summary::-webkit-details-marker{display:none}
+.task-assignees summary strong{font-size:14px}
+.task-assignees summary span{margin-left:auto;text-align:right;font-size:12px;color:var(--muted)}
+.task-assignees summary svg{flex:0 0 16px;width:16px;height:16px;color:var(--muted);transform:rotate(90deg)}
+.task-assignees[open] summary svg{transform:rotate(-90deg)}
+.task-assignees-body{padding:12px;border-top:1px solid var(--line)}
+.task-assignees-body>.micro{margin:12px 0 0}
+.task-assignees-tools{display:flex;justify-content:flex-end;margin-bottom:6px}
+.task-assignees-tools .text-btn{font-size:12px;padding:4px 8px;min-height:32px}
+.task-assignees-group+.task-assignees-group{margin-top:12px}
+.task-assignees-group h3{margin:0 0 4px;color:var(--muted);font-size:12px;font-weight:700;line-height:1.4}
+.task-assignees-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.task-assignee{display:flex;align-items:center;gap:8px;min-height:40px;padding:6px 8px;border:1px solid transparent;border-radius:8px;font-size:13px;line-height:1.35}
+.task-assignee:has(input:checked){background:#eef3fa;border-color:#d6e0ee}
+.task-assignee input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--navy)}
+.task-assignee span{overflow-wrap:anywhere}
+.task-assignee small{display:block;font-size:11px;color:var(--muted)}
+.task-editor-notes textarea{min-height:66px}
+.task-editor-footer{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 24px;border-top:1px solid var(--line);background:#fff}
+.task-editor-footer .form-error{flex:1;margin:0}
+.task-editor-footer .form-error:empty{display:none}
+.task-editor-footer .button{flex:none;margin:0}
+@media(max-width:480px){
+ .dialog:has(.task-editor)>.dialog-top,.task-editor-body,.task-editor-footer{padding-inline:16px}
+ .task-editor-body{gap:14px}
+ .task-assignees-grid{grid-template-columns:1fr}
+ .task-editor-footer{flex-wrap:wrap}
+ .task-editor-footer .form-error,.task-editor-footer .button{flex:1 0 100%}
+}
