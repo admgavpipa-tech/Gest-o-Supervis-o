@@ -182,7 +182,7 @@ create policy "estoque: movimentos inclusão" on public.stock_moves for insert t
   with check (public.is_manager() or (public.gav_stock_member() and (type in ('saida', 'entrada')
     or (type = 'ajuste' and exists(select 1 from stock_items i where i.id = item_id and i.stock = 'bar')))));
 -- Corrigir e desfazer: a gestão mexe em qualquer um; quem lançou (baixa ou entrada) corrige ou desfaz o próprio, por até 3 dias.
--- Balanço: a gestão em qualquer estoque; o administrativo no Bar (é a contagem dele, separada da dos garçons).
+-- Balanço: a gestão em qualquer estoque; o administrativo também no Bar (além das contagens dos garçons).
 drop policy if exists "estoque: movimentos desfazer" on public.stock_moves;
 create policy "estoque: movimentos desfazer" on public.stock_moves for delete to authenticated
   using ((public.is_manager() and count_key is null) or (public.gav_stock_member() and created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3));
@@ -312,9 +312,11 @@ begin
   perform public.gav_stock_from_count(case when tg_op = 'DELETE' then old.key else new.key end);
   return null;
 end $$;
--- A contagem dos garçons não mexe mais no saldo do Bar no Estoque: o saldo é do administrativo
--- (balanço, entradas e baixas lançados no Estoque). O que já tinha entrado fica no histórico.
+-- Cada contagem dos garçons vira balanço do Bar no Estoque (e o "chegou", entrada).
+-- O administrativo também faz o balanço dele no Bar quando quiser (Lançar): os dois entram no saldo, em ordem de hora.
 drop trigger if exists counts_to_stock on public.counts;
+create trigger counts_to_stock after insert or delete or update of items, created_at, date, shift on public.counts
+  for each row execute function public.gav_stock_count_sync();
 revoke all on function public.gav_stock_bar_item(text, text) from public, anon, authenticated;
 revoke all on function public.gav_stock_from_count(text) from public, anon, authenticated;
 revoke all on function public.gav_stock_count_sync() from public, anon, authenticated;

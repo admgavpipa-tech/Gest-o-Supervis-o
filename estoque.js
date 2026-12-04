@@ -133,7 +133,7 @@ function oStock(){if(!isManager())return oStockOut();const k=view.stStock&&view.
  for(const c of list){let x=gs.find(y=>y.g===(c.it.grp||''));if(!x)gs.push(x={g:c.it.grp||'',l:[]});x.l.push(c)}
  const tag=c=>c.status==='zero'?'<span class="st-tag crit">Zerado</span>':c.status==='acaba'?`<span class="st-tag crit">Dura ${st1(c.days)} dias</span>`:'';
  const row=c=>`<div class="st-sal-row${c.status==='zero'?' zero':''}" data-n="${esc(c.it.name.toLowerCase())}"><span class="grow"><strong>${esc(c.it.name)}</strong>${c.rate>0?`<small>sai ${st1(c.rate)}/dia</small>`:''}</span>${tag(c)}<span class="st-bal${qtyOf(c)<0?' neg':''}"><b>${stQ(qtyOf(c))}</b><small>${esc(c.it.unit)}</small></span></div>`;
- return sectorTabs()+pageHead('Estoque','Saldo',bar?'O que tem no Bar pelo Estoque: balanço, entradas e baixas do administrativo.':'O que tem agora em cada estoque. O saldo muda a cada baixa, entrada e balanço.',headBtn('o-stock-out','Lançar'))+stNotice()+stChips(k,false)+
+ return sectorTabs()+pageHead('Estoque','Saldo',bar?'O que tem no Bar: a última contagem dos garçons ou balanço do administrativo, com as entradas e baixas lançadas depois.':'O que tem agora em cada estoque. O saldo muda a cada baixa, entrada e balanço.',headBtn('o-stock-out','Lançar'))+stNotice()+stChips(k,false)+
  (need.length?`<button class="st-sal-need" data-action="adm-st-go-buy" data-v="${k}">${icon('cart')}<span class="grow"><b>${plural(need.length,'item para pedir','itens para pedir')}</b>${zero?` · ${plural(zero,'zerado','zerados')}`:''}</span><span>Ver pedido do mês</span>${icon('chevron')}</button>`:'')+
  (!calc.length?stEmpty(k):`${calc.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-sal value="${esc(view.stSalQ||'')}" placeholder="Buscar item" aria-label="Buscar item"></label>`:''}
  ${gs.length?gs.map(x=>`<section class="st-grp">${stGrpHead(x.g,x.l.length)}<div class="st-sal">${x.l.map(row).join('')}</div></section>`).join(''):`<div class="empty">${icon('search')}Nenhum item com esse nome.</div>`}`)}
@@ -416,7 +416,7 @@ function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button"
  return sectorTabs()+pageHead('Salão','Configurações do Bar','O que vale só para o Bar. A mudança vale na hora para toda a equipe.')+
  `<section class="bar-cfg"><h2>Turnos com contagem dos garçons</h2><div class="bar-opts" role="radiogroup" aria-label="Turnos com contagem dos garçons">${BAR_SHIFT_OPTS.map(o=>opt('shifts',o)).join('')}</div>
 
- <p class="micro">Os garçons fazem a contagem do Bar nesses turnos. O balanço do administrativo é outra coisa: é feito em Estoque → Lançar → Fazer balanço → Bar e não depende da contagem deles.</p>
+ <p class="micro">Cada contagem dos garçons vira o saldo do Bar no Estoque. O administrativo também pode fazer o balanço dele quando quiser, em Estoque → Lançar → Fazer balanço → Bar.</p>
  </section>`}
 Object.assign(OFFICE_PAGES,{'o-bar':oBarCfg});
 SECTOR_OF['o-bar']='garcom';
@@ -446,7 +446,7 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
 const MOD_INFO={contratos:'Confere os contratos vendidos e aponta erros.',chamados:'Abre e acompanha os chamados.',notas:'Lança notas fiscais e cuida dos parceiros.',pedidos:'Faz e acompanha os pedidos de compra.',caixas:'Controla os caixas e os pagamentos.',estoque:'Dá baixa e entrada e vê os próprios lançamentos.'};
 officeModulesField=function(u,role){const saved=Array.isArray(u?.adm_modules),cur=saved?u.adm_modules:DEFAULT_MODULES[role]||[],def=DEFAULT_MODULES[role]||[];
  const card=(k,l,ic,on,isDef)=>`<label class="mod-card"><input type="checkbox" name="modules" value="${k}" ${on?'checked':''} data-def="${isDef?1:0}"><span class="mod-ic">${icon(ic)}</span><span class="mod-txt"><strong>${l}${isDef?'<em>Padrão</em>':''}</strong><small>${MOD_INFO[k]||''}</small></span><span class="mod-sw" aria-hidden="true"></span></label>`;
- const bar='O balanço do Bar do administrativo é em Estoque → Lançar → Fazer balanço → Bar (separado da contagem dos garçons).';
+ const bar='O administrativo também faz o balanço do Bar, quando quiser, em Estoque → Lançar → Fazer balanço → Bar.';
  return `<fieldset class="mods"><legend>O que esta pessoa faz</legend>
  <div class="mod-fixed">${icon('tasks')}<span><strong>Cronograma de tarefas</strong><small>Todo o administrativo tem.</small></span>${icon('check','mod-ok')}</div>
  <p class="mods-label">Administrativo</p><div class="mod-grid">${ADM_MODULES.map(([k,l,ic])=>card(k,l,ic,cur.includes(k),def.includes(k))).join('')}</div>
