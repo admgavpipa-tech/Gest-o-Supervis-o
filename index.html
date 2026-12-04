@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=6bd115b6c2">
+<link rel="stylesheet" href="admin.css?v=ea35cc7966">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -347,7 +347,7 @@ const ROOTS=['home','choose','profile','w-home','g-home','g-rooms','g-lists','g-
 function header(){const back=!ROOTS.includes(view.page),m=isManager(),o=isOffice(),w=isWaiter()||o,bell=m?todayJustified().length:w?0:overdue().length;
  const right=w||m?'<span class="head-btn" aria-hidden="true"></span>':`<button class="head-btn" data-action="${m?'justified-today':'overdue'}" aria-label="${m?`Justificativas de hoje, ${bell}`:`Tarefas atrasadas, ${bell} pendentes`}">${icon('bell')}${bell?`<b class="badge-count">${bell}</b>`:''}<small>${m?'Justificadas':'Atrasadas'}</small></button>`;
  return `<header class="app-head"><button class="head-btn" data-action="${back?'back':'profile'}" aria-label="${back?'Voltar':'Meu perfil'}">${back?icon('back'):`<span class="avatar">${esc(me().name.slice(0,1).toUpperCase())}</span>`}</button><div class="brand"><img src="${esc(BRAND.logo)}" alt="${esc(operationName)}"><span>${m?'GESTÃO':o?'ADMINISTRATIVO':w?'CONFERÊNCIA DO BAR':'ROTINAS DE LIMPEZA'}</span></div>${right}</header>`}
-function nav(){if(isManager()){const p=view.page,b=(pages,act,ic,label)=>`<button class="${pages.includes(p)?'active':''}"${pages.includes(p)?' aria-current="page"':''} data-action="${act}">${icon(ic)}${label}</button>`;return `<nav class="bottom-nav manager-nav" aria-label="Navegação principal">${b(['g-home'],'g-home','home','Início')}${b(['g-records','g-lists','g-list','g-add','g-pick','g-rooms','g-room'],'g-records','spray','Limpeza')}${b(['g-counts','g-salon'],'g-counts','cloche','Salão')}${b(Object.keys(OFFICE_PAGES),'o-hub','briefcase','Adm.')}${b(['g-asgs','g-asg','g-pick-lists'],'g-asgs','users','Pessoas')}</nav>`}
+function nav(){if(isManager()){const p=view.page,b=(pages,act,ic,label)=>`<button class="${pages.includes(p)?'active':''}"${pages.includes(p)?' aria-current="page"':''} data-action="${act}">${icon(ic)}${label}</button>`;return `<nav class="bottom-nav manager-nav" aria-label="Navegação principal">${b(['g-home'],'g-home','chart','Controle')}${b(['g-records','g-lists','g-list','g-add','g-pick','g-rooms','g-room'],'g-records','spray','Limpeza')}${b(['g-counts','g-salon'],'g-counts','cloche','Salão')}${b(Object.keys(OFFICE_PAGES),'o-hub','briefcase','Adm.')}${b(['g-asgs','g-asg','g-pick-lists'],'g-asgs','users','Pessoas')}</nav>`}
  if(isOffice())return officeNav();
  const on=x=>x?' class="active" aria-current="page"':'';if(isWaiter())return `<nav class="bottom-nav" aria-label="Navegação principal"><button${on(view.page==='w-home')} data-action="w-home">${icon('checklist')}Contagem</button><button${on(view.page==='profile')} data-action="profile">${icon('user')}Perfil</button></nav>`;return `<nav class="bottom-nav" aria-label="Navegação principal"><button${on(['home','choose','local','detail','review','success','overdue'].includes(view.page))} data-action="home">${icon('list')}Meu dia</button><button${on(view.page==='history')} data-action="history">${icon('history')}Histórico</button><button${on(view.page==='profile')} data-action="profile">${icon('user')}Perfil</button></nav>`}
 function progress(tasks=getTasks(),label=''){const s=stats(tasks),n=s.total-s.pending,pc=s.total?Math.round(n/s.total*100):100,part=x=>s.total?x/s.total*100:0;return `<div class="progress-block"><div class="progress-top"><strong>${n} de ${s.total} resolvidas</strong><span>${pc}%</span></div><div class="track split"><i class="done" style="width:${part(s.done)}%"></i><i class="just" style="width:${part(s.justified)}%"></i></div><div class="micro">${label?esc(label)+' · ':''}${plural(s.done,'concluída','concluídas')} · ${plural(s.justified,'justificada','justificadas')}</div></div>`}
@@ -380,65 +380,122 @@ function asgTile(u){const tasks=tasksFor(u.id),s=stats(tasks),n=s.total-s.pendin
 function listTodayTile(l){const tasks=listTasksToday(l),s=stats(tasks),n=s.total-s.pending,who=takersOf(l.id);return `<button class="tile" data-action="g-list" data-id="${esc(l.id)}"><span class="tile-icon">${icon('clipboard')}</span><span class="grow"><strong>${esc(l.name)}</strong><span class="muted">${who.length?'Assumida por '+esc(who.map(u=>u.name).join(', ')):(l.asgIds||[]).length?'Ninguém assumiu ainda':'Sem ASG liberada'} · hoje: ${n} de ${plural(s.total,'tarefa','tarefas')}</span>${s.total?`<span class="track"><i style="width:${n/s.total*100}%"></i></span>`:''}</span>${icon('chevron','chevron')}</button>`}
 function greet(name){const h=spHour();return `${h<12?'Bom dia':h<18?'Boa tarde':'Boa noite'}, ${esc(niceName(firstName(name)))}`}
 function niceName(s){s=String(s||"");return s===s.toUpperCase()?s.toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase()):s}
-// Controle do gestor: primeiro o que precisa de atenção (de todas as áreas), depois um cartão por área.
-function homeInbox(){const d=today(),h=spHour(),items=[],add=(tone,area,ic,title,detail,action,extra='')=>items.push({tone,area,ic,title,detail,action,extra});
- const pend=pendingPeople(),fixes=pendingFixes(),just=todayJustified(),late=allToday().filter(t=>t.overdue&&!resolved(t)).length;
- if(pend.length)add('warn','Pessoas','users',`${plural(pend.length,'cadastro aguardando','cadastros aguardando')} aprovação`,pend.map(u=>u.name).slice(0,3).join(', '),'g-asgs');
- if(fixes.length)add('warn','Salão','edit',`${plural(fixes.length,'correção de contagem','correções de contagem')} para aprovar`,fixes.map(c=>`${shiftLabel(c.shift)} ${c.date===d?'de hoje':shortDate(c.date)} · ${shortName(c.correction.waiter_name)}`).join(' · '),'g-fixes');
- {const z=zeroItems();if(z.items.length)add('late','Salão','cloche',`${plural(z.items.length,'item zerado','itens zerados')} no freezer e nos armários`,z.items.slice(0,4).join(' · ')+(z.items.length>4?` e mais ${z.items.length-4}`:''),'g-counts')}
- if(h>=15&&!countOf(d,'DIA'))add('late','Salão','cloche','Balanço do dia não foi enviado',progressOf(d,'DIA')?`${shortName(progressOf(d,'DIA').waiter_name)} está contando`:'Ninguém começou ainda','g-counts');
- if(late)add('late','Limpeza','spray',`${plural(late,'tarefa de limpeza atrasada','tarefas de limpeza atrasadas')}`,'De dias anteriores, ainda sem conclusão','g-records');
- if(just.length)add('info','Limpeza','note',`${plural(just.length,'tarefa justificada','tarefas justificadas')} hoje`,just.slice(0,2).map(t=>t.title).join(' · '),'justified-today');
- if(typeof admOf==='function'&&!admError){const m=d.slice(0,7),cs=admOf('contrato').filter(c=>String(c.data.dataVenda||'').slice(0,7)===m),old=admOf('contrato').filter(c=>!c.data.audit&&c.data.dataVenda&&c.data.dataVenda<=addDays(d,-2)),oo=openOrders(),al=lateTasks(),neg=cashes().filter(c=>c.data.active!==false).flatMap(c=>cashSummary(c,m).teams.filter(t=>t.left<0).map(t=>`${c.data.name}${(c.data.teams||[]).length>1?' · '+t.name:''}`));
+// O painel e o resumo diário usam as mesmas pendências e os mesmos destinos.
+function homeData(){
+ const d=today(),all=allToday(),todayTasks=all.filter(t=>!t.overdue);
+ const adminReady=typeof admOf==='function'&&!admError;
+ return {
+  d,m:d.slice(0,7),clean:stats(todayTasks),late:all.filter(t=>t.overdue&&!resolved(t)),
+  justified:all.filter(t=>rec(t).status==='justified'),adminReady,
+  stock:typeof homeStockSummary==='function'?homeStockSummary():null
+ };
+}
+function homeInbox({d,m,late,justified,adminReady,stock}=homeData()){
+ const items=[],add=(tone,area,ic,title,detail,action,value='')=>items.push({tone,area,ic,title,detail,action,value});
+ const pend=pendingPeople();
+ if(pend.length)add('warn','Pessoas','users',`${plural(pend.length,'cadastro aguardando','cadastros aguardando')} aprovação`,pend.slice(0,3).map(u=>u.name).join(' · '),'g-asgs');
+ if(!countsError){
+  const fixes=pendingFixes(),z=zeroItems();
+  if(fixes.length)add('warn','Salão','edit',`${plural(fixes.length,'correção de contagem','correções de contagem')} para aprovar`,fixes.slice(0,2).map(c=>`${shiftLabel(c.shift)} · ${shortDate(c.date)} · ${shortName(c.correction.waiter_name)}`).join(' · '),'g-fixes');
+  if(z.items.length)add(z.c.date===d?'late':'warn','Salão · Freezer e armários','cloche',`${plural(z.items.length,'item zerado','itens zerados')} no freezer e nos armários`,`${shiftLabel(z.c.shift)} · ${shortDate(z.c.date)} · ${z.items.slice(0,3).join(' · ')}`,'g-counts',z.c.date);
+  if(SHIFTS.some(([k])=>k==='DIA')&&spHour()>=15&&!countOf(d,'DIA')){
+   const p=progressOf(d,'DIA');
+   add('late','Salão · Freezer e armários','cloche','Conferência do dia ainda não enviada',p?`${shortName(p.waiter_name)} está contando`:'Conferência ainda não iniciada','g-counts',d);
+  }
+ }
+ if(late.length)add('late','Limpeza','spray',plural(late.length,'tarefa de limpeza atrasada','tarefas de limpeza atrasadas'),[...new Set(late.map(t=>t.title))].slice(0,3).join(' · '),'home-late-cleaning');
+ if(justified.length)add('info','Limpeza','note',`${plural(justified.length,'tarefa justificada','tarefas justificadas')} hoje`,justified.slice(0,2).map(t=>t.title).join(' · '),'justified-today');
+ if(adminReady){
+  const old=admOf('contrato').filter(c=>!c.data.audit&&c.data.dataVenda&&c.data.dataVenda<=addDays(d,-2));
   const ne=newContractErrors(),nr=ne.filter(c=>contractLevel(c)==='grave').length,ny=ne.length-nr;
-  if(ne.length)add(nr?'late':'warn','Administrativo · Contratos','file',`${plural(ne.length,'erro novo de contrato','erros novos de contrato')}`,[nr?plural(nr,'vermelho','vermelhos'):'',ny?plural(ny,'amarelo','amarelos'):''].filter(Boolean).join(' e ')+' · '+ne.slice(0,2).map(c=>c.data.cliente).join(', '),'adm-go-red');
-  if(old.length)add('warn','Administrativo · Contratos','file',`${plural(old.length,'contrato sem auditoria','contratos sem auditoria')} há mais de 2 dias`,old.slice(0,3).map(c=>c.data.cliente).join(' · '),'o-contracts');
-  if(oo.length)add('warn','Administrativo','truck',`${plural(oo.length,'pedido com pendência','pedidos com pendência')}`,oo.map(o=>o.data.issues).join(' · ').slice(0,90),'o-orders');
-  const nt=newTickets();if(nt.length)add('info','Administrativo · Chamados','ticket',`${plural(nt.length,'chamado novo','chamados novos')}`,nt.slice(0,2).map(x=>`#${String(x.data.number).replace(/^#/,'')} ${x.data.description||''}`.slice(0,60)).join(' · '),'o-tickets');
-  const pl=pontualLate(),lt=al.length+pl.length;if(lt)add('warn','Administrativo','tasks',`${plural(lt,'tarefa do administrativo atrasada','tarefas do administrativo atrasadas')}`,[...new Set([...al.map(x=>x.t.data.title),...pl.map(t=>t.data.title)])].slice(0,2).join(' · '),'o-tasks');
-  if(neg.length)add('late','Caixas','wallet','Saldo negativo no caixa',neg.join(' · '),'o-cash');
-  {const rep=cashes().filter(c=>c.data.active!==false).map(c=>({c,s:cashSummary(c,m)})).filter(x=>x.s.due>0);if(rep.length)add('info','Administrativo · Caixas','wallet',rep.length===1?`Repor ${brl(rep[0].s.due)} no ${rep[0].c.data.name}`:`${rep.length} caixas para repor`,rep.map(x=>`${x.c.data.name}: falta ${brl(x.s.due)}`).join(' · '),'o-cash')}
-  const up=unpaidPays();if(up.length)add('warn','Administrativo · Caixas','wallet',`${plural(up.length,'pagamento aguardando','pagamentos aguardando')} a sua transferência`,`${brl(up.reduce((a,p)=>a+Number(p.data.value||0),0))} · ${up.slice(0,2).map(p=>p.data.recipient).join(', ')}`,'o-cash')}
- return items}
-function homeAttention(items,incomplete){
- const rank={late:0,warn:1,info:2};
- const ordered=[...items].sort((a,b)=>(rank[a.tone]??3)-(rank[b.tone]??3));
- const row=x=>`<button class="inbox-item ${x.tone}" data-action="${x.action}"><span class="inbox-ic">${icon(x.ic)}</span><span class="grow"><small>${esc(x.area)}</small><strong>${esc(x.title)}</strong>${x.detail?`<span>${esc(x.detail)}</span>`:''}</span>${icon('chevron','chevron')}</button>`;
- const list=rows=>`<div class="inbox-list">${rows.map(row).join('')}</div>`;
- const visible=ordered.slice(0,4),rest=ordered.slice(4);
- const empty=incomplete?'Nenhuma ação identificada nos dados disponíveis.':'Nenhuma ação pendente agora.';
- return `<section class="inbox home-attention" aria-labelledby="home-attention-title">
-  <div class="section-title"><h2 id="home-attention-title">Precisa de você</h2>${ordered.length?`<small>${plural(ordered.length,'aviso','avisos')}</small>`:''}</div>
-  ${incomplete?`<p class="notice warn home-partial">${icon('info')}<span>O resumo está incompleto. Há dados indisponíveis.</span></p>`:''}
-  ${visible.length?list(visible):`<div class="inbox-empty${incomplete?' partial':''}">${icon(incomplete?'info':'check')}<strong>${empty}</strong></div>`}
-  ${rest.length?`<details class="home-more"><summary>Mais ${plural(rest.length,'aviso','avisos')}</summary>${list(rest)}</details>`:''}
+  if(ne.length){
+   const latest=ne.filter(c=>!nr||contractLevel(c)==='grave').map(c=>String(c.data.dataVenda||d)).sort().at(-1);
+   add(nr?'late':'warn','Contratos','file',plural(ne.length,'erro novo de contrato','erros novos de contrato'),[nr?plural(nr,'vermelho','vermelhos'):'',ny?plural(ny,'amarelo','amarelos'):'',...ne.slice(0,2).map(c=>c.data.cliente)].filter(Boolean).join(' · '),'adm-go-red',latest.slice(0,7));
+  }
+  if(old.length){
+   const oldest=old.reduce((a,b)=>a.data.dataVenda<b.data.dataVenda?a:b);
+   add('warn','Contratos','file',`${plural(old.length,'contrato sem auditoria','contratos sem auditoria')} há 2 dias ou mais`,old.slice(0,3).map(c=>c.data.cliente).join(' · '),'adm-home-audit',oldest.data.dataVenda.slice(0,7));
+  }
+  const oo=openOrders(),nt=newTickets(),al=lateTasks(),pl=pontualLate(),lt=al.length+pl.length;
+  if(oo.length)add('warn','Pedidos','truck',plural(oo.length,'pedido com pendência','pedidos com pendência'),oo.slice(0,2).map(o=>o.data.supplier||o.data.issues).filter(Boolean).join(' · '),'adm-home-orders',oo.map(orderMonth).filter(Boolean).sort().at(-1)||m);
+  if(nt.length)add('info','Chamados','ticket',plural(nt.length,'chamado novo','chamados novos'),nt.slice(0,2).map(x=>`#${String(x.data.number).replace(/^#/,'')} ${x.data.description||''}`).join(' · '),'o-tickets');
+  if(lt)add('warn','Cronograma','tasks',plural(lt,'tarefa do administrativo atrasada','tarefas do administrativo atrasadas'),[...new Set([...al.map(x=>x.t.data.title),...pl.map(t=>t.data.title)])].slice(0,2).join(' · '),'o-tasks');
+  const cash=cashes().filter(c=>c.data.active!==false).map(c=>({id:c.id,name:c.data.name,summary:cashSummary(c,m)}));
+  const neg=cash.flatMap(c=>c.summary.teams.filter(t=>t.left<0).map(t=>`${c.name}${c.summary.teams.length>1?' · '+t.name:''}`));
+  if(neg.length)add('late','Caixas','wallet','Saldo negativo no caixa',neg.join(' · '),'adm-home-cash',cash.find(c=>c.summary.teams.some(t=>t.left<0)).id+'|'+m);
+  const rep=cash.filter(c=>c.summary.due>0&&c.summary.teams.every(t=>t.left>=0));
+  if(rep.length)add('info','Caixas','wallet',rep.length===1?`Repor ${brl(rep[0].summary.due)} no ${rep[0].name}`:`${rep.length} caixas para repor`,rep.map(c=>`${c.name}: falta ${brl(c.summary.due)}`).join(' · '),'adm-home-cash',rep[0].id+'|'+m);
+  const up=unpaidPays().sort((a,b)=>String(a.data.date||'').localeCompare(String(b.data.date||'')));
+  if(up.length)add('warn','Caixas','wallet',`${plural(up.length,'pagamento aguardando','pagamentos aguardando')} a sua transferência`,`${brl(up.reduce((a,p)=>a+Number(p.data.value||0),0))} · ${up.slice(0,2).map(p=>p.data.recipient).join(', ')}`,'adm-home-cash',(up[0].data.caixa||'')+'|'+(payMonth(up[0])||m));
+ }
+ if(stock?.alert)items.push(stock.alert);
+ return items;
+}
+function homeAttention(items,unavailable){
+ const rank={late:0,warn:1,info:2},label={late:'Urgente',warn:'Atenção',info:'Informativo'};
+ const ordered=[...items].sort((a,b)=>rank[a.tone]-rank[b.tone]);
+ const row=x=>`<li><button class="control-alert ${x.tone}" data-action="${esc(x.action)}" ${x.value?`data-v="${esc(x.value)}"`:''}><span class="control-icon">${icon(x.ic)}</span><span class="control-alert-copy"><small>${esc(x.area)} <span>· ${label[x.tone]}</span></small><strong>${esc(x.title)}</strong>${x.detail?`<span class="control-alert-detail">${esc(x.detail)}</span>`:''}</span>${icon('chevron','control-arrow')}</button></li>`;
+ const list=rows=>`<ul class="control-alerts">${rows.map(row).join('')}</ul>`;
+ const visible=ordered.slice(0,3),rest=ordered.slice(3);
+ return `<section class="control-section" aria-labelledby="control-attention-title">
+  <div class="control-section-head"><h2 id="control-attention-title">Precisa de atenção</h2>${ordered.length?`<span>${plural(ordered.length,'aviso','avisos')}</span>`:''}</div>
+  ${unavailable.length?`<p class="control-unavailable" role="status">${icon('info')}<span>Dados indisponíveis em ${esc(listJoin(unavailable))}.</span></p>`:''}
+  ${visible.length?list(visible):`<div class="control-clear">${icon(unavailable.length?'info':'check')}<strong>${unavailable.length?'Sem alertas nos dados disponíveis':'Nenhuma pendência agora'}</strong></div>`}
+  ${rest.length?`<details class="control-more" ${view.controlMore?'open':''}><summary data-action="home-more">Mais ${plural(rest.length,'aviso','avisos')}</summary>${list(rest)}</details>`:''}
  </section>`;
 }
-function gHome(){const all=allToday(),s=stats(all),n=s.total-s.pending,pc=s.total?Math.round(n/s.total*100):0,d=today(),items=homeInbox(),hasAdm=typeof admOf==='function';
- const sent=SHIFTS.map(([k])=>k).filter(k=>countOf(d,k)),dropCard=()=>{const c=countOf(d,'NOITE')||countOf(d,'DIA'),prev=c&&prevCount(c);if(!c||!prev)return '';const x=countItems().map(n=>({n,v:qtyOf(c,n)!=null&&qtyOf(prev,n)!=null?qtyOf(c,n)-qtyOf(prev,n):null})).filter(x=>x.v<0).sort((a,b)=>a.v-b.v)[0];return x?`<span class="area-line">Maior queda: <b>${esc(x.n)}</b> ${varPill(x.v)}</span>`:''};
- const m=d.slice(0,7),cs=hasAdm?admOf('contrato').filter(c=>String(c.data.dataVenda||'').slice(0,7)===m):[],lv=k=>cs.filter(c=>contractLevel(c)===k).length,aud=cs.filter(c=>c.data.audit).length;
- const at=hasAdm?tasksOn(d):[],atDone=at.filter(t=>doneOf(t.id,d)).length;
- const card=(act,ic,area,big,sub,lines,wide)=>`<button class="area-card${wide?' wide':''}" data-action="${act}"><span class="area-top">${icon(ic)}${area}${icon('chevron','chevron')}</span><strong class="area-big">${big}</strong><span class="area-sub">${sub}</span>${lines}</button>`;
- return `<header class="home-welcome">
-  <p class="eyebrow">${esc(longDate(d))}</p><h1>${greet(me().name)}</h1>
- </header>
- <div class="home-overview">
- ${homeAttention(items,Boolean(countsError||(hasAdm&&admError)||(typeof stError!=='undefined'&&stError)))}
- <section class="home-areas" aria-labelledby="home-areas-title">
- <div class="section-title"><h2 id="home-areas-title">Acompanhamento</h2></div>
- <div class="area-grid">
-  ${card('g-records','spray','Limpeza',s.total?`${pc}<small>%</small>`:'—',s.total?`${n} de ${plural(s.total,'tarefa','tarefas')} hoje`:'Sem tarefas programadas hoje',s.total?`<span class="dash-bar"><i style="width:${pc}%"></i></span>`:'')}
-  ${card('g-counts','cloche','Salão',`${sent.length}<small>/${SHIFTS.length}</small>`,SHIFTS.length<2?'balanço de hoje':'balanços de hoje',SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `<span class="area-line ${c?'ok':''}">${icon(c?'check':'clock')}<b>${shiftLabel(k)}</b> ${c?`${esc(teamNames(c))} · ${countTime(c)}`:p?`${esc(shortName(p.waiter_name))} contando`:'pendente'}</span>`}).join('')+dropCard())}
-  ${hasAdm?(()=>{const late=lateTasks().length+pontualLate().length,ns=NOTE_TYPES.map(([t])=>noteSummary(t,m)),np=ns.reduce((a,x)=>a+x.pend+x.prob,0),nl=ns.reduce((a,x)=>a+x.launched,0),nd=ns.reduce((a,x)=>a+x.due,0),oo=openOrders().length,cx=cashes().filter(c=>c.data.active!==false),r=(act,ic,l,v,cls='')=>`<button class="adm-line ${cls}" data-action="${act}">${icon(ic)}<span>${l}</span><b>${v}</b></button>`;
-  return `<div class="area-card wide adm-card"><button class="area-top" data-action="o-hub">${icon('briefcase')}Administrativo${icon('chevron','chevron')}</button><div class="adm-lines">
-  ${r('o-tasks','tasks','Tarefas feitas hoje',`${atDone}/${at.length}${late?` · <span class="late-text">${late} ${late===1?'atrasada':'atrasadas'}</span>`:''}`)}
-  ${r('o-contracts','file','Contratos do mês',`<span class="lv-inline">${levelDot('grave')}${lv('grave')} ${levelDot('medio')}${lv('medio')} ${levelDot('ok')}${lv('ok')}</span> · ${aud}/${cs.length} auditados`)}
-  ${r('o-notes','receipt','Notas fiscais',`${np?`<span class="late-text">${np} ${np===1?'pendente':'pendentes'}</span> · `:''}${nl}/${nd} lançadas`,np?'warn':'')}
-  ${r('o-orders','truck','Pedidos com pendência',`${oo}`,oo?'warn':'')}
-  ${r('o-tickets','ticket','Chamados em aberto',`${ticketsOpen().length}`)}
-  ${cx.length?cx.map(c=>{const sm=cashSummary(c,m);return r('o-cash','wallet',esc(c.data.name),`saldo ${brl(sm.left)}`,sm.left<0?'warn':'')}).join(''):r('o-cash','wallet','Caixas','nenhum configurado')}
-  </div></div>`})():''}
- </div></section></div>`}
+function homeMetric(action,ic,title,number,caption,details='',value=''){
+ return `<button class="control-metric" data-action="${action}" ${value?`data-v="${esc(value)}"`:''}>
+  <span class="control-metric-title"><span class="control-icon">${icon(ic)}</span><b>${title}</b>${icon('chevron','control-arrow')}</span>
+  <strong class="control-number">${number}</strong><span class="control-caption">${caption}</span>${details}
+ </button>`;
+}
+function homeBarMetric(d){
+ if(countsError)return homeMetric('g-counts','cloche','Salão','—','Conferências indisponíveis','',d);
+ const sent=SHIFTS.filter(([shift])=>countOf(d,shift)).length;
+ const rows=SHIFTS.map(([shift,label])=>{
+  const c=countOf(d,shift),p=progressOf(d,shift);
+  return `<span class="control-shift ${c?'ok':''}">${icon(c?'check':'clock')}<b>${esc(label)}</b><span>${c?`Enviada às ${esc(countTime(c))}`:p?`${esc(shortName(p.waiter_name))} conferindo`:'Aguardando'}</span></span>`;
+ }).join('');
+ const last=countOf(d,'NOITE')||countOf(d,'DIA'),prev=last&&prevCount(last);
+ const drops=prev?countItems().map(name=>({name,now:qtyOf(last,name),before:qtyOf(prev,name)})).filter(row=>row.now!=null&&row.before!=null&&row.now<row.before):[];
+ const drop=drops.sort((a,b)=>(a.now-a.before)-(b.now-b.before))[0];
+ return homeMetric('g-counts','cloche','Salão',`${sent}<small>/${SHIFTS.length}</small>`,'Conferências do freezer e dos armários',rows+(drop?`<span class="control-caption">Maior queda: <b>${esc(drop.name)}</b> ${varPill(drop.now-drop.before)}</span>`:''),d);
+}
+function homeAdminLinks(m){
+ const contracts=contractsOf(m),audited=contracts.filter(c=>c.data.audit),grave=audited.filter(c=>contractLevel(c)==='grave').length,medio=audited.filter(c=>contractLevel(c)==='medio').length;
+ const notes=NOTE_TYPES.map(([type])=>noteSummary(type,m)).reduce((a,n)=>({launched:a.launched+n.launched,due:a.due+n.due,pending:a.pending+n.pend+n.prob}),{launched:0,due:0,pending:0});
+ const cash=cashes().filter(c=>c.data.active!==false),orders=openOrders().length,tickets=ticketsOpen().length,pays=unpaidPays().length;
+ const rows=[
+  ['adm-home-contracts','file','Contratos',contracts.length?`${audited.length} de ${contracts.length} auditados · ${[grave?plural(grave,'vermelho','vermelhos'):'',medio?plural(medio,'amarelo','amarelos'):''].filter(Boolean).join(' · ')||'sem erros sinalizados'}`:'Sem contratos neste mês'],
+  ['adm-home-notes','receipt','Notas fiscais',notes.due?`${notes.launched} de ${notes.due} lançadas${notes.pending?' · '+plural(notes.pending,'pendente','pendentes'):''}`:'Sem notas previstas neste mês'],
+  ['o-orders','truck','Pedidos',orders?plural(orders,'pedido com pendência','pedidos com pendência'):'Sem pedidos com pendência'],
+  ['adm-home-tickets','ticket','Chamados',tickets?plural(tickets,'chamado em aberto','chamados em aberto'):'Sem chamados em aberto'],
+  ['o-cash','wallet','Caixas',pays?plural(pays,'pagamento a transferir','pagamentos a transferir'):cash.length?plural(cash.length,'caixa ativo','caixas ativos'):'Nenhum caixa configurado']
+ ];
+ return `<section class="control-section control-admin" aria-labelledby="control-admin-title"><div class="control-section-head"><h2 id="control-admin-title">Administrativo</h2><button class="control-link" data-action="o-hub">Abrir painel ${icon('chevron')}</button></div>
+ <div class="control-admin-grid">${rows.map(([action,ic,title,detail])=>`<button class="control-module" data-action="${action}"><span class="control-icon">${icon(ic)}</span><span><strong>${title}</strong><small>${esc(detail)}</small></span>${icon('chevron','control-arrow')}</button>`).join('')}</div></section>`;
+}
+function gHome(){
+ const data=homeData(),{d,m,clean,late,adminReady,stock}=data,items=homeInbox(data);
+ const unavailable=[countsError?'Salão':'',!adminReady?'Administrativo':'',stock?.error?'Estoque':''].filter(Boolean);
+ const tasks=adminReady?tasksOn(d):[],done=tasks.filter(t=>doneOf(t.id,d)).length;
+ const bar=(n,total,label)=>total?`<span class="control-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${n}" aria-label="${label}"><i style="width:${n/total*100}%"></i></span>`:'';
+ const cleanDetail=[clean.pending?plural(clean.pending,'pendente','pendentes'):'',clean.justified?plural(clean.justified,'justificada','justificadas'):'',late.length?plural(late.length,'atraso anterior','atrasos anteriores'):''].filter(Boolean).join(' · ');
+ return `<div class="control">
+  <header class="control-header"><div><p>${greet(me().name)}</p><h1>Controle da operação</h1></div><time datetime="${d}">${icon('calendar')}${esc(longDate(d).replace(/^./,c=>c.toUpperCase()))}</time></header>
+  <div class="control-overview">
+   ${homeAttention(items,unavailable)}
+   <section class="control-section" aria-labelledby="control-today-title"><div class="control-section-head"><h2 id="control-today-title">Resumo por área</h2></div><div class="control-metrics">
+    ${homeMetric('g-records','spray','Limpeza',clean.total?`${clean.done}<small>/${clean.total}</small>`:'—',clean.total?'Tarefas concluídas hoje':'Sem tarefas programadas hoje',bar(clean.done,clean.total,'Conclusões da limpeza')+(cleanDetail?`<span class="control-caption">${cleanDetail}</span>`:''))}
+    ${homeBarMetric(d)}
+    ${homeMetric('o-tasks','tasks','Cronograma',tasks.length?`${done}<small>/${tasks.length}</small>`:'—',!adminReady?'Cronograma indisponível':tasks.length?'Tarefas concluídas hoje':'Sem tarefas para hoje',bar(done,tasks.length,'Conclusões do cronograma'))}
+    ${stock?homeMetric('o-stock','box','Estoque',stock.loaded&&!stock.error?String(stock.critical):'—',stock.error?'Saldo indisponível':!stock.loaded?'Carregando o estoque…':!stock.total?'Nenhum item cadastrado':stock.critical?'Itens zerados ou com menos de 7 dias de saldo':'Sem itens críticos',stock.review?`<span class="control-caption">${plural(stock.review,'saldo a conferir','saldos a conferir')}</span>`:''):''}
+   </div></section>
+  </div>
+  ${adminReady?homeAdminLinks(m):''}
+ </div>`;
+}
 const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function gRooms(){const q=norm(view.query).trim(),hit=t=>norm(`${t.title} ${t.instructions} ${t.materials}`).includes(q),found=q?db.tasks.filter(hit).sort(byName):[],rooms=db.rooms.filter(r=>!q||norm(r.name).includes(q)||found.some(t=>t.roomId===r.id)).sort(byName);
  return sectorTabs('limpeza')+''+pageHead('Limpeza','Cômodos','O que fazer em cada cômodo. Depois, coloque as tarefas nas listas.',headBtn('new-room','Novo cômodo'))+`<div class="search">${icon('search')}<input id="room-search" type="search" value="${esc(view.query)}" placeholder="Buscar cômodo ou tarefa" aria-label="Buscar cômodo ou tarefa"></div>
@@ -489,7 +546,7 @@ function dayPanel(u){const d=view.calDay||today(),picked=d<=today()&&assumedList
  const plan=plannedFor(u,d);return `${head}<small>Previsto</small></div>${d===today()?`<p class="micro">${esc(firstName(u.name))} ainda não escolheu a lista de hoje.</p>`:''}${plan.length?(plan.length>1||asgLists(u).length>1?plan.map(({l,tasks})=>`<details class="plan-fold"><summary>${icon('clipboard')}<span class="grow"><strong>Se assumir “${esc(l.name)}”</strong><small>${plural(tasks.length,'tarefa','tarefas')} · ${plural(new Set(tasks.map(t=>t.local)).size,'cômodo','cômodos')}</small></span>${icon('chevron','chevron')}</summary>${tasks.map(plannedRow).join('')}</details>`).join(''):plan.map(({l,tasks})=>`<p class="plan-list">${icon('clipboard')}“${esc(l.name)}” · ${plural(tasks.length,'tarefa','tarefas')}</p>${tasks.map(plannedRow).join('')}`).join('')):`<div class="empty">${icon('sparkles')}Nada previsto nas listas dela para este dia.</div>`}`}
 function gAsg(){const u=userById(view.asg);if(!u)return backLabel('ASG')+'<p>ASG não encontrada.</p>';const ls=asgLists(u);return `${backLabel('ASG')}<p class="eyebrow">${u.active?'ASG':'ASG INATIVA'}</p><h1>${esc(u.name)}</h1><p class="subtitle">${esc(u.email)} · pode assumir ${plural(ls.length,'lista','listas')}</p>${calendar(u)}<div id="day-panel">${dayPanel(u)}</div><div class="section-title"><h2>Listas liberadas</h2><small>${ls.length}</small></div>${ls.length?ls.map(listCard).join(''):`<div class="empty">${icon('clipboard')}Nenhuma lista liberada. Sem lista, ela não tem o que assumir ao entrar.</div>`}<div class="space"></div><button class="button" data-action="pick-lists-for" data-id="${esc(u.id)}">${icon('clipboard')}Listas que ela pode assumir</button><button class="button outline" data-action="edit-asg" data-id="${esc(u.id)}">${icon('edit')}Editar cadastro</button>`}
 function managerTaskRow(t){const r=rec(t);return `<button class="tile task-row" data-action="view-record" data-key="${esc(t.key)}" data-list="${esc(t.listId)}" data-date="${esc(t.date)}"><span class="status-icon ${r.status}">${r.status==='done'?icon('check'):r.status==='justified'?icon('note'):''}</span><span class="grow"><h3>${esc(t.title)}</h3><span class="muted">${esc(t.local)}${t.overdue?` · atraso de ${shortDate(t.previousDate)}`:''}</span><span class="chip-row">${statusChip(t)}${r.status==='done'&&r.photoExpired?`<span class="chip">${icon('camera')}Foto apagada</span>`:''}${r.status==='done'&&r.photo?`<span class="chip photo-chip" data-action="view-photo" data-key="${esc(t.key)}" role="button" tabindex="0" aria-label="Ver foto">${icon('camera')}Ver foto</span>`:''}</span>${r.status==='justified'?`<span class="meta">${esc(r.byName||'')} · ${esc(r.reason)}</span>`:r.at?`<span class="meta">${esc(r.byName||'')} · ${timeOf(r.at)}</span>`:''}</span>${icon('chevron','chevron')}</button>`}
-function gRecords(){const date=view.date||today(),lists=listsForDate(date).filter(l=>view.listFilter==='all'||l.id===view.listFilter).sort(byName),rows=lists.flatMap(l=>tasksForList(l,date,takersOf(l.id,date)[0]?.id||null)),f=rows.filter(t=>{const st=rec(t).status;return view.status==='all'||st===view.status||(view.status==='pending'&&!resolved(t))}),s=stats(rows);return sectorTabs('limpeza','registros')+pageHead('Limpeza','Registros do dia','Fotos, justificativas e pendências por dia e por lista.')+`<div class="catalog-controls"><input id="records-date" type="date" value="${esc(date)}" max="${today()}" aria-label="Data"><select id="records-list" aria-label="Lista"><option value="all">Todas as listas</option>${listsForDate(date).slice().sort(byName).map(l=>`<option value="${esc(l.id)}" ${view.listFilter===l.id?'selected':''}>${esc(l.name)}</option>`).join('')}</select></div><div class="tabs">${[['all',`Todas (${s.total})`],['done',`Concluídas (${s.done})`],['justified',`Justificadas (${s.justified})`],['pending',`${date<today()?'Sem registro':'Pendentes'} (${s.pending})`]].map(([k,l])=>`<button data-action="records-status" data-status="${k}" class="${view.status===k?'active':''}">${l}</button>`).join('')}</div>${f.length?lists.map(l=>{const mine=f.filter(t=>t.listId===l.id);if(!mine.length)return '';const who=takersOf(l.id,date);return `<div class="section-title"><h2>${esc(l.name)}</h2><small>${who.length?esc(who.map(u=>firstName(u.name)+(closedFor(u.id,date)?' ✓':'')).join(', ')):'Ninguém assumiu'}</small></div>${mine.map(managerTaskRow).join('')}`}).join(''):`<div class="empty">${icon('calendar')}Nenhuma tarefa neste filtro para ${shortDate(date)}.</div>`}`}
+function gRecords(){const date=view.date||today(),lists=listsForDate(date).filter(l=>view.listFilter==='all'||l.id===view.listFilter).sort(byName),rows=lists.flatMap(l=>tasksForList(l,date,takersOf(l.id,date)[0]?.id||null)),f=rows.filter(t=>{const st=rec(t).status;return view.status==='all'||st===view.status||(view.status==='pending'&&!resolved(t))||(view.status==='overdue'&&t.overdue&&!resolved(t))}),s=stats(rows),late=rows.filter(t=>t.overdue&&!resolved(t)).length;return sectorTabs('limpeza','registros')+pageHead('Limpeza','Registros do dia','Fotos, justificativas e pendências por dia e por lista.')+`<div class="catalog-controls"><input id="records-date" type="date" value="${esc(date)}" max="${today()}" aria-label="Data"><select id="records-list" aria-label="Lista"><option value="all">Todas as listas</option>${listsForDate(date).slice().sort(byName).map(l=>`<option value="${esc(l.id)}" ${view.listFilter===l.id?'selected':''}>${esc(l.name)}</option>`).join('')}</select></div><div class="tabs">${[['all',`Todas (${s.total})`],['done',`Concluídas (${s.done})`],['justified',`Justificadas (${s.justified})`],['pending',`${date<today()?'Sem registro':'Pendentes'} (${s.pending})`],...(late||view.status==='overdue'?[['overdue',`Atrasadas (${late})`]]:[])].map(([k,l])=>`<button data-action="records-status" data-status="${k}" class="${view.status===k?'active':''}">${l}</button>`).join('')}</div>${f.length?lists.map(l=>{const mine=f.filter(t=>t.listId===l.id);if(!mine.length)return '';const who=takersOf(l.id,date);return `<div class="section-title"><h2>${esc(l.name)}</h2><small>${who.length?esc(who.map(u=>firstName(u.name)+(closedFor(u.id,date)?' ✓':'')).join(', ')):'Ninguém assumiu'}</small></div>${mine.map(managerTaskRow).join('')}`}).join(''):`<div class="empty">${icon('calendar')}Nenhuma tarefa neste filtro para ${shortDate(date)}.</div>`}`}
 
 // Campos de repetição, usados na tarefa (frequência sugerida, sem datas) e no item da lista (com datas).
 function repeatBox(r,start,end,withDates=true){const every=Math.max(1,Number(r.every)||1);return `<label class="field"><span>Repetição</span><select class="repeat-type" name="repeatType">${[['once','Não repetir (uma vez só)'],['daily','Repetir por dias'],['weekly','Repetir em dias da semana'],['monthly','Repetir todo mês']].map(([v,l])=>`<option value="${v}" ${r.type===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -732,8 +789,8 @@ function sideNav(){
  };
  return `<nav class="side-nav" aria-label="Menu"><div class="side-brand"><img src="${esc(BRAND.logo)}" alt="${esc(operationName)}"><span>${isManager()?'Gestão':isOffice()?'Administrativo':isWaiter()?'Conferência do Bar':'Rotinas de limpeza'}</span></div>${groups.map(section).join('')}<button class="side-user${view.page==='profile'?' active':''}" data-action="profile"><span class="avatar">${esc(u.name.slice(0,1).toUpperCase())}</span><span><strong>${esc(u.name)}</strong><small>${roleName} · Perfil</small></span></button></nav>`;
 }
-function topBar(){const [area,title]=PAGE_META[view.page]||['',''],back=!ROOTS.includes(view.page),m=isManager(),just=m?todayJustified().length:0,late=!m&&!isWaiter()&&!isOffice()?overdue().length:0;
- return `<div class="top-bar">${back?`<button class="top-back" data-action="back">${icon('back')}Voltar</button>`:''}<div class="crumbs">${area?`<span>${area}</span>${icon('chevron')}`:''}<strong>${title}</strong></div><div class="top-right"><span class="top-date">${icon('calendar')}${esc(longDate(today()).replace(/^./,c=>c.toUpperCase()))}</span>${m&&just?`<button class="top-pill warn" data-action="justified-today">${icon('note')}${plural(just,'justificativa','justificativas')} hoje</button>`:''}${late?`<button class="top-pill warn" data-action="overdue">${icon('clock')}${plural(late,'atrasada','atrasadas')}</button>`:''}</div></div>`}
+function topBar(){const [area,title]=PAGE_META[view.page]||['',''],back=!ROOTS.includes(view.page),m=isManager(),control=m&&view.page==='g-home',just=m&&!control?todayJustified().length:0,late=!m&&!isWaiter()&&!isOffice()?overdue().length:0;
+ return `<div class="top-bar">${back?`<button class="top-back" data-action="back">${icon('back')}Voltar</button>`:''}<div class="crumbs">${area?`<span>${area}</span>${icon('chevron')}`:''}<strong>${title}</strong></div><div class="top-right">${control?'':`<span class="top-date">${icon('calendar')}${esc(longDate(today()).replace(/^./,c=>c.toUpperCase()))}</span>`}${m&&just?`<button class="top-pill warn" data-action="justified-today">${icon('note')}${plural(just,'justificativa','justificativas')} hoje</button>`:''}${late?`<button class="top-pill warn" data-action="overdue">${icon('clock')}${plural(late,'atrasada','atrasadas')}</button>`:''}</div></div>`}
 /* ---------- Passo a passo inicial (ASG e garçom) ---------- */
 const TOURS={
  asg:[['spray','Bem-vinda à GAV!','Aqui você vê as tarefas de limpeza do seu dia, do jeito que a gestão organizou.'],
@@ -826,7 +883,7 @@ async function createList(name){const l={id:uid('lst'),name,asgIds:[],items:[],c
 
 document.addEventListener('click',async e=>{if(saving)return;const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,l=listById(view.list);if(a.startsWith('o-')||a.startsWith('adm-')){await admAction(a,b,e);return}if(a==='profile'&&isWaiter()&&document.getElementById('count-form')?.dataset.dirty==='1'){confirmDialog('Sair sem enviar a contagem?','Os números ficam guardados neste celular, mas a gestão só recebe depois que você conferir e enviar.','Sair mesmo assim',()=>{closeModal();navigate('profile')});return}
  if(a==='home')navigate('home');else if(a==='history')navigate('history');else if(a==='profile')navigate('profile');else if(a==='back')back();else if(a==='task-back')taskBack();else if(a==='local')navigate('local',{local:b.dataset.local,filter:'all'});else if(a==='task')navigate('detail',{task:b.dataset.key});else if(a==='overdue')navigate('overdue');else if(a==='filter'){view.filter=b.dataset.filter;render()}
- else if(['g-home','g-rooms','g-lists','g-asgs'].includes(a))navigate(a,{query:'',from:null});else if(a==='choose')navigate('choose');else if(a==='g-records')navigate('g-records',{date:today(),status:'all'});else if(a==='justified-today')navigate('g-records',{date:today(),status:'justified',listFilter:'all'});else if(a==='records-status'){view.status=b.dataset.status;render()}
+ else if(['g-home','g-rooms','g-lists','g-asgs'].includes(a))navigate(a,{query:'',from:null});else if(a==='choose')navigate('choose');else if(a==='g-records')navigate('g-records',{date:today(),status:'all',listFilter:'all'});else if(a==='home-late-cleaning')navigate('g-records',{date:today(),status:'overdue',listFilter:'all'});else if(a==='home-more')view.controlMore=!b.parentElement.open;else if(a==='justified-today')navigate('g-records',{date:today(),status:'justified',listFilter:'all'});else if(a==='records-status'){view.status=b.dataset.status;render()}
  else if(a==='toggle-list-asg'){if(!l)return;const id=b.dataset.id,u=userById(id);l.asgIds||=[];const on=l.asgIds.includes(id);l.asgIds=on?l.asgIds.filter(x=>x!==id):[...l.asgIds,id];if(!await persist())return;render();toast(on?`${firstName(u.name)} não pode mais assumir “${l.name}”.`:`${firstName(u.name)} pode assumir “${l.name}”.`)}
  else if(a==='remove-list-asg'){if(!l)return;const u=userById(b.dataset.id);l.asgIds=(l.asgIds||[]).filter(x=>x!==u.id);if(!await persist())return;render();toast(`${firstName(u.name)} não pode mais assumir “${l.name}”.`)}
  else if(a==='select-room'){const inList=new Set(liveItems(l).map(i=>i.taskId)),open=db.tasks.filter(t=>t.roomId===b.dataset.id&&!inList.has(t.id)),all=open.every(t=>selected.has(t.id));open.forEach(t=>all?selected.delete(t.id):selected.add(t.id));render()}
@@ -852,7 +909,7 @@ document.addEventListener('click',async e=>{if(saving)return;const b=e.target.cl
  else if(a==='w-home')navigate('w-home');else if(a==='tour-go')showTour(Number(b.dataset.i));else if(a==='tour-end')endTour();else if(a==='tour-start')showTour(0);else if(a==='w-shift'){const go=()=>{view.shift=b.dataset.shift;view.editing=null;render();window.scrollTo({top:0,behavior:'instant'})},d0=today();if(b.dataset.shift==='NOITE'&&(isWaiter()||isOffice())&&!countOf(d0,'DIA')&&!countOf(d0,'NOITE')&&!progressOf(d0,'NOITE')&&view.shift!=='NOITE'){confirmDialog('A contagem do dia ainda não foi feita','Você vai fazer a contagem da NOITE mesmo? Se for a contagem do turno do dia, volte e escolha Dia.','Sim, é a da noite',async()=>{view.nightOk=d0;closeModal();go()});return}go()}else if(a==='w-edit'){view.editing=view.shift||defaultShift();render()}else if(a==='c-shift'){view.cShift=b.dataset.shift;render()}else if(a==='w-take')takeCount(b.dataset.shift);else if(a==='fix-ok')reviewFix(b.dataset.key,true);else if(a==='fix-no')confirmDialog('Recusar a correção?','Os números enviados continuam valendo. O garçom vê que a correção foi recusada.','Recusar correção',()=>reviewFix(b.dataset.key,false));else if(a==='g-fixes'){const f=pendingFixes()[0];navigate('g-counts',f?{cDay:f.date,cMonth:f.date.slice(0,7),cShift:'all'}:{})}else if(a==='w-next-empty')focusFirstEmpty();
  else if(a==='count-step'){const el=b.parentElement.querySelector('input[data-item]'),v=validQty(el.value)?Number(el.value):0;el.value=String(Math.max(0,v+Number(b.dataset.step)));el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');onCountInput(el.form)}
  else if(a==='count-jump'){document.getElementById('cg-'+b.dataset.group)?.scrollIntoView({behavior:scrollMotion(),block:'start'})}
- else if(a==='g-counts')navigate('g-counts');else if(a==='c-zero-copy'){const z=zeroItems();if(z.items.length){const t=zeroText(z);try{await navigator.clipboard.writeText(t);toast('Lista de itens do Bar copiada.')}catch(x){toast('Não foi possível copiar neste aparelho.')}}}else if(a==='c-move'){const [y,m]=(view.cMonth||today().slice(0,7)).split('-').map(Number);view.cMonth=iso(new Date(y,m-1+Number(b.dataset.step),1)).slice(0,7);render()}else if(a==='c-day'){view.cDay=b.dataset.date;view.cMonth=b.dataset.date.slice(0,7);render();document.getElementById('count-day')?.scrollIntoView({behavior:scrollMotion(),block:'start'})}else if(a==='c-export')exportCounts();else if(a==='g-salon')navigate('g-salon');else if(a==='nav-setores')navigate(view.sector==='garcom'?'g-salon':view.sector==='adm'?'o-hub':'g-lists',{query:'',from:null});else if(a==='nav-registros'){if(view.sector==='garcom')navigate('g-counts');else if(view.sector==='adm')navigate('o-hub');else navigate('g-records',{date:today(),status:'all'})}
+ else if(a==='g-counts'){const d=b.dataset.v;navigate('g-counts',d?{cDay:d,cMonth:d.slice(0,7),cShift:'all'}:{})}else if(a==='c-zero-copy'){const z=zeroItems();if(z.items.length){const t=zeroText(z);try{await navigator.clipboard.writeText(t);toast('Lista de itens do Bar copiada.')}catch(x){toast('Não foi possível copiar neste aparelho.')}}}else if(a==='c-move'){const [y,m]=(view.cMonth||today().slice(0,7)).split('-').map(Number);view.cMonth=iso(new Date(y,m-1+Number(b.dataset.step),1)).slice(0,7);render()}else if(a==='c-day'){view.cDay=b.dataset.date;view.cMonth=b.dataset.date.slice(0,7);render();document.getElementById('count-day')?.scrollIntoView({behavior:scrollMotion(),block:'start'})}else if(a==='c-export')exportCounts();else if(a==='g-salon')navigate('g-salon');else if(a==='nav-setores')navigate(view.sector==='garcom'?'g-salon':view.sector==='adm'?'o-hub':'g-lists',{query:'',from:null});else if(a==='nav-registros'){if(view.sector==='garcom')navigate('g-counts');else if(view.sector==='adm')navigate('o-hub');else navigate('g-records',{date:today(),status:'all'})}
  else if(a==='ci-new')countItemDialog(null);else if(a==='ci-edit')countItemDialog(Number(b.dataset.i));else if(a==='ci-del'){const i=Number(b.dataset.i),n=countItems()[i];if(!n)return;confirmDialog(`Remover ${n}?`,'O item deixa de aparecer na contagem dos garçons. As contagens já enviadas continuam com ele.','Remover item',()=>{const g={...(db.countGroups||{})};delete g[n];return saveCountItems(countItems().filter((x,k)=>k!==i),'Item removido.',g)})}
  else if(a==='ci-move'){const i=Number(b.dataset.i),step=Number(b.dataset.step),list=[...countItems()],g=groupOf(list[i]);let j=i+step;while(j>=0&&j<list.length&&groupOf(list[j])!==g)j+=step;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];await saveCountItems(list)}
  else if(a==='c-changed'){view.cChanged=!view.cChanged;render()}
@@ -926,7 +983,7 @@ document.addEventListener('change',async e=>{if(e.target.id==='count-shift'){vie
  if(e.target.name==='mode'){const c=e.target.value==='custom';document.getElementById('custom-wrap').hidden=!c;document.getElementById('suggested-wrap').hidden=c}
  if(e.target.classList.contains('add-check')){e.target.checked?selected.add(e.target.value):selected.delete(e.target.value);document.getElementById('add-count').textContent=plural(selected.size,'tarefa selecionada','tarefas selecionadas');document.querySelector('[data-action=add-continue]').disabled=!selected.size}
  if(id==='add-room'){view.roomFilter=e.target.value;render()}
- if(id==='records-date'){view.date=e.target.value||today();render()}if(id==='records-list'){view.listFilter=e.target.value;render()}
+ if(id==='records-date'){view.date=e.target.value||today();if(view.status==='overdue')view.status='all';render()}if(id==='records-list'){view.listFilter=e.target.value;render()}
  if(id==='reason-choice'){const el=document.querySelector('#justify-form textarea');if(e.target.value&&e.target.value!=='Outro motivo')el.value=e.target.value+'.';el.focus()}
  if(id==='import-input'){const file=e.target.files[0];if(!file)return;file.text().then(text=>{const data=JSON.parse(text);if(!Array.isArray(data?.rooms)||!Array.isArray(data?.tasks)||!Array.isArray(data?.lists))throw new Error('formato');confirmDialog('Importar cômodos e listas?','Os cômodos, tarefas e listas atuais serão trocados pelos do backup. Cadastros de pessoas e registros não mudam.','Importar',async()=>{const ids=new Set(db.users.map(u=>u.id));db.rooms=data.rooms;db.tasks=data.tasks;db.lists=data.lists.map(({history,...l})=>({...l,asgIds:(l.asgIds||[]).filter(x=>ids.has(x))}));if(!await persist())return;closeModal();navigate(startPage());toast('Cômodos e listas importados.')})}).catch(()=>toast('Arquivo de backup inválido.'));e.target.value=''}
 });
@@ -954,8 +1011,8 @@ document.addEventListener('keydown',e=>{
 
 </script>
 <script src="reliability.js?v=54bc882990"></script>
-<script src="admin.js?v=6346f4018d"></script>
-<script src="estoque.js?v=010ee6ec13"></script>
+<script src="admin.js?v=11ceebc6d1"></script>
+<script src="estoque.js?v=374678ba3e"></script>
 <script src="avisos.js?v=5fb034e788"></script>
 <script>document.title=operationName;render();boot();if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body></html>

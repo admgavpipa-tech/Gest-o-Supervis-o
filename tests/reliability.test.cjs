@@ -269,6 +269,40 @@ test('observação do pagamento é opcional e não sai no recibo, no relatório 
  assert.match(f.run('oCash()'),/OBS-SECRETA-123/);assert.doesNotMatch(f.run(`receiptHtml(adm[1])`),/OBS-SECRETA/);
  const src=require('fs').readFileSync(require('path').join(__dirname,'..','admin.js'),'utf8'),body=n=>{const i=src.indexOf('function '+n);return src.slice(i,src.indexOf('\nfunction ',i+10))};
  for(const n of ['printCashReport','exportCash','receiptHtml'])assert.doesNotMatch(body(n),/\.obs\b/,n+' não usa a observação')});
+test('Controle separa execução de hoje, atrasos e conferências de turnos ativos',()=>{
+ const f=fixture();
+ f.run(`db.users[0].role='gestor';spHour=()=>16;
+  var done={key:'done',title:'Checklist',overdue:false},just={key:'just',title:'Vidros',overdue:false},late={key:'late',title:'Piso antigo',overdue:true};
+  db.records={done:{status:'done'},just:{status:'justified'}};allToday=()=>[done,just,late];db.barCfg={shifts:'night'};applyBarShifts();`);
+ let h=f.run('gHome()');
+ assert.match(h,/1<small>\/2<\/small><\/strong><span class="control-caption">Tarefas concluídas hoje/);
+ assert.match(h,/1 justificada · 1 atraso anterior/);
+ assert.match(h,/data-action="home-late-cleaning"/);
+ assert.doesNotMatch(h,/Conferência do dia ainda não enviada/);
+ f.run("db.barCfg={shifts:'day'};applyBarShifts()");
+ assert.match(f.run('gHome()'),/Conferência do dia ainda não enviada/);
+ f.run("countsError='offline';admError='offline';stError='offline'");
+ h=f.run('gHome()');
+ assert.match(h,/Dados indisponíveis em Salão, Administrativo e Estoque/);
+ assert.doesNotMatch(h,/Conferência do dia ainda não enviada/);
+ assert.match(h,/Conferências indisponíveis/);
+});
+test('Controle prioriza alertas e preserva o contexto do pedido e do caixa',async()=>{
+ const f=fixture();stockSetup(f);
+ f.run(`var m=today().slice(0,7);adm=[{id:'p',kind:'pedido',data:{supplier:'Fornecedor',month:'2021-02',status:'nao_conforme'}},
+  {id:'cash',kind:'caixa',data:{name:'Equipe'}},
+  {id:'pay',kind:'pagamento',data:{caixa:'cash',date:'2021-02-01',recipient:'Pessoa',value:10}}];
+  db.users.push({id:'pend',name:'Cadastro',pending:true,active:false,role:'asg'});
+  stById('copo').stock='rec';`);
+ assert.equal(f.run("homeInbox().find(x=>x.area==='Estoque').value"),'rec');
+ const h=f.run('gHome()');
+ assert.ok(h.indexOf('Urgente')<h.indexOf('cadastro aguardando'));
+ assert.match(h,/data-action="adm-home-orders" data-v="2021-02"/);
+ assert.match(h,/data-action="adm-home-cash" data-v="cash\|2021-02"/);
+ f.run('navigate=(page,params)=>Object.assign(view,{page,...params})');
+ await f.run("admAction('adm-home-cash',{dataset:{v:'cash|2021-02'}})");
+ assert.equal(f.run("view.page+':'+view.cash+':'+view.cashMonth"),'o-cash:cash:2021-02');
+});
 test('início da gestão não traz aviso de parceiros a cobrar',()=>{const f=fixture();f.run(`adm=[{id:'a',kind:'parceiro',data:{name:'FASES',type:'parceiro',since:'2020-01'}}];db.users[0].role='gestor'`);assert.doesNotMatch(f.run('gHome()'),/a cobrar/)});
 test('pagamento vai para o mês da data: mudar a data para dezembro leva o pagamento para dezembro',()=>{const f=fixture();f.run(`adm=[{id:'cx',kind:'caixa',data:{name:'Adm',teams:[{id:'t',name:'Geral',amount:500}]}},{id:'p',kind:'pagamento',data:{caixa:'cx',team:'t',month:'2026-11',date:'2026-12-03',recipient:'Ana',value:50,action:'x'}},{id:'q',kind:'pagamento',data:{caixa:'cx',team:'t',month:'2026-11',recipient:'Sem data',value:10,action:'y'}}]`);
  assert.deepEqual(JSON.parse(f.run(`JSON.stringify([paysOf('cx','2026-11').map(p=>p.id),paysOf('cx','2026-12').map(p=>p.id)])`)),[['q'],['p']]);

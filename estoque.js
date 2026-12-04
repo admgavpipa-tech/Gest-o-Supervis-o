@@ -379,9 +379,20 @@ const stOfficeOn=(u=me())=>!(Array.isArray(u?.adm_modules)&&u.adm_modules.includ
 {const g0=officeSideGroups;officeSideGroups=function(){const g=g0();if(isManager()||!isOffice()||!stOfficeOn())return g;g[0][1].push(['o-stock-out','box','Lançar no estoque',['o-stock-out']],['o-stock-hist','history','Meus lançamentos',['o-stock-hist']]);return g}}
 {const s0=sideGroups;sideGroups=function(){const g=s0();if(!isManager())return g;
  const grp=['Estoque',[['o-stock','box','Saldo',['o-stock']],['o-stock-out','plus','Lançar',['o-stock-out']],['o-stock-buy','cart','Pedido do mês',['o-stock-buy']],['o-stock-moves','history','Histórico',['o-stock-moves','o-stock-hist']],['o-stock-items','settings','Configurar itens',['o-stock-items']]]],i=g.findIndex(x=>x[0]==='Pessoas');g.splice(i<0?g.length:i,0,grp);return g}}
-// Início da gestão: o que falta no estoque.
-{const h0=homeInbox;homeInbox=function(){const items=h0();if(!isManager()||!stActive().length)return items;const cs=stActive().map(i=>stCalc(i,10)),z=cs.filter(c=>c.status==='zero'),ac=cs.filter(c=>c.status==='acaba');
- if(z.length||ac.length)items.push({tone:z.length?'late':'warn',area:'Estoque',ic:'box',title:[z.length?plural(z.length,'item zerado','itens zerados'):'',ac.length?plural(ac.length,'acaba','acabam')+' em menos de 7 dias':''].filter(Boolean).join(' · '),detail:[...z,...ac].slice(0,4).map(c=>c.it.name).join(' · '),action:'o-stock-buy',extra:''});return items}}
+// Prioriza o estoque da primeira ruptura ou, na falta dela, o de menor cobertura.
+function homeStockSummary(){
+ const all=stError?[]:stActive().map(it=>stCalc(it,10));
+ const zero=all.filter(c=>c.status==='zero'),low=all.filter(c=>c.status==='acaba').sort((a,b)=>a.days-b.days);
+ const critical=[...zero,...low],review=all.filter(c=>c.status==='conferir').length;
+ const target=critical[0]?.it.stock;
+ const alert=target?{
+  tone:zero.length?'late':'warn',area:'Estoque',ic:'box',
+  title:[zero.length?plural(zero.length,'item zerado','itens zerados'):'',low.length?plural(low.length,'acaba','acabam')+' em menos de 7 dias':''].filter(Boolean).join(' · '),
+  detail:critical.filter(c=>c.it.stock===target).slice(0,3).map(c=>c.it.name).join(' · ')+` · Pedido de ${stName(target)}`,
+  action:'adm-st-go-buy',value:target
+ }:null;
+ return {total:all.length,critical:critical.length,review,error:stError,loaded:!!stLoadedAt,alert};
+}
 if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-stock','o-stock-out','o-stock-buy');
 
 /* ---------- Salão → Configurações do Bar: turnos e quem faz o balanço ---------- */

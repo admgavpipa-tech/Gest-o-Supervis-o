@@ -47,7 +47,7 @@ function showAdmNews(){if(!canShowAutomaticDialog()||!me()||document.querySelect
  document.querySelector('.dialog')?.classList.add('news')}
 // Resumo do dia: na primeira abertura do dia, um popup com o que é de cada um (a gestão vê também atrasos e pendências de todas as áreas).
 const dayKey=()=>`gav-resumo:${authId}`;
-function dayRow(ic,title,detail,go,tone=''){return `<button class="inbox-item ${tone}" data-action="adm-day-go" data-go="${esc(go||'')}"><span class="inbox-ic">${icon(ic)}</span><span class="grow"><strong>${esc(title)}</strong>${detail?`<span>${esc(detail)}</span>`:''}</span>${go?icon('chevron','chevron'):''}</button>`}
+function dayRow(ic,title,detail,go,tone='',value=''){return `<button class="inbox-item ${tone}" data-action="adm-day-go" data-go="${esc(go||'')}" data-v="${esc(value)}"><span class="inbox-ic">${icon(ic)}</span><span class="grow"><strong>${esc(title)}</strong>${detail?`<span>${esc(detail)}</span>`:''}</span>${go?icon('chevron','chevron'):''}</button>`}
 function daySection(title,rows,count){return rows.length?`<div class="day-sec"><div class="section-title"><h2>${title}</h2>${count?`<small>${count}</small>`:''}</div><div class="inbox-list">${rows.join('')}</div></div>`:''}
 function dayTaskRows(who){const d=today(),list=admTasksFor(d,who),rows=[],max=6;
  for(const t of list.slice(0,max)){const f=doneOf(t.id,d);rows.push(dayRow(f?'check':'clock',t.data.title,f?`Feita${f.created_by!==who?' por '+shortName(f.created_by_name||''):''}`:isPontual(t)?(t.data.due?`Pontual · prazo ${shortDate(t.data.due)}`:'Pontual, até concluir'):'Para hoje','o-tasks',f?'ok':''))}
@@ -59,7 +59,7 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
  if(isManager()){const inbox=typeof homeInbox==='function'?homeInbox():[],people=officePeople().sort(byName);
   if(typeof admOf==='function'&&!admError){const at=tasksOn(d),done=at.filter(t=>doneOf(t.id,d)).length,late=lateTasks().length+pontualLate().length;kpi.push([`${done}/${at.length}`,'tarefas do adm. hoje'],[late,late===1?'atrasada':'atrasadas',late?'late':''])}
   kpi.push([inbox.length,inbox.length===1?'pendência':'pendências',inbox.length?'warn':'']);
-  parts.push(daySection('Precisa de você',inbox.map(x=>dayRow(x.ic,x.title,[x.area,x.detail].filter(Boolean).join(' · '),x.action,x.tone)),inbox.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`);
+  parts.push(daySection('Precisa de você',inbox.map(x=>dayRow(x.ic,x.title,[x.area,x.detail].filter(Boolean).join(' · '),x.action,x.tone,x.value)),inbox.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`);
   if(typeof admOf==='function'&&!admError){parts.push(daySection('Administrativo hoje',people.map(p=>{const s=personTasks(p.id,d);return s.list.length||s.late?dayRow('user',p.name,[s.list.length?`${s.list.length-s.pend} de ${plural(s.list.length,'tarefa feita','tarefas feitas')}`:'Sem tarefa hoje',s.late?plural(s.late,'atrasada','atrasadas'):''].filter(Boolean).join(' · '),'o-tasks',s.late?'late':s.pend?'':'ok'):''}).filter(Boolean)));
    const mine=dayTaskRows(authId);parts.push(daySection('Suas tarefas',mine.rows,mine.list.length))}
   const sent=SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
@@ -663,7 +663,14 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-pw-toggle'){const inp=b.closest('.pw-field')?.querySelector('input');if(inp){const show=inp.type==='password';inp.type=show?'text':'password';b.setAttribute('aria-label',show?'Esconder senha':'Mostrar senha');b.classList.toggle('on',show)}return}
  if(a==='adm-new-person'){closeModal();asgDialog(null,b.dataset.role);return}
  if(OFFICE_PAGES[a]){if(a==='o-contracts')markContractsSeen();if(a==='o-tickets')markTicketsSeen();navigate(a,a==='o-order'?{order:id}:{});return}
- if(a==='adm-go-red'){view.contractFilter='all';view.contractMonth=today().slice(0,7);markContractsSeen();navigate('o-contracts');return}
+ if(a==='adm-go-red'||a==='adm-home-audit'||a==='adm-home-contracts'){view.contractFilter=a==='adm-home-audit'?'pendente':'all';view.contractMonth=b.dataset.v||today().slice(0,7);view.contractQuery='';markContractsSeen();navigate('o-contracts');return}
+ if(a==='adm-home-orders')return navigate('o-orders',{orderMonth:b.dataset.v||today().slice(0,7)});
+ if(a==='adm-home-notes')return navigate('o-notes',{noteMonth:today().slice(0,7)});
+ if(a==='adm-home-tickets'){markTicketsSeen();return navigate('o-tickets',{ticketTab:'open'})}
+ if(a==='adm-home-cash'){
+  const [cash,cashMonth]=String(b.dataset.v||'').split('|');
+  return navigate('o-cash',{cash,cashMonth:cashMonth||today().slice(0,7),cashTeam:''});
+ }
  if(a==='adm-task-person'){view.taskPerson=view.taskPerson===id||!id?null:id;render();return}
  if(a==='adm-assign-all'){
   const picker=b.closest('.task-assignees'),choices=[...picker.querySelectorAll('[name=assignees]')],all=choices.every(input=>input.checked);
@@ -683,7 +690,7 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-push-off'){b.disabled=true;try{await pushDisable()}finally{b.disabled=false}return}
  if(a==='adm-push-test'){b.disabled=true;try{await pushTest()}finally{b.disabled=false}return}
  if(a==='adm-push-daily'){const on=b.checked;b.disabled=true;try{if(!await setPushDaily({p_daily:on}))b.checked=!on;else render()}finally{b.disabled=false}return}
- if(a==='adm-day-go'){const go=b.dataset.go;closeModal();if(go){const t=document.createElement('button');t.dataset.action=go;t.hidden=true;document.body.append(t);t.click();t.remove()}return}
+ if(a==='adm-day-go'){const go=b.dataset.go;closeModal();if(go){const t=document.createElement('button');t.dataset.action=go;if(b.dataset.v)t.dataset.v=b.dataset.v;t.hidden=true;document.body.append(t);t.click();t.remove()}return}
  if(a==='adm-news-ok'){closeModal();return}
  if(a==='adm-news-go'){closeModal();navigate('o-tasks');return}
  if(a==='adm-transfer-undo'&&x)return confirmDialog(x.data.status==='pendente'?'Cancelar a transferência?':'Desfazer a transferência?',x.data.status==='pendente'?'A tarefa continua com quem está.':'A tarefa volta para quem estava antes.','Desfazer',async()=>{if(await admRemove(x.id)){closeModal();render();toast('Transferência desfeita.')}});
