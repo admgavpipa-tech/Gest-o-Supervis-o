@@ -173,3 +173,4 @@ Os testes usam um banco PostgreSQL local (PGlite), montado com os mesmos arquivo
 - `tools/versao.cjs`: atualiza a versão dos arquivos no `index.html`.
 - `tests/`: testes automáticos.
 - `tutorial-garcons.mp4`: vídeo curto de como fazer a contagem.
+- `garcons-geladeira-e-armarios.mp4`: aviso da mudança (sem comanda; no fim do turno contam a geladeira e os armários do Bar e depois reabastecem; nada do estoque).
