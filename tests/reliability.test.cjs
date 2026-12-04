@@ -77,7 +77,15 @@ test('auditoria de contratos: cor do contrato é a do pior item (quem lançou ta
  {id:'c2',kind:'contrato',data:{cliente:'CLIENTE DOIS',dataVenda:today(),turno:'NOTURNO',cotas:1,lancamento:{name:'OUTRA'},audit:{date:today(),by:'PESSOA'},checks:{erro:{level:'ok'},boletos:{level:'na'},uau:{level:'medio',note:'Valor da parcela errado'},crm:{level:'ok'},flow:{level:'ok',value:'SIM'}}},created_at:'2'},
  {id:'c3',kind:'contrato',data:{cliente:'CLIENTE TRES',dataVenda:today(),turno:'NOTURNO',cotas:3,lancamento:{name:'OUTRA'},audit:{date:today(),by:'PESSOA'},checks:{erro:{level:'grave',note:'Cliente saiu sem assinar'},uau:{level:'medio',note:'x'}}},created_at:'3'}]`);
  assert.equal(f.run(`adm.map(contractLevel).join()`),'pendente,medio,grave');const html=f.run('oContracts()');assert.match(html,/ck-medio">Valor da parcela errado/);assert.match(html,/ck-grave">Cliente saiu sem assinar/);assert.match(html,/6 cotas no mês · 2 de 3 auditados/);
- f.run(`view.contractFilter='grave'`);assert.doesNotMatch(f.run('oContracts()'),/CLIENTE DOIS/);f.run(`openModal=()=>{};contractView(adm[0])`);});
+ assert.match(html,/class="contract-audit-status"><b class="ok-text">SIM<\/b><small>PESSOA<\/small>/);
+ assert.match(html,/Auditoria por PESSOA/);
+ f.run(`view.contractFilter='grave'`);assert.doesNotMatch(f.run('oContracts()'),/CLIENTE DOIS/);
+ f.run(`openModal=h=>globalThis.auditDetail=h;contractView(adm[1])`);
+ assert.match(f.run('auditDetail'),/<dt>Responsável pela auditoria<\/dt><dd>PESSOA<\/dd>/);
+ f.run(`contractView(adm[0])`);assert.doesNotMatch(f.run('auditDetail'),/Responsável pela auditoria/);
+ assert.equal(f.run('contractAuditor({byId:authId})'),f.run('me().name'));
+ assert.equal(f.run('contractAuditor({})'),'Responsável não registrado');
+});
 test('tarefa criada à noite (já é outro dia em UTC) aparece no cronograma de hoje',()=>{const f=fixture();f.run(`db.users[0].role='analista';adm=[{id:'t',kind:'tarefa',data:{title:'Checklist',assignees:['u'],repeat:{type:'daily',every:1},start:today()},created_at:new Date(today()+'T22:30:00-03:00').toISOString()}]`);
  assert.equal(f.run('tasksOn(today(),"u").length'),1);assert.match(f.run('oTasks()'),/Checklist/)});
 test('tarefa pontual fica na lista até alguém concluir; prazo vencido aparece como atraso',()=>{const f=fixture();f.run(`db.users[0].role='analista';var ca=addDays(today(),-3)+'T12:00:00Z';adm=[{id:'p1',kind:'tarefa',data:{title:'Rasgar caixas',mode:'pontual',due:addDays(today(),-1),assignees:['u']},created_at:ca},{id:'p2',kind:'tarefa',data:{title:'Organizar arquivo',mode:'pontual',assignees:['u']},created_at:ca}]`);
