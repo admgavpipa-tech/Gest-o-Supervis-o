@@ -54,38 +54,32 @@ async function loadStock(force){
 /* ---------- Cálculos ---------- */
 // Movimentos de cada item, na ordem em que aconteceram.
 function stIndex(){if(stIdx&&stIdx.src===stMoves)return stIdx.map;const map=new Map();for(const m of [...stMoves].sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.created_at).localeCompare(String(b.created_at)))){if(!map.has(m.item_id))map.set(m.item_id,[]);map.get(m.item_id).push(m)}stIdx={src:stMoves,map};return map}
-// Saída = baixas + o que sumiu nos balanços (diferença negativa). O saldo inicial (primeiro lançamento, um balanço que partiu do zero) não conta.
-// Sobra no balanço (diferença positiva) não abate a média: pode ser compra sem entrada lançada.
+// Só movimentos do estoque entram na média, incluindo os gravados pela integração antiga.
 function stOut(moves,from,to){
- let sold=0,loss=0,legacyBalance=false;
+ let sold=0,loss=0;
  for(const move of moves){
-  const inWindow=move.date>=from&&move.date<=to;
-  if(move.type==='ajuste'){
-   // O primeiro balanço administrativo após a separação confirma a nova base.
-   if(inWindow&&!legacyBalance&&!move.count_key&&stNum(move.delta)<0)loss-=stNum(move.delta);
-   legacyBalance=!!move.count_key;
-  }else if(inWindow&&!move.count_key&&move.type==='saida')sold+=stNum(move.qty);
+  if(move.date<from||move.date>to)continue;
+  if(move.type==='saida')sold+=stNum(move.qty);
+  else if(move.type==='ajuste'&&stNum(move.delta)<0)loss-=stNum(move.delta);
  }
  return {sold,loss,out:sold+loss};
 }
 function stCalc(it,margin=0){
  const t=today(),moves=stIndex().get(it.id)||[],qty=stNum(it.qty),cover=stCover(it.stock);
  // Uma janela sem movimentos é válida para itens com saldo e data de cadastro.
- const independent=moves.filter(move=>!move.count_key),lastBalance=moves.findLast(move=>move.type==='ajuste');
- const needsBalance=!!lastBalance?.count_key;
  const created=it.created_at?new Date(it.created_at):null;
- const first=independent[0]?.date||(qty&&created&&Number.isFinite(+created)?dateInSP(created):null);
+ const first=moves[0]?.date||(qty&&created&&Number.isFinite(+created)?dateInSP(created):null);
  const start=first&&first<=t?(first>addDays(t,-29)?first:addDays(t,-29)):null;
  const n=start?diffDays(start,t)+1:0;
  const {sold,loss,out}=start?stOut(moves,start,t):{sold:0,loss:0,out:0};
  const rate=n?out/n:null;
  const usable=Math.max(0,qty),days=rate>0?usable/rate:null;
  const need=rate==null?null:rate*cover*(1+margin/100);
- const sug=need==null||needsBalance?0:Math.max(0,Math.ceil(need-usable-1e-9));
- const status=qty<0||needsBalance?'conferir':!n?'novo':qty===0&&rate>0?'zero':rate>0&&days<7?'acaba':rate>0&&days<cover?'pedir':rate===0&&qty>0?'parado':'ok';
+ const sug=need==null?0:Math.max(0,Math.ceil(need-usable-1e-9));
+ const status=qty<0?'conferir':!n?'novo':qty===0&&rate>0?'zero':rate>0&&days<7?'acaba':sug>0?'pedir':rate===0&&qty>0?'parado':'ok';
  const previous=first&&first<=addDays(t,-59)?stOut(moves,addDays(t,-59),addDays(t,-30)).out/30:null;
  const trend=previous>0&&rate!=null?(rate-previous)/previous:null;
- return {it,qty,rate,n,sold,loss,days,need,sug,status,trend,short:n>0&&n<7,needsBalance,cover,price:stNum(it.price)};
+ return {it,qty,rate,n,sold,loss,days,need,sug,status,trend,short:n>0&&n<7,cover,price:stNum(it.price)};
 }
 const ST_RANK={conferir:-1,zero:0,acaba:1,pedir:2,ok:3,parado:4,novo:5};
 const stStatusTag=s=>({conferir:`<span class="st-tag crit">Conferir saldo</span>`,zero:`<span class="st-tag crit">Zerado</span>`,acaba:`<span class="st-tag crit">Acaba em menos de 7 dias</span>`,pedir:`<span class="st-tag warn">Pedir</span>`,parado:`<span class="st-tag mute">Sem saída</span>`,novo:`<span class="st-tag mute">Sem lançamentos</span>`}[s]||'');
@@ -101,7 +95,7 @@ function stCount(k){return stActive(k).length}
 const stCalcs=(k,margin=10)=>stActive(k).map(it=>stCalc(it,margin));
 function stEmpty(k){return `<div class="empty st-empty">${icon('box')}<div>Nenhum item ${k&&k!=='all'?'em '+esc(stName(k)):'no estoque'} ainda.${isManager()?`<br><button class="button compact" data-action="adm-st-item-new" data-v="${k&&k!=='all'?k:''}">${icon('plus')}Cadastrar item</button>`:' A gestão cadastra os itens.'}</div></div>`}
 function stMoveRow(m,undo){const it=stById(m.item_id),T={saida:['Baixa','out'],entrada:['Entrada','in'],ajuste:['Balanço','adj']}[m.type],d=stNum(m.delta);
- return `<div class="st-move ${T[1]}"><span class="st-mv-type">${T[0]}</span><div class="grow"><strong>${esc(it?.name||'Item removido')}</strong><small>${esc(stName(it?.stock))} · ${dateBR(m.date)}${m.created_at?' às '+timeOf(m.created_at):''} · ${esc(shortName(m.created_by_name||'—'))}${m.to_whom?' · para '+esc(m.to_whom):''}${m.note?' · '+esc(m.note):''}${m.edited_at?` · <em>corrigido${m.edited_by_name&&m.edited_by_name!==m.created_by_name?' por '+esc(shortName(m.edited_by_name)):''}</em>`:''}</small></div>
+ return `<div class="st-move ${T[1]}"><span class="st-mv-type">${T[0]}</span><div class="grow"><strong>${esc(it?.name||'Item removido')}</strong><small>${esc(stName(it?.stock))} · ${dateBR(m.date)}${m.created_at?' às '+timeOf(m.created_at):''} · ${esc(shortName(m.created_by_name||'—'))}${m.to_whom?' · para '+esc(m.to_whom):''}${m.count_key?' · Contagem antiga do Salão':''}${m.note?' · '+esc(m.note):''}${m.edited_at?` · <em>corrigido${m.edited_by_name&&m.edited_by_name!==m.created_by_name?' por '+esc(shortName(m.edited_by_name)):''}</em>`:''}</small></div>
  <div class="st-mv-num"><b class="${d<0?'neg':d>0?'pos':''}">${m.type==='ajuste'?(d>0?'+':'')+stQ(d):(m.type==='saida'?'−':'+')+stQ(m.qty)}</b><small>saldo ${stQ(m.balance)} ${esc(it?.unit||'')}</small></div>${undo&&stCanEdit(m)?`<button class="icon-btn" data-action="adm-st-edit" data-id="${m.id}" aria-label="Corrigir ou desfazer" title="Corrigir ou desfazer">${icon('edit')}</button>`:''}</div>`}
 // Quem deu a baixa corrige ou desfaz a própria por até 3 dias; a gestão, qualquer lançamento.
 const stCanEdit=m=>!m.count_key&&(isManager()||(m.created_by===authId&&spDay(m.created_at)>=addDays(today(),-3)));
@@ -206,30 +200,29 @@ function oStockBuy(){const k=stCur(false),P=stPlan(k),C=stCover(k),toBuy=P.rows.
  const chip=(v,l)=>`<button class="${v===P.margin?'on':''}" data-action="adm-st-margin" data-v="${v}" aria-pressed="${v===P.margin}">${l}</button>`;
  const trend=t=>t==null?'<span class="muted">—</span>':Math.abs(t)<.1?'<span class="tr flat">≈ estável</span>':t>0?`<span class="tr up">▲ ${Math.round(t*100)}%</span>`:`<span class="tr down">▼ ${Math.round(-t*100)}%</span>`;
  const dura=r=>r.days==null?'<span class="muted">—</span>':r.days<3?`<b class="st-crit">${st1(r.days)} dias</b>`:r.days<7?`<b class="st-warn">${st1(r.days)} dias</b>`:`${st1(r.days)} dias`;
- const row=r=>{const b=P.buyOf(r),edited=P.ed[r.it.id]!=null&&P.ed[r.it.id]!==''&&Number(P.ed[r.it.id])!==r.sug;return `<div class="buy-row st-buy ${r.status}"><div class="br-name"><strong>${esc(r.it.name)}</strong>${stStatusTag(r.status)}${r.short?`<span class="br-flag">média de ${plural(r.n,'dia','dias')}: ainda se firmando</span>`:''}<small>${esc(r.it.unit)}${r.it.grp?' · '+esc(r.it.grp):''}${r.loss>0?` · <b class="st-warn">sumiu ${stQ(r.loss)} nas contagens</b>`:''}</small></div>
-  <div class="br-cells"><span><small>Saldo</small><b class="${r.qty<0?'neg':''}">${stQ(r.qty)}</b></span><span><small>Média/dia</small><b>${r.rate==null?'—':st1(r.rate)}</b></span><span><small>Dura</small><b>${dura(r)}</b></span><span><small>Tendência</small><b>${trend(r.trend)}</b></span><span><small>Sai em ${C} dias</small><b>${r.rate==null?'—':Math.ceil(r.rate*C)}</b></span>${r.price?`<span><small>Valor</small><b>${b?brl(b*r.price):'—'}</b></span>`:''}</div>
+ const row=r=>{const b=P.buyOf(r),edited=P.ed[r.it.id]!=null&&P.ed[r.it.id]!==''&&Number(P.ed[r.it.id])!==r.sug;return `<div class="buy-row st-buy ${r.status}"><div class="br-name"><strong>${esc(r.it.name)}</strong>${stStatusTag(r.status)}${r.short?`<span class="br-flag">média de ${plural(r.n,'dia','dias')}: ainda se firmando</span>`:''}<small>${esc(r.it.unit)}${r.it.grp?' · '+esc(r.it.grp):''}${r.loss>0?` · <b class="st-warn">${stQ(r.loss)} de diferença nos balanços</b>`:''}</small></div>
+  <div class="br-cells"><span><small>Saldo do estoque</small><b class="${r.qty<0?'neg':''}">${stQ(r.qty)}</b></span><span><small>Média/dia</small><b>${r.rate==null?'—':st1(r.rate)}</b></span><span><small>Dura</small><b>${dura(r)}</b></span><span><small>Tendência</small><b>${trend(r.trend)}</b></span><span><small>Sai em ${C} dias</small><b>${r.rate==null?'—':Math.ceil(r.rate*C)}</b></span>${r.price?`<span><small>Valor</small><b>${b?brl(b*r.price):'—'}</b></span>`:''}</div>
   <label class="br-buy"><small>Comprar</small><input type="number" min="0" step="1" inputmode="numeric" data-st-buy="${r.it.id}" value="${b}" placeholder="—" aria-label="Quantidade a comprar de ${esc(r.it.name)}">${edited?`<em>sugestão ${r.sug}</em>`:''}</label></div>`};
- return sectorTabs()+pageHead('Estoque','Pedido do mês',`O que comprar para os próximos ${C} dias.`,P.rows.length?`<div class="head-actions"><button class="text-btn" data-action="adm-st-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="adm-st-export">${icon('download')}Baixar planilha</button></div>`:'')+stNotice()+stChips(k,false)+
+ return sectorTabs()+pageHead('Estoque','Pedido do mês',`Compras para os próximos ${C} dias com base nos lançamentos do estoque.`,P.rows.length?`<div class="head-actions"><button class="text-btn" data-action="adm-st-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="adm-st-export">${icon('download')}Baixar planilha</button></div>`:'')+stNotice()+stChips(k,false)+
  `<div class="buy-sum" role="group" aria-label="Resumo do pedido"><div><strong data-st-plan-count>${toBuy.length}</strong><small>para comprar</small></div><div class="${P.rows.some(r=>r.status==='zero')?'crit':''}"><strong>${P.rows.filter(r=>r.status==='zero').length}</strong><small>zerados</small></div><div class="${P.rows.some(r=>r.status==='acaba')?'warn':''}"><strong>${P.rows.filter(r=>r.status==='acaba').length}</strong><small>acabam em 7 dias</small></div></div>
  <p class="micro buy-base" data-st-plan-price${total?'':' hidden'}>${icon('cart')}<span>Valor estimado: <b>${brl(total)}</b> (pelo último preço).</span></p>
  <div class="buy-ctrl"><small>Margem de segurança</small><div class="seg" role="group" aria-label="Margem de segurança">${ST_MARGINS.map(x=>chip(x,x?`+${x}%`:'Sem')).join('')}</div></div>
- ${P.rows.some(r=>r.needsBalance)?'<p class="buy-alert">Confirme em Estoque → Lançar → Fazer balanço os itens cujo saldo veio de uma conferência antiga do Salão. Até lá, esses itens ficam sem sugestão automática.</p>':''}
  ${noBase.length?`<p class="buy-alert">${icon('info')}<span><b>${plural(noBase.length,'item ainda não tem','itens ainda não têm')} lançamentos</b> (sem saldo inicial nem baixas): faça um balanço em Lançar → Balanço para começar.</span></p>`:''}
  ${short.length?`<p class="micro buy-base">${icon('info')}Alguns itens têm menos de 7 dias de lançamentos: a média vai se firmando a cada baixa.</p>`:''}
  ${P.rows.length?`<div class="buy-list">${P.rows.map(row).join('')}</div>`:stEmpty(k)}
  <details class="buy-how"><summary>Como os números são calculados</summary><ul>
-  <li><b>Média/dia:</b> baixas + o que sumiu nos balanços, nos últimos 30 dias (ou desde o primeiro lançamento do item, enquanto não completa 30), dividido pelos dias.</li>
+  <li><b>Média/dia:</b> baixas e diferenças negativas nos balanços do estoque, divididas pelos dias da base (até 30). O histórico do estoque inclui as contagens antigas já registradas ali. As conferências atuais do Salão valem só para o freezer e os armários.</li>
   <li><b>Dura:</b> saldo disponível ÷ média por dia. Saldo negativo pede conferência. Abaixo de 7 dias fica em amarelo; abaixo de 3, em vermelho.</li>
   <li><b>Comprar:</b> média × os próximos 30 dias + margem de segurança − saldo.</li>
-  <li><b>Pedir:</b> quando o estoque dura menos de 30 dias.</li>
+  <li><b>Pedir:</b> quando a sugestão de compra fica acima de zero com a margem escolhida.</li>
   <li><b>Tendência:</b> média dos últimos 30 dias comparada com a dos 30 anteriores.</li></ul></details>`}
 function stBuyText(){const k=stCur(false),P=stPlan(k),rows=P.rows.filter(r=>P.buyOf(r)>0);if(!rows.length)return '';return [`*Pedido ${stName(k)}* (${dateBR(today())} · próximos ${stCover(k)} dias)`,'',...rows.map(r=>`• ${r.it.name}: ${stQ(P.buyOf(r))} ${r.it.unit}`)].join('\n')}
 async function stExportBuy(){const k=stCur(false),P=stPlan(k);let X;try{toast('Gerando a planilha…');X=await loadExcel()}catch(e){toast('Não foi possível gerar a planilha. Confira a internet e tente de novo.');return}
  const wb=new X.Workbook(),ws=wb.addWorksheet('Pedido '+stName(k)),navy={type:'pattern',pattern:'solid',fgColor:{argb:'FF160678'}},white={argb:'FFFFFFFF'},line={style:'thin',color:{argb:'FFBFBFBF'}},C=stCover(k);
  ws.columns=[{width:44},{width:10},{width:11},{width:12},{width:12},{width:14},{width:12},{width:12},{width:14},{width:20}];
  ws.mergeCells('A1:G1');const t=ws.getCell('A1');t.value=`PEDIDO ${stName(k).toUpperCase()} — PRÓXIMOS ${C} DIAS (${dateBR(today())})`;t.font={name:'Arial',size:14,bold:true,color:white};t.fill=navy;ws.getRow(1).height=24;
- ws.getCell('A2').value=`Média dos últimos 30 dias (baixas + diferenças de balanço) · margem ${P.margin}% · próximos 30 dias`;ws.getCell('A2').font={name:'Arial',size:9,italic:true};
- const head=['ITEM','UNIDADE','SALDO','MÉDIA/DIA','DIAS DE ESTOQUE','COMPRAR','STATUS'];head.forEach((h,i)=>{const c=ws.getCell(4,i+1);c.value=h;c.font={name:'Arial',size:10,bold:true,color:white};c.fill=navy;c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(4).height=28;
+ ws.getCell('A2').value=`Média do estoque (baixas e diferenças negativas nos balanços, até 30 dias) · margem ${P.margin}% · próximos 30 dias`;ws.getCell('A2').font={name:'Arial',size:9,italic:true};
+ const head=['ITEM','UNIDADE','SALDO DO ESTOQUE','MÉDIA/DIA','DIAS DE ESTOQUE','COMPRAR','STATUS'];head.forEach((h,i)=>{const c=ws.getCell(4,i+1);c.value=h;c.font={name:'Arial',size:10,bold:true,color:white};c.fill=navy;c.alignment={horizontal:'center',vertical:'middle',wrapText:true}});ws.getRow(4).height=28;
  const ST={conferir:'CONFERIR SALDO',zero:'ZERADO',acaba:'REALIZAR PEDIDO',pedir:'REALIZAR PEDIDO',ok:'OK',parado:'SEM SAÍDA',novo:'SEM LANÇAMENTOS'};
  P.rows.forEach((r,i)=>{const b=P.buyOf(r),row=ws.getRow(5+i);row.values=[r.it.name,r.it.unit,r.qty,r.rate==null?null:Math.round(r.rate*10)/10,r.days==null?null:Math.round(r.days),b,ST[r.status]];
   row.eachCell({includeEmpty:true},(c,j)=>{c.font={name:'Arial',size:10,bold:j===6,color:j===7&&ST[r.status]!=='OK'?{argb:'FFC0392B'}:undefined};c.border={bottom:line};if(j>1)c.alignment={horizontal:'center'}})});
@@ -250,7 +243,7 @@ function stHistoryControls(m,k,moves=[]){
  const countArea=stock=>stHistoryRows(moves,stock,'all').length;
  return `<div class="month-nav"><button class="icon-btn" data-action="adm-st-month" data-step="-1" aria-label="Mês anterior">${icon('back')}</button><strong>${esc(monthLabel(m))}</strong><button class="icon-btn" data-action="adm-st-month" data-step="1" aria-label="Próximo mês" ${m>=today().slice(0,7)?'disabled':''}>${icon('chevron')}</button></div>`+stChips(k,true,'adm-st-stock',false,countArea)}
 function stHistoryRows(moves,stock,type){
- return moves.filter(m=>!m.count_key&&(stock==='all'||stById(m.item_id)?.stock===stock)&&(type==='all'||m.type===type));
+ return moves.filter(m=>(stock==='all'||stById(m.item_id)?.stock===stock)&&(type==='all'||m.type===type));
 }
 function oStockMoves(){if(!isManager())return oStockHist();const m=view.stMonth||today().slice(0,7),k=stCur(true),type=['saida','entrada','ajuste'].includes(view.stType)?view.stType:'all',all=stMonthMoves(m);
  if(!all){
@@ -274,7 +267,7 @@ async function stExportMoves(){const m=view.stMonth||today().slice(0,7),k=stCur(
  const wb=new X.Workbook(),ws=wb.addWorksheet('Movimentações'),navy={type:'pattern',pattern:'solid',fgColor:{argb:'FF160678'}},white={argb:'FFFFFFFF'};
  ws.columns=[{header:'DATA',width:12},{header:'HORA',width:8},{header:'ESTOQUE',width:15},{header:'ITEM',width:44},{header:'UNIDADE',width:9},{header:'TIPO',width:11},{header:'QUANTIDADE',width:12},{header:'SALDO DEPOIS',width:13},{header:'PREÇO UN.',width:11},{header:'QUEM LANÇOU',width:22},{header:'PARA QUEM',width:22},{header:'OBSERVAÇÃO',width:34}];
  ws.getRow(1).eachCell(c=>{c.font={name:'Arial',bold:true,color:white};c.fill=navy});
- const T={saida:'BAIXA',entrada:'ENTRADA',ajuste:'BALANÇO'};for(const x of list){const it=stById(x.item_id);ws.addRow([dateBR(x.date),x.created_at?timeOf(x.created_at):'',stName(it?.stock),it?.name||'',it?.unit||'',T[x.type],x.type==='ajuste'?stNum(x.delta):x.type==='saida'?-stNum(x.qty):stNum(x.qty),stNum(x.balance),x.price??null,x.created_by_name||'',x.to_whom||'',x.note||''])}
+ const T={saida:'BAIXA',entrada:'ENTRADA',ajuste:'BALANÇO'};for(const x of list){const it=stById(x.item_id);ws.addRow([dateBR(x.date),x.created_at?timeOf(x.created_at):'',stName(it?.stock),it?.name||'',it?.unit||'',T[x.type],x.type==='ajuste'?stNum(x.delta):x.type==='saida'?-stNum(x.qty):stNum(x.qty),stNum(x.balance),x.price??null,x.created_by_name||'',x.to_whom||'',[x.count_key?'Contagem antiga do Salão':'',x.note].filter(Boolean).join(' · ')])}
  ws.views=[{state:'frozen',ySplit:1}];ws.autoFilter={from:'A1',to:'L1'};
  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=`estoque-movimentacoes-${m}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},800);toast('Planilha baixada.')}
 

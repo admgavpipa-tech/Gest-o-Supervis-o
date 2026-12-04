@@ -427,16 +427,18 @@ test('menu lateral recolhe setores e abre o setor da tela atual',()=>{
  assert.match(f.run('sideNav()'),/<details class="side-section current" data-sector="Estoque">/);
 });
 
-test('pedido do Bar usa só movimentos administrativos e pede conferência de saldo legado',()=>{
+test('pedido do Bar usa contagens antigas já gravadas no estoque e ignora conferências atuais',()=>{
  const f=fixture();stockSetup(f);
- f.run(`stById('agua').stock='bar';view.stStock='bar';
-  stMoves.push({...mv('legacy','agua','ajuste',20,-999,20,T),count_key:T+':DIA'});stIdx=null`);
- assert.equal(f.run(`stCalc(stById('agua'),0).loss`),10);
- assert.equal(f.run(`stCalc(stById('agua'),0).sug`),0);
- assert.match(f.run('oStockBuy()'),/Confirme em Estoque/);
- f.run(`stMoves.push({...mv('independent','agua','ajuste',20,-15,20,T),created_at:T+'T16:00:00Z'});stIdx=null`);
- assert.equal(f.run(`stCalc(stById('agua'),0).sug`),70);
- assert.match(f.run('stBuyText()'),/ÁGUA 500 ML: 79 UN/);
+ f.run(`stById('agua').stock='bar';stById('agua').qty=14;view.stStock='bar';
+  stMoves.push({...mv('legacy','agua','ajuste',14,-6,14,T),count_key:T+':DIA'});stIdx=null`);
+ assert.equal(f.run(`stCalc(stById('agua'),0).loss`),16);
+ assert.equal(f.run(`stCalc(stById('agua'),0).sug`),94);
+ const pedido=f.run('stBuyText()');
+ assert.match(pedido,/ÁGUA 500 ML: 105 UN/);
+ f.run(`counts={[T+':NOITE']:{date:T,shift:'NOITE',items:[{name:'ÁGUA 500 ML',qty:1}]}}`);
+ assert.equal(f.run('stBuyText()'),pedido);
+ assert.match(f.run('oStockMoves()'),/Contagem antiga do Salão/);
+ assert.match(f.run('oStockBuy()'),/Saldo do estoque/);
 });
 test('pedido sinaliza saldo negativo sem somar o déficit à previsão',()=>{
  const f=fixture();stockSetup(f);

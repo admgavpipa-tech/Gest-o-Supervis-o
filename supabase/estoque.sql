@@ -185,7 +185,7 @@ create policy "estoque: itens gestão" on public.stock_items for all to authenti
 
 drop policy if exists "estoque: movimentos leitura" on public.stock_moves;
 create policy "estoque: movimentos leitura" on public.stock_moves for select to authenticated
-  using ((public.is_manager() and count_key is null) or (public.gav_stock_member() and created_by = auth.uid()));
+  using (public.is_manager() or (public.gav_stock_member() and created_by = auth.uid()));
 drop policy if exists "estoque: movimentos inclusão" on public.stock_moves;
 create policy "estoque: movimentos inclusão" on public.stock_moves for insert to authenticated
   with check (public.gav_stock_member() and count_key is null);

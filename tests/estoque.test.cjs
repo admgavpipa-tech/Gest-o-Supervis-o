@@ -107,7 +107,21 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await assert.rejects(()=>q("insert into stock_items(stock,name) values('bar','OUTRO')"),/lista compartilhada/);
   await assert.rejects(()=>q("update stock_items set name='OUTRO' where id=$1",[it.id]),/lista compartilhada/);
   await as(ids.analista);
-  await q("insert into stock_moves(item_id,type,qty) values($1,'ajuste',50)",[it.id]);
+  await q("insert into stock_moves(item_id,type,qty,date) values($1,'ajuste',60,gav_today()-3)",[it.id]);
+  await owner();
+  // Simula um balanço já gravado pela integração anterior.
+  await db.exec('alter table stock_moves disable trigger stock_moves_apply');
+  const [legacy]=await q(`insert into stock_moves(item_id,type,qty,delta,balance,date,created_by,created_by_name,count_key)
+    values($1,'ajuste',50,-10,50,gav_today()-2,$2,'Garcom Silva','contagem-antiga') returning id`,[it.id,ids.garcom]);
+  await db.exec('alter table stock_moves enable trigger stock_moves_apply');
+  assert.equal(await qty(it.id),50);
+  await as(ids.gestor);
+  assert.equal(Number((await q('select delta from stock_moves where id=$1',[legacy.id]))[0].delta),-10);
+  assert.equal((await q("update stock_moves set note='teste' where id=$1 returning id",[legacy.id])).length,0);
+  assert.equal((await q('delete from stock_moves where id=$1 returning id',[legacy.id])).length,0);
+  await as(ids.garcom);
+  assert.equal((await q('select id from stock_moves where id=$1',[legacy.id])).length,0);
+  await as(ids.analista);
   await q("insert into stock_moves(item_id,type,qty) values($1,'entrada',24)",[it.id]);
   await q("insert into stock_moves(item_id,type,qty) values($1,'saida',5)",[it.id]);
   assert.equal(await qty(it.id),69);
@@ -117,6 +131,7 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await q(`update counts set items='[{"name":"SUCO UVA","qty":16}]' where key='freezer-test'`);
   assert.equal(await qty(it.id),69);
   assert.equal((await q("select count(*)::int as n from stock_moves where count_key='freezer-test'"))[0].n,0);
+  assert.equal((await q('select count(*)::int as n from stock_moves where item_id=$1',[it.id]))[0].n,4);
   await catalog(['SUCO DE UVA 1L'],{}, {'SUCO UVA':'SUCO DE UVA 1L'});
   const renamed=await bar('SUCO DE UVA 1L');
   assert.equal(renamed.id,it.id);assert.equal(Number(renamed.qty),69);
