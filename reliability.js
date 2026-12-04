@@ -55,7 +55,7 @@ async function loadAll(force=false,seedIfMissing=true){
   fetchAll('profiles',PROFILE_COLS,x=>x,'id'),sb.from('app_state').select('data,version').eq('id',1).maybeSingle(),
   fetchAll('records','key,data'),fetchAll('picks'),fetchAll('closed'),Promise.resolve(null)]);
  // Os e-mails vêm junto; o histórico da programação (só para dias passados) chega depois, sem segurar a abertura.
- const mailsP=profileEmails().catch(()=>({}));loadConfigHistory();
+ const mailsP=profileEmails().catch(()=>({}));if(!historyLoad||(configHistory.at(-1)?.version||0)<(state.data?.version||0))loadConfigHistory();
  if(state.error)throw state.error;
  const stillCurrent=()=>loadedFor===authId&&epoch===dataEpoch&&(force||(!saving&&!pendingSave));
  if(!stillCurrent())return false;

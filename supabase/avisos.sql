@@ -109,4 +109,7 @@ revoke all on function public.gav_notice_push() from public, anon, authenticated
 revoke all on function public.gav_notice_for(text, text[], uuid[], uuid) from public, anon;
 grant execute on function public.gav_notice_for(text, text[], uuid[], uuid) to authenticated;
 
+-- Aviso novo aparece na hora em quem está com o app aberto (cada um só recebe o que pode ler).
+do $$ begin alter publication supabase_realtime add table public.gav_notices; exception when duplicate_object then null; end $$;
+
 commit;

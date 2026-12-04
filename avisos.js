@@ -20,7 +20,7 @@ function pushReach(){return typeof pushInfo!=='undefined'&&(pushInfo.state==='on
 
 {const signOut=signOutLocal;signOutLocal=async function(...args){
  try{return await signOut.apply(this,args)}
- finally{ntcList=[];noticeReads=[];noticesAt=0;noticesErr='';srvSeen=null;noticeAfter=null}
+ finally{ntcList=[];noticeReads=[];noticesAt=0;noticesErr='';srvSeen=null;noticeAfter=null;ntcShown=new Set()}
 }}
 
 /* ---------- Avisos: dados ---------- */
@@ -38,13 +38,26 @@ const noticeWhen=n=>`${dateBR(String(n.created_at).slice(0,10)===today()?today()
 function noticeCard(n,{full=true}={}){return `<article class="notice-card"><div class="notice-top">${icon('megaphone')}<div class="grow"><strong>${esc(n.title)}</strong><small>${esc(shortName(n.created_by_name||'Gestão'))} · ${esc(noticeWhen(n))}</small></div></div>${n.body?`<p class="notice-body">${esc(full?n.body:n.body.slice(0,160)+(n.body.length>160?'…':''))}</p>`:''}</article>`}
 
 /* ---------- Avisos: ao abrir o app (uma vez, até tocar em "Li") ---------- */
-let noticeAfter=null;
-function showNotices(after,force=false){const list=myUnread();if(!list.length||!me()||(!force&&!canShowAutomaticDialog())||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;navigator.vibrate?.([20,60,20]);
+let noticeAfter=null,ntcShown=new Set();
+const ntcFresh=()=>myUnread().some(n=>!ntcShown.has(n.id));
+function showNotices(after,force=false){const list=myUnread();if(!list.length||!me()||(!force&&!canShowAutomaticDialog())||document.querySelector('.dialog')||document.querySelector('#login-form'))return false;noticeAfter=after||null;list.forEach(n=>ntcShown.add(n.id));navigator.vibrate?.([20,60,20]);
  openModal(modalHead(list.length===1?'Aviso da gestão':`${list.length} avisos da gestão`)+`<div class="notice-list">${list.map(n=>noticeCard(n)).join('')}</div><div class="dialog-actions"><button class="button" data-action="adm-ntc-ack" data-ids="${esc(list.map(n=>n.id).join(','))}">${icon('check')}Li e entendi</button></div>`);
  document.querySelector('.dialog')?.classList.add('notices');return true}
-{const s0=showStart;showStart=async function(...a){await Promise.race([Promise.all([loadNotices(),loadSeen()]),new Promise(r=>setTimeout(r,3000))]);if(!pendingGo&&showNotices(()=>s0.apply(this,a)))return;return s0.apply(this,a)}}
+{const s0=showStart;showStart=async function(...a){const got=Promise.all([loadNotices(),loadSeen()]);await Promise.race([got,new Promise(r=>setTimeout(r,3000))]);if(!pendingGo&&showNotices(()=>s0.apply(this,a)))return;
+ // Internet lenta: se o aviso chegar depois, mostra assim que der.
+ got.then(()=>{if(!document.querySelector('.dialog'))liveNotices()});return s0.apply(this,a)}}
 // Voltou para o app (outra aba, celular desbloqueado): confere se chegou aviso novo.
-document.addEventListener('visibilitychange',async()=>{if(document.visibilityState!=='visible'||!me()||Date.now()-noticesAt<45000)return;await loadNotices();if(!document.querySelector('.dialog'))showNotices();if(view.page==='o-notices'||view.page==='profile')render()});
+// Aviso novo com o app aberto: aparece na hora (tempo real) e, se o tempo real cair, na conferência a cada 30 s.
+let noticeLive=false;
+async function liveNotices(){if(!me()||noticeLive)return;noticeLive=true;try{await loadNotices()}finally{noticeLive=false}
+ const busy=document.querySelector('.dialog')||document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('#count-form[data-dirty="1"]')||document.querySelector('#login-form');
+ if(!busy&&ntcFresh())showNotices(null,true);else if(view.page==='o-notices'||view.page==='profile')render()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me()&&Date.now()-noticesAt>10000)liveNotices()});
+if(typeof setInterval==='function')setInterval(()=>{if(document.visibilityState==='visible'&&me()&&Date.now()-noticesAt>=30000)liveNotices()},10000);
+let noticeChannel=null;
+{const s0=subscribe;subscribe=function(...a){const r=s0.apply(this,a);try{if(noticeChannel)sb.removeChannel(noticeChannel);noticeChannel=sb.channel('gav-avisos').on('postgres_changes',{event:'INSERT',schema:'public',table:'gav_notices'},()=>setTimeout(liveNotices,400)).subscribe()}catch(e){}return r}}
+// Ao fechar outra janela (resumo do dia, passo a passo), mostra o aviso que ficou esperando.
+{const c0=closeModal;closeModal=function(...a){const wasNotice=!!document.querySelector('.dialog.notices'),r=c0.apply(this,a);if(!wasNotice&&me()&&ntcFresh())setTimeout(()=>{if(!document.querySelector('.dialog')&&!document.activeElement?.matches?.('input,textarea,select'))showNotices(null,true)},600);return r}}
 
 /* ---------- Gestão: enviar e acompanhar ---------- */
 const ntcDraft=()=>view.ntc||(view.ntc={title:'',body:'',aud:'all',sectors:[],people:[],q:''});
