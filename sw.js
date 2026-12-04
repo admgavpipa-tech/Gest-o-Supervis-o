@@ -1,6 +1,40 @@
 // O service worker recebe Web Push e encaminha o clique ao app.
+// Também guarda o app no aparelho: abre rápido e só baixa de novo o que mudou.
+const APP_CACHE='gav-app-v1';
+const CDN=['cdn.jsdelivr.net','fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',()=>self.skipWaiting());
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(k=>k.startsWith('gav-app-')&&k!==APP_CACHE).map(k=>caches.delete(k)));
+ await self.clients.claim();
+})()));
+
+function isPage(req,url){return req.mode==='navigate'||url.pathname.endsWith('/')||url.pathname.endsWith('.html')}
+// Página: busca a versão nova; se a internet demorar ou faltar, abre a guardada.
+async function pageFirst(req){
+ const cache=await caches.open(APP_CACHE);
+ const net=fetch(req).then(r=>{if(r.ok)cache.put(req,r.clone());return r});
+ const late=new Promise(res=>setTimeout(()=>res(null),2500));
+ try{const r=await Promise.race([net,late]);if(r)return r}catch(_){/* sem internet: usa a guardada */}
+ const saved=await cache.match(req,{ignoreSearch:true});
+ return saved||net;
+}
+// Arquivos com versão no endereço (js, css), imagens e bibliotecas: usa o guardado e atualiza por trás.
+async function savedFirst(req){
+ const cache=await caches.open(APP_CACHE);
+ const saved=await cache.match(req);
+ const net=fetch(req).then(r=>{if(r.ok||r.type==='opaque')cache.put(req,r.clone());return r}).catch(()=>saved);
+ return saved||net;
+}
+self.addEventListener('fetch',e=>{
+ const req=e.request;if(req.method!=='GET')return;
+ const url=new URL(req.url);
+ if(url.origin===self.location.origin){
+  if(url.pathname.endsWith('sw.js'))return;
+  e.respondWith(isPage(req,url)?pageFirst(req):savedFirst(req));return;
+ }
+ if(CDN.includes(url.hostname))e.respondWith(savedFirst(req));
+});
 
 function notificationTarget(go,tag){
  if(go)return go;

@@ -24,7 +24,8 @@ function stErrText(error){
 }
 
 // Itens do Bar = lista da contagem: o banco mantém os dois iguais (uma vez por sessão, e quando a lista muda).
-let stBarSyncSig='';async function stBarSync(){if(typeof countItems!=='function')return;const l=countItems().map(n=>({name:n,grp:typeof groupOf==='function'?groupOf(n):null})),sig=JSON.stringify(l);if(!l.length||sig===stBarSyncSig)return;try{const r=await sb.rpc('gav_stock_bar_sync',{p_items:l});if(!r.error)stBarSyncSig=sig}catch(e){}}
+// Só chama o banco quando a lista do Bar mudou (guardado no aparelho: não atrasa a abertura).
+let stBarSyncSig=(()=>{try{return localStorage.getItem('gav-bar-sync')||''}catch(e){return ''}})();async function stBarSync(){if(typeof countItems!=='function')return;const l=countItems().map(n=>({name:n,grp:typeof groupOf==='function'?groupOf(n):null})),sig=JSON.stringify(l);if(!l.length||sig===stBarSyncSig)return;try{const r=await sb.rpc('gav_stock_bar_sync',{p_items:l});if(!r.error){stBarSyncSig=sig;try{localStorage.setItem('gav-bar-sync',sig)}catch(e){}}}catch(e){}}
 function resetStock(){
  stItems=[];stMoves=[];stCfg={};stIdx=null;stError='';stLoadedAt=0;stLoading=null;stMonthCache={};
 }
@@ -52,7 +53,7 @@ async function loadStock(force){
  stLoading=request;
  try{await request}finally{if(stLoading===request)stLoading=null}
 }
-{const a0=loadAdm;loadAdm=async function(...x){const r=await a0.apply(this,x);await loadStock();return r}}
+{const a0=loadAdm;loadAdm=async function(...x){const [r]=await Promise.all([a0.apply(this,x),loadStock()]);return r}}
 {const n0=navigate;navigate=function(page,...x){const r=n0.call(this,page,...x);if(STOCK_PAGES.includes(page)&&(!stLoadedAt||Date.now()-stLoadedAt>60000))loadStock(true).then(()=>{if(STOCK_PAGES.includes(view.page))render()});return r}}
 
 /* ---------- Cálculos ---------- */

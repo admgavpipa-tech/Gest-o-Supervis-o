@@ -25,7 +25,7 @@ const officePeople=()=>db.users.filter(u=>OFFICE_ROLES.includes(u.role)&&!u.arch
 const admErrText=e=>!e?'Não foi possível salvar.':/adm_items|relation|schema cache|PGRST20[05]/i.test(`${e.message} ${e.code}`)?'Falta atualizar o banco: execute supabase/administrativo.sql no Supabase.':/fetch|network/i.test(e.message||'')?'Sem internet. Tente de novo.':/row-level|permission/i.test(e.message||'')?'Seu perfil não pode alterar isso.':'Não foi possível salvar: '+e.message;
 async function loadAdm(){if(!me()||!(isManager()||isOffice())){adm=[];admError='';return}
  try{adm=await fetchAll('adm_items','*',q=>q,'id');admError=''}catch(e){adm=[];admError=/adm_items|relation|PGRST20[05]|schema cache/i.test(`${e.message} ${e.code}`)?'Falta atualizar o banco: execute supabase/administrativo.sql no SQL Editor do Supabase.':'Não foi possível carregar os dados. Confira a internet.'}}
-{const base=loadCounts;loadCounts=async function(){await base();await loadAdm();clearTimeout(admNewsTimer);admNewsTimer=setTimeout(showStart,700)}}
+{const base=loadCounts;loadCounts=async function(){await Promise.all([base(),loadAdm()]);clearTimeout(admNewsTimer);admNewsTimer=setTimeout(showStart,700)}}
 // Novidades do cronograma em popup: tarefa nova para mim, transferência para aceitar e resposta às que enviei. Cada aviso aparece uma vez.
 let admNewsTimer=null;
 const newsKey=()=>`gav-novidades:${authId}`;

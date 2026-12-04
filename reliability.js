@@ -11,10 +11,22 @@ function configAt(date=today()){
  return found.data;
 }
 async function fetchAll(table,columns='*',filter=q=>q,order='key'){
- const out=[];let offset=0;
- for(;;){const {data,error}=await filter(sb.from(table).select(columns)).order(order,{ascending:true}).range(offset,offset+PAGE_SIZE-1);
+ // A primeira página já diz o total: as outras vêm todas juntas, em paralelo (abre bem mais rápido).
+ const page=(from,count)=>filter(sb.from(table).select(columns,count?{count:'exact'}:undefined)).order(order,{ascending:true}).range(from,from+PAGE_SIZE-1);
+ const first=await page(0,true);if(first.error)throw first.error;
+ const out=[...(first.data||[])];
+ if(!out.length)return out;
+ if(Number.isFinite(first.count)){
+  if(out.length>=first.count)return out;
+  // O projeto pode limitar a página a menos que PAGE_SIZE: anda no tamanho que veio.
+  const step=out.length,offs=[];for(let o=step;o<first.count;o+=step)offs.push(o);
+  for(const r of await Promise.all(offs.map(o=>page(o)))){if(r.error)throw r.error;out.push(...r.data)}
+  if(out.length>=first.count)return out;
+ }
+ // Sem total (ou chegou registro novo no meio): segue página a página até vir uma vazia.
+ let offset=out.length;
+ for(;;){const {data,error}=await page(offset);
   if(error)throw error;if(!data.length)break;out.push(...data);offset+=data.length;
-  // Mesmo com um limite do projeto menor que PAGE_SIZE, segue até receber página vazia.
  }
  return out;
 }
@@ -41,11 +53,13 @@ async function loadAll(force=false,seedIfMissing=true){
  const epoch=dataEpoch,loadedFor=authId;
  const [users,state,records,picks,closedRows,hist]=await Promise.all([
   fetchAll('profiles',PROFILE_COLS,x=>x,'id'),sb.from('app_state').select('data,version').eq('id',1).maybeSingle(),
-  fetchAll('records','key,data'),fetchAll('picks'),fetchAll('closed'),fetchAll('config_history','*',x=>x,'version')]);
+  fetchAll('records','key,data'),fetchAll('picks'),fetchAll('closed'),Promise.resolve(null)]);
+ // Os e-mails vêm junto; o histórico da programação (só para dias passados) chega depois, sem segurar a abertura.
+ const mailsP=profileEmails().catch(()=>({}));loadConfigHistory();
  if(state.error)throw state.error;
  const stillCurrent=()=>loadedFor===authId&&epoch===dataEpoch&&(force||(!saving&&!pendingSave));
  if(!stillCurrent())return false;
- const mails=await profileEmails();
+ const mails=await mailsP;
  if(!stillCurrent())return false;
  db.users=users.map(u=>({...u,email:mails[u.id]||u.email||'',created:u.created_at}));
  if(!state.data&&isManager()){
@@ -54,10 +68,14 @@ async function loadAll(force=false,seedIfMissing=true){
   if(stillCurrent())return loadAll(force,false);
   return false;
  }
- const cfg=state.data?.data||{rooms:[],tasks:[],lists:[]};Object.assign(db,cfg);configVersion=state.data?.version||0;configHistory=hist;
+ const cfg=state.data?.data||{rooms:[],tasks:[],lists:[]};Object.assign(db,cfg);configVersion=state.data?.version||0;
  db.records=Object.fromEntries(records.map(x=>[x.key,x.data]));db.picks=Object.fromEntries(picks.map(x=>[x.key,{lists:x.lists,at:x.at}]));db.closed=Object.fromEntries(closedRows.map(x=>[x.key,{time:x.time}]));
  synced=snapshot();restoreJournal();
 }
+let historyLoad=null;
+function loadConfigHistory(){const actor=authId;historyLoad=fetchAll('config_history','*',x=>x,'version').then(rows=>{if(actor!==authId)return;
+  // Junta com o que foi salvo enquanto carregava.
+  const have=new Set(rows.map(x=>x.version));configHistory=[...rows,...configHistory.filter(x=>!have.has(x.version))].sort((a,b)=>a.version-b.version)}).catch(()=>{});return historyLoad}
 async function persist(){
  if(!synced||!me()||saving)return false;
  const target=snapshot(),changes=changesBetween(target,synced);if(!hasChanges(changes)){pendingSave=false;lastSaveError='';renderSyncNotice();return true}
