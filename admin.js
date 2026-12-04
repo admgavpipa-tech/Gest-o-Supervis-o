@@ -328,7 +328,8 @@ function oNotes(){const t=view.noteType||'parceiro',m=view.noteMonth||today().sl
 const nStep=(k,label,date,extra='')=>`<div class="nstep${date?' on':''}"><label class="nstep-head"><input type="checkbox" data-step="${k}" ${date?'checked':''}><span class="dc-box" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><strong>${label}</strong></label><input type="date" name="${k}" value="${esc(date||'')}" aria-label="Data: ${label}" ${date?'':'hidden'}>${extra}</div>`;
 // Arquivo da baixa dos vouchers (PDF ou foto): vai para o armazenamento privado "vouchers" assim que é escolhido.
 const VFILE_MAX=10*1024*1024,VFILE_TYPES=['application/pdf','image/jpeg','image/png','image/webp'];
-const vfileHtml=f=>`<div class="vfile"><input type="hidden" name="voucherFile" value="${esc(f?JSON.stringify(f):'')}">${f?`<button type="button" class="vfile-chip" data-action="adm-vfile-open" data-path="${esc(f.path)}">${icon('note')}<span>${esc(f.name||'Baixa dos vouchers')}</span></button><button type="button" class="text-btn" data-action="adm-vfile-download" data-path="${esc(f.path)}" data-name="${esc(f.name||'')}">${icon('download')}Baixar</button><button type="button" class="link-btn" data-action="adm-vfile-clear">remover</button><a class="link-btn" data-vfile-ready target="_blank" rel="noopener" hidden>Abrir arquivo</a>`:`<label class="vfile-add">${icon('upload')}<span>Anexar PDF da baixa</span><input type="file" accept="application/pdf,image/*" data-vfile-input hidden></label>`}</div>`;
+const VFILE_KINDS={voucherFile:['Anexar PDF da baixa','Baixa dos vouchers'],notaFile:['Anexar nota (opcional)','Nota']};
+const vfileHtml=(f,field='voucherFile')=>{const [lab,def]=VFILE_KINDS[field]||VFILE_KINDS.voucherFile;return `<div class="vfile" data-field="${field}"><input type="hidden" name="${field}" value="${esc(f?JSON.stringify(f):'')}">${f?`<button type="button" class="vfile-chip" data-action="adm-vfile-open" data-path="${esc(f.path)}">${icon('note')}<span>${esc(f.name||def)}</span></button><button type="button" class="text-btn" data-action="adm-vfile-download" data-path="${esc(f.path)}" data-name="${esc(f.name||'')}">${icon('download')}Baixar</button><button type="button" class="link-btn" data-action="adm-vfile-clear">remover</button><a class="link-btn" data-vfile-ready target="_blank" rel="noopener" hidden>Abrir arquivo</a>`:`<label class="vfile-add">${icon('upload')}<span>${lab}</span><input type="file" accept="application/pdf,image/*" data-vfile-input hidden></label>`}</div>`};
 // Envio de arquivo (PDF ou foto) para um armazenamento privado; devolve {path,name,size,at,by} ou null.
 async function uploadAdmFile(bucket,prefix,file){if(!VFILE_TYPES.includes(file.type)){toast('Envie um PDF ou uma foto.');return null}if(file.size>VFILE_MAX){toast('Arquivo muito grande (máximo 10 MB).');return null}
  const ext=file.type==='application/pdf'?'pdf':file.type.split('/')[1].replace('jpeg','jpg'),path=`${prefix}/${crypto.randomUUID()}.${ext}`;
@@ -347,7 +348,7 @@ async function uploadVoucher(input){
  if(label)label.textContent='Enviando…';
  try{
   const result=await uploadAdmFile('vouchers',`${form.dataset.partner}/${form.dataset.month}`,file);
-  if(result)box.outerHTML=vfileHtml(result);
+  if(result){const field=box.dataset.field;box.outerHTML=vfileHtml(result,field);const cb=form.querySelector(`.nstep input[data-step="${field==='notaFile'?'recebida':'vouchers'}"]`);if(cb&&!cb.checked){cb.checked=true;cb.dispatchEvent(new Event('change',{bubbles:true}))}}
  }catch(e){toast('Não foi possível enviar o arquivo. Tente novamente.')}
  finally{
   delete form.dataset.voucherUploading;
@@ -419,7 +420,7 @@ function noteDialog(partnerId,t,noteId,isNew){const p=admById(partnerId);t=t||pa
  ${others.length?'':`<label class="none-switch"><input type="checkbox" name="noteNone" data-none ${s.recebida?.none?'checked':''}><span class="sw" aria-hidden="true"></span><span class="grow"><strong>Sem nota este mês</strong><small>O parceiro não manda nota neste mês. Sai dos pendentes e da cobrança.</small></span></label>
  <label class="field none-reason" ${s.recebida?.none?'':'hidden'}><span>Motivo <em>(opcional)</em></span><input name="voucherReason" maxlength="200" value="${esc(s.recebida?.reason||'')}" placeholder="Ex.: sem movimento no mês"></label>`}
  <div class="note-body" ${s.recebida?.none?'hidden':''}>
- <div class="nsteps">${nStep('recebida','Nota recebida',s.recebida?.date)}${nStep('vouchers','Baixa nos vouchers',s.vouchers?.date,vfileHtml(s.vouchers?.file))}${nStep('zeev','Lançada no Zeev',s.zeev?.date)}</div>
+ <div class="nsteps">${nStep('recebida','Nota recebida',s.recebida?.date,vfileHtml(s.recebida?.file,'notaFile'))}${nStep('vouchers','Baixa nos vouchers',s.vouchers?.date,vfileHtml(s.vouchers?.file))}${nStep('zeev','Lançada no Zeev',s.zeev?.date)}</div>
  <details class="nmore"${noteProblem(n)?' open':''}><summary>Algum problema?<small>nota com problema</small></summary>
   <label class="check-row"><input type="checkbox" name="problem" data-reveal="problemBox" ${noteProblem(n)?'checked':''}><span>Nota com problema<small>Fica pendente até desmarcar.</small></span></label>
   <label class="field" id="problemBox" ${noteProblem(n)?'':'hidden'}><span>Qual o problema?</span><input name="problemText" maxlength="300" value="${esc(d.problem?.text||'')}" placeholder="Ex.: valor errado"></label>
@@ -671,7 +672,7 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-ofile-open')return openAdmFile('pedidos',b.dataset.path);
  if(a==='adm-pfile-open')return openAdmFile('caixas',b.dataset.path);
  if(a==='adm-ofile-del'&&x)return confirmDialog('Remover a nota fiscal anexada?','O arquivo é apagado. A data em que a nota chegou continua registrada.','Remover',async()=>{const old=x.data.invoiceFile?.path;const ok=await admSave('pedido',{...x.data,invoiceFile:null,comments:[...(x.data.comments||[]),{at:new Date().toISOString(),by:me().name,text:'removeu o arquivo da nota fiscal',sys:true}]},x.id);if(ok){if(old)dropAdmFile('pedidos',old);closeModal();render();toast('Arquivo removido.')}});
- if(a==='adm-vfile-clear'){const box=b.closest('.vfile');if(box)box.outerHTML=vfileHtml(null);return}
+ if(a==='adm-vfile-clear'){const box=b.closest('.vfile');if(box)box.outerHTML=vfileHtml(null,box.dataset.field);return}
  if(a==='adm-note')return noteDialog(b.dataset.partner,b.dataset.type,b.dataset.note);if(a==='adm-note-new')return noteDialog(b.dataset.partner,b.dataset.type,null,true);
  if(a==='adm-note-charge'){const t=view.noteType||'parceiro',m=view.noteMonth||today().slice(0,7);const ok=await copyText(chargeText(t,m));toast(ok?'Cobrança copiada. É só colar.':'Não foi possível copiar neste aparelho.');return}
  if(a==='adm-note-del'&&x)return confirmDialog('Apagar esta nota?','As datas e o histórico desta nota serão apagados.','Apagar',async()=>{if(await admRemove(x.id)){closeModal();render()}});
@@ -748,6 +749,7 @@ async function admSubmit(form,f,err){const kind=form.dataset.kind,id=form.datase
   for(const [k] of NOTE_STEPS){const date=str(k)||null,prev=old[k]||{};steps[k]=date?{date,by:prev.date===date&&prev.by?prev.by:who}:null;if(k==='pagamento'&&steps[k])steps[k].done=f.get('paid')==='on'}
   const isNone=f.get('noteNone')==='on';if(isNone){for(const [k] of NOTE_STEPS)steps[k]=null;steps.recebida={none:true,reason:str('voucherReason'),by:old.recebida?.none?old.recebida.by:who}}
   let vf=null;try{vf=str('voucherFile')?JSON.parse(str('voucherFile')):null}catch(e){vf=null}if(steps.vouchers&&vf)steps.vouchers.file=vf;
+  let nf=null;try{nf=str('notaFile')?JSON.parse(str('notaFile')):null}catch(e){nf=null}if(steps.recebida&&!steps.recebida.none&&nf)steps.recebida.file=nf;
   if(f.get('paid')==='on'&&!steps.pagamento)return err('Informe a data do pagamento.');
   // Histórico: o que mudou, por quem e quando.
   const ch=[];if(!x)ch.push('Registro criado');for(const [k] of NOTE_STEPS){const a0=old[k]?.date||null,b0=steps[k]?.date||null;if(a0!==b0)ch.push(b0?`${labels[k]}${k==='pagamento'?' prevista':''}: ${dateBR(b0)}`:`${labels[k]}: data removida`)}
@@ -757,9 +759,9 @@ async function admSubmit(form,f,err){const kind=form.dataset.kind,id=form.datase
   const probOn=f.get('problem')==='on'&&!isNone,probText=str('problemText'),oldProb=x?.data.problem||null;if(probOn&&!probText)return err('Descreva o problema da nota.');
   const problem=probOn?{text:probText,by:oldProb&&!oldProb.resolved?oldProb.by:who,at:oldProb&&!oldProb.resolved?oldProb.at:new Date().toISOString()}:oldProb&&!oldProb.resolved?{...oldProb,resolved:true,resolvedBy:who,resolvedAt:new Date().toISOString()}:oldProb;
   if(probOn&&(!oldProb||oldProb.resolved))ch.push(`Nota com problema: ${probText}`);else if(probOn&&oldProb.text!==probText)ch.push(`Problema atualizado: ${probText}`);if(!probOn&&oldProb&&!oldProb.resolved)ch.push('Problema da nota resolvido');
-  const oldF=old.vouchers?.file?.path||null,newF=steps.vouchers?.file?.path||null;if(oldF!==newF)ch.push(newF?'PDF da baixa dos vouchers anexado':'PDF da baixa dos vouchers removido');
+  const oldF=old.vouchers?.file?.path||null,newF=steps.vouchers?.file?.path||null;if(oldF!==newF)ch.push(newF?'PDF da baixa dos vouchers anexado':'PDF da baixa dos vouchers removido');const oldN=old.recebida?.file?.path||null,newN=steps.recebida?.file?.path||null;if(oldN!==newN)ch.push(newN?'Nota anexada':'Nota removida');
   const log=[...(x?.data.log||[]),...(ch.length?[{at:new Date().toISOString(),by:who,text:ch.join(' · ')}]:[])];
-  lock(true);const ok=await admSave('nota',{partner:form.dataset.partner,month:form.dataset.month,type:form.dataset.type||partnerTypes(admById(form.dataset.partner))[0],number:str('number'),value:v,obs:str('obs'),steps,log,problem},id);lock(false);if(ok){if(oldF&&oldF!==newF)dropAdmFile('vouchers',oldF);done(ch.length?'Nota atualizada.':'Nada mudou.')}return}
+  lock(true);const ok=await admSave('nota',{partner:form.dataset.partner,month:form.dataset.month,type:form.dataset.type||partnerTypes(admById(form.dataset.partner))[0],number:str('number'),value:v,obs:str('obs'),steps,log,problem},id);lock(false);if(ok){if(oldF&&oldF!==newF)dropAdmFile('vouchers',oldF);if(oldN&&oldN!==newN)dropAdmFile('vouchers',oldN);done(ch.length?'Nota atualizada.':'Nada mudou.')}return}
  if(kind==='pedido'){if(!str('supplier'))return err('Informe o fornecedor.');if(!/^\d{4}-\d{2}$/.test(str('month')))return err('Informe o mês do pedido.');const status=str('status');if(!status)return err('Marque a conferência.');if(status==='nao_conforme'&&!str('issues'))return err('Descreva o que faltou ou veio errado.');
   const arrived=str('arrivedAt')||null,withInv=str('invoiceWith')==='sim',nd={month:str('month'),supplier:str('supplier'),title:'',arrivedAt:arrived,invoiceWith:withInv?'sim':'nao',invoiceAt:withInv?arrived:(x?.data.invoiceWith==='sim'?null:x?.data.invoiceAt||null),status,issues:str('issues')},ch=[];
   if(!x)ch.push(`registrou o pedido de ${nd.supplier}: chegou em ${dateBR(arrived)}${withInv?', com a nota fiscal':', sem a nota fiscal'}, ${status==='conforme'?'tudo conforme':'não conforme: '+nd.issues}`);
