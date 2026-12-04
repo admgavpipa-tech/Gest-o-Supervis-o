@@ -490,12 +490,22 @@ const AUDIT_DAYS=[7,15,30];
 function barAudit(days){
  const to=today(),from=addDays(to,-(days-1)),inP=d=>d>=from&&d<=to;
  const all=Object.values(counts),ents=all.filter(c=>phaseOf(c)==='entrada'&&inP(c.date)),outs=all.filter(c=>phaseOf(c)==='saida'&&inP(c.date));
- const names=[...countItems()],key=n=>norm(n).trim(),byKey=Object.fromEntries(names.map(n=>[key(n),n]));
- const rows=Object.fromEntries(names.map(n=>[n,{n,rep:0,gone:0,pairs:0,pass:[],out:0,adj:0,moves:[],stock:false}]));
+ const names=[...countItems()],key=n=>String(n).normalize('NFC').trim().toLowerCase(),byKey=Object.fromEntries(names.map(n=>[key(n),n]));
+ const rows=Object.fromEntries(names.map(n=>[n,{n,rep:0,gone:0,pairs:0,skipped:0,pass:[],out:0,adj:0,moves:[],stock:false}]));
  // Passagens: cada entrada com a saída imediatamente anterior.
  let passOk=0;const passMiss=[];
- for(const e of ents.sort((a,b)=>countOrder(a).localeCompare(countOrder(b)))){const before=barPassageExit(e);if(!before){passMiss.push(e);continue}passOk++;
-  for(const n of names){const a=qtyOf(before,n),b=qtyOf(e,n);if(a==null||b==null)continue;rows[n].pairs++;const v=b-a;if(v>0)rows[n].rep+=v;if(v<0)rows[n].gone+=-v;rows[n].pass.push({from:before,to:e,v})}}
+ for(const e of ents.sort((a,b)=>countOrder(a).localeCompare(countOrder(b)))){
+  const before=barPassageExit(e);
+  if(before)passOk++;else passMiss.push(e);
+  for(const n of names){
+   const a=qtyOf(before,n),b=qtyOf(e,n),r=rows[n];
+   if(a==null||b==null){if(a!=null||b!=null)r.skipped++;continue}
+   const v=b-a;
+   r.pairs++;
+   if(v>0)r.rep+=v;if(v<0)r.gone+=-v;
+   r.pass.push({from:before,to:e,v});
+  }
+ }
  const noIn=outs.filter(x=>!countOf(x.date,x.shift+':E'));
  // Depósito do Bar: baixas e balanços do período.
  const items=stItems.filter(i=>i.stock==='bar'),itemName=Object.fromEntries(items.map(i=>[i.id,byKey[key(i.name)]]));for(const i of items)if(itemName[i.id])rows[itemName[i.id]].stock=true;
@@ -503,34 +513,41 @@ function barAudit(days){
  for(const m of stMoves){const n=itemName[m.item_id];if(m.count_key||!n||!inP(m.date))continue;const r=rows[n];
   if(m.type==='saida'){r.out+=Number(m.qty)||0;r.moves.push(m)}
   else if(m.type==='ajuste'){const d=Number(m.delta)||0;if(d<0){r.adj-=d;r.moves.push(m)}if(!balanceAt||m.date>balanceAt)balanceAt=m.date}}
- const list=Object.values(rows).map(r=>({...r,dep:r.out+r.adj,diff:r.stock&&r.pairs?r.rep-(r.out+r.adj):null}));
+ const list=Object.values(rows).map(r=>{
+  const daysWithPassage=new Set(r.pass.map(x=>x.to.date));
+  const dep=r.out+r.adj,diff=r.stock&&r.pairs?r.rep-dep:null;
+  const partial=diff!=null&&(r.skipped>0||r.moves.some(m=>!daysWithPassage.has(m.date)));
+  return {...r,dep,diff,partial};
+ });
  return {from,to,days,list,passOk,passMiss,noIn,balanceAt,hasStock:items.length>0}}
-const auditPill=d=>d==null?'<i class="var zero">Sem comparação</i>':d===0?'<i class="var zero">Bate</i>':d>0?`<i class="var alert">+${d} no Bar</i>`:`<i class="var alert">${-d} a menos no Bar</i>`;
+const auditPill=(d,partial)=>d==null?'<i class="var zero">Sem comparação</i>':partial?'<i class="var alert">Comparação parcial</i>':d===0?'<i class="var zero">Bate</i>':d>0?`<i class="var alert">+${d} no Bar</i>`:`<i class="var alert">${-d} a menos no Bar</i>`;
 function oBarAudit(){if(!isManager())return '<div class="empty">Somente a gestão.</div>';
  const days=AUDIT_DAYS.includes(view.auditDays)?view.auditDays:7,a=barAudit(days),only=view.auditAll!==true;
  const head=sectorTabs()+pageHead('Salão','Auditoria da reposição','O que foi reposto na geladeira e nos armários (pelas contagens) comparado com o que saiu do depósito do Bar (lançamentos do Estoque).');
  if(countsError)return head+`<div class="notice">${icon('info')}<div><strong>Conferências indisponíveis</strong>${esc(countsError)}</div></div>`;
  if(stError)return head+`<div class="notice">${icon('info')}<div><strong>Estoque indisponível</strong>${esc(stError)}</div></div>`;
  if(!stLoadedAt)return head+`<div class="empty">${icon('clock')}Carregando o estoque…</div>`;
- const touched=a.list.filter(r=>r.rep||r.gone||r.dep),bad=touched.filter(r=>r.diff!=null&&r.diff!==0),missing=touched.filter(r=>r.diff==null),gone=touched.filter(r=>r.gone),shown=(only?touched.filter(r=>r.diff==null||r.diff!==0):touched).sort((x,y)=>Math.abs(y.diff)-Math.abs(x.diff)||x.n.localeCompare(y.n));
+ const touched=a.list.filter(r=>r.rep||r.gone||r.dep);
+ const bad=touched.filter(r=>!r.partial&&r.diff!=null&&r.diff!==0),missing=touched.filter(r=>r.partial||r.diff==null),gone=touched.filter(r=>r.gone);
+ const shown=(only?touched.filter(r=>r.partial||r.diff!==0):touched).sort((x,y)=>Math.abs(y.diff)-Math.abs(x.diff)||x.n.localeCompare(y.n));
  const chips=`<div class="audit-period" role="group" aria-label="Período">${AUDIT_DAYS.map(d=>`<button class="${d===days?'on':''}" aria-pressed="${d===days}" data-action="o-audit-days" data-v="${d}">${d} dias</button>`).join('')}</div>`;
  const kpi=(n,l,cls='')=>`<div class="audit-kpi ${cls}"><b>${n}</b><span>${l}</span></div>`;
- const kpis=`<div class="audit-kpis">${kpi(touched.length-bad.length-missing.length,'itens batem','ok')}${kpi(bad.length,'com diferença',bad.length?'bad':'')}${kpi(gone.length,'diminuíram na passagem',gone.length?'bad':'')}${kpi(missing.length,'sem comparação',missing.length?'warn':'')}</div>`;
+ const kpis=`<div class="audit-kpis">${kpi(touched.length-bad.length-missing.length,'itens batem','ok')}${kpi(bad.length,'com diferença',bad.length?'bad':'')}${kpi(gone.length,'diminuíram na passagem',gone.length?'bad':'')}${kpi(missing.length,'parciais ou sem comparação',missing.length?'warn':'')}</div>`;
  const notes=[!a.passOk?`<div class="notice">${icon('info')}<div><strong>Ainda sem passagens de turno no período</strong>A reposição aparece quando houver a saída de um turno e a entrada do seguinte.</div></div>`:'',
   a.noIn.length||a.passMiss.length?`<div class="notice">${icon('info')}<div><strong>Contagens faltando</strong>${plural(a.noIn.length+a.passMiss.length,'passagem ficou','passagens ficaram')} sem as duas contagens (${[...a.noIn.map(c=>`${shiftLabel(c.shift)} ${shortDate(c.date)}`),...a.passMiss.map(c=>`${shiftLabel(c.shift)} ${shortDate(c.date)}`)].slice(0,4).join(', ')}). A reposição dessas passagens não entra na conta.</div></div>`:'',
   !a.balanceAt?`<div class="notice">${icon('info')}<div><strong>Sem balanço do depósito no período</strong>A saída do depósito considera só as baixas lançadas. Um balanço do Bar em Estoque → Lançar mostra também o que saiu sem baixa.</div></div>`:''].join('');
- const row=r=>`<button class="audit-row${r.diff?' bad':''}" data-action="o-audit-item" data-v="${esc(r.n)}"><span class="audit-name"><strong>${esc(r.n)}</strong>${auditPill(r.diff)}</span><span class="audit-nums"><span><small>Repôs (contagens)</small><b>${r.pairs?r.rep:'—'}</b></span><span><small>Saiu do depósito</small><b>${r.stock?r.dep:'—'}</b></span><span><small>Diferença</small><b class="${r.diff?'neg':''}">${r.diff>0?'+':''}${r.diff??'—'}</b></span></span>${r.gone?`<span class="audit-gone">${icon('info')}Diminuiu ${r.gone} na passagem de turno</span>`:''}</button>`;
+ const row=r=>`<button class="audit-row${r.diff?' bad':''}" data-action="o-audit-item" data-v="${esc(r.n)}"><span class="audit-name"><strong>${esc(r.n)}</strong>${auditPill(r.diff,r.partial)}</span><span class="audit-nums"><span><small>Repôs (contagens)</small><b>${r.pairs?r.rep:'—'}</b></span><span><small>Saiu do depósito</small><b>${r.stock?r.dep:'—'}</b></span><span><small>Diferença</small><b class="${r.diff&&!r.partial?'neg':''}">${r.diff>0?'+':''}${r.diff??'—'}</b></span></span>${r.gone?`<span class="audit-gone">${icon('info')}Diminuiu ${r.gone} na passagem de turno</span>`:''}</button>`;
  const listHtml=shown.length?`<div class="audit-list">${shown.map(row).join('')}</div>`:`<div class="empty">${icon('check')}${touched.length?'Tudo bate no período.':'Nada foi reposto nem lançado no período.'}</div>`;
- return head+chips+`<p class="micro">${dateBR(a.from)} a ${dateBR(a.to)} · ${plural(a.passOk,'passagem de turno','passagens de turno')} com as duas contagens${a.balanceAt?` · último balanço do depósito em ${dateBR(a.balanceAt)}`:''}</p>`+kpis+notes+`<div class="section-title"><h2>${only?'Diferenças e itens sem comparação':'Todos os itens'}</h2><button class="chip-toggle${only?'':' on'}" data-action="o-audit-all" aria-pressed="${!only}">Mostrar todos</button></div>`+listHtml+
- `<details class="audit-how"><summary>Como ler</summary><ul><li><b>Repôs (contagens):</b> em cada passagem de turno, a entrada menos a saída anterior. É o que entrou na geladeira e nos armários.</li><li><b>Saiu do depósito:</b> baixas do Bar lançadas no Estoque, mais o que os balanços do depósito acharam a menos.</li><li><b>+N no Bar:</b> a reposição medida foi maior que a saída registrada do depósito.</li><li><b>N a menos no Bar:</b> a reposição medida foi menor que a saída registrada. Confira os registros e a passagem de turno.</li></ul></details>`}
+ return head+chips+`<p class="micro">${dateBR(a.from)} a ${dateBR(a.to)} · ${plural(a.passOk,'passagem de turno','passagens de turno')} com as duas contagens${a.balanceAt?` · último balanço do depósito em ${dateBR(a.balanceAt)}`:''}</p>`+kpis+notes+`<div class="section-title"><h2>${only?'Diferenças e comparações incompletas':'Todos os itens'}</h2><button class="chip-toggle${only?'':' on'}" data-action="o-audit-all" aria-pressed="${!only}">Mostrar todos</button></div>`+listHtml+
+ `<details class="audit-how"><summary>Como ler</summary><ul><li><b>Repôs (contagens):</b> em cada passagem de turno, a entrada menos a saída anterior. É o que entrou na geladeira e nos armários.</li><li><b>Saiu do depósito:</b> baixas do Bar lançadas no Estoque, mais o que os balanços do depósito acharam a menos.</li><li><b>+N no Bar:</b> a reposição medida foi maior que a saída registrada do depósito.</li><li><b>N a menos no Bar:</b> a reposição medida foi menor que a saída registrada. Confira os registros e a passagem de turno.</li><li><b>Comparação parcial:</b> faltam conferências ou há lançamentos datados de dias sem passagem comparável.</li></ul></details>`}
 function barAuditDialog(n){const a=barAudit(AUDIT_DAYS.includes(view.auditDays)?view.auditDays:7),r=a.list.find(x=>x.n===n);if(!r)return;
  // Por dia: reposto pelas contagens × saída do depósito. O dia que não bate fica destacado.
- const byDay={};const at=d=>byDay[d]||(byDay[d]={rep:0,gone:0,dep:0,moves:[]});
+ const byDay={};const at=d=>byDay[d]||(byDay[d]={rep:0,gone:0,dep:0,pairs:0,moves:[]});
  for(const x of r.pass){const g=at(x.to.date);g.pairs++;if(x.v>0)g.rep+=x.v;else g.gone+=-x.v}
  for(const m of r.moves){const g=at(m.date);g.dep+=m.type==='saida'?Number(m.qty)||0:-(Number(m.delta)||0);g.moves.push(m)}
  const dayRows=Object.keys(byDay).sort().reverse().map(d=>{const g=byDay[d],df=g.pairs&&r.stock?g.rep-g.dep:null;return `<tr class="${df?'bad':''}"><td>${shortDate(d)}${g.gone?`<small class="neg">diminuiu ${g.gone} na passagem</small>`:''}${g.moves.filter(m=>m.type==='ajuste').map(m=>`<small>balanço ${Number(m.delta)>0?'+':''}${Number(m.delta)}</small>`).join('')}</td><td>${g.pairs?g.rep:'—'}</td><td>${r.stock?g.dep:'—'}</td><td>${df==null?'—':df?`<i class="var alert">${df>0?'+':''}${df}</i>`:'<i class="var zero">bate</i>'}</td></tr>`}).join('');
  openModal(modalHead(esc(n))+`<p class="subtitle">${dateBR(a.from)} a ${dateBR(a.to)}</p><div class="audit-kpis three">${[['Repôs',r.pairs?r.rep:'—'],['Saiu do depósito',r.stock?r.dep:'—'],['Diferença',(r.diff>0?'+':'')+(r.diff??'—')]].map(([l,v],i)=>`<div class="audit-kpi ${i===2&&r.diff?'bad':''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
- <p class="micro">${r.diff==null?'Faltam dados para comparar este item.':r.diff>0?`Entrou ${r.diff} a mais na geladeira e nos armários do que saiu do depósito: confira os registros de saída do depósito e a passagem de turno.`:r.diff<0?`A reposição medida ficou ${-r.diff} abaixo da saída registrada do depósito. Confira os registros.`:'O que foi reposto bate com o que saiu do depósito.'}</p>
+ <p class="micro">${r.diff==null?'Faltam dados para comparar este item.':r.partial?'Comparação parcial. Há conferências faltando ou movimentos registrados em datas sem passagem comparável. Confira também se a reposição foi registrada em um dia e conferida no seguinte.':r.diff>0?`Entrou ${r.diff} a mais na geladeira e nos armários do que saiu do depósito: confira os registros de saída do depósito e a passagem de turno.`:r.diff<0?`A reposição medida ficou ${-r.diff} abaixo da saída registrada do depósito. Confira os registros.`:'O que foi reposto bate com o que saiu do depósito.'}</p>
  <h3 class="audit-sub">Dia a dia</h3>${dayRows?`<div class="table-wrap"><table class="count-table audit-days"><thead><tr><th>Dia</th><th>Repôs</th><th>Depósito</th><th></th></tr></thead><tbody>${dayRows}</tbody></table></div>`:`<p class="micro">${r.stock?'Nada reposto nem lançado no período.':'Item sem cadastro no estoque do Bar.'}</p>`}
  <div class="space"></div><button class="button outline" data-action="close-modal">Fechar</button>`)}
 OFFICE_PAGES['o-bar-audit']=oBarAudit;

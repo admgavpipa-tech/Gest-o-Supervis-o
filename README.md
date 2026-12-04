@@ -49,7 +49,7 @@ Os garçons contam a geladeira (freezer) e os armários do Bar **na entrada e na
 
 Em **Salão → Conferências do Bar**, a gestão vê as quatro contagens do dia (dia entrada, dia saída, noite entrada, noite saída): **usou** = entrada − saída do turno; **repôs** = entrada − saída anterior. O que diminuiu na passagem de turno ou aumentou durante o turno aparece em "Diferenças a conferir". A gestão corrige números pelo calendário.
 
-Em **Salão → Auditoria da reposição**, para 7, 15 ou 30 dias, o que foi reposto pelas contagens é comparado com o que saiu do depósito do Bar (baixas lançadas no Estoque e diferenças negativas dos balanços administrativos). O app **não** dá baixa sozinho no depósito: a diferença indica quais registros precisam de conferência. Sem as contagens da passagem ou sem vínculo com o depósito, o item aparece como "Sem comparação".
+Em **Salão → Auditoria da reposição**, para 7, 15 ou 30 dias, o que foi reposto pelas contagens é comparado com o que saiu do depósito do Bar (baixas lançadas no Estoque e diferenças negativas dos balanços administrativos). O app **não** dá baixa sozinho no depósito: a diferença indica quais registros precisam de conferência. O item aparece como "Sem comparação" quando falta vínculo com o estoque ou nenhuma passagem pôde ser comparada. Se parte do período tem dados incompletos, aparece como "Comparação parcial".
 
 **Salão → Itens compartilhados do Bar** é o cadastro usado tanto na conferência quanto no estoque do Bar. Incluir, renomear ou remover um item altera a lista nos dois lugares. Cada fluxo mantém seus próprios números e histórico.
 
@@ -67,7 +67,7 @@ O administrativo autorizado registra **entradas**, **baixas** e **balanços** em
 
 A gestão configura os itens, acompanha saldos e histórico e gera o **Pedido do mês**. O cálculo usa a média dos últimos 30 dias, considerando baixas e diferenças negativas dos balanços do estoque. A sugestão cobre os próximos 30 dias, com margem de segurança, descontando o saldo disponível. Saldo negativo pede conferência e entra como zero nessa conta. As quantidades podem ser ajustadas antes de copiar ou baixar a planilha.
 
-Saldos legados apurados pela integração anterior continuam registrados. Para liberar a sugestão automática desses itens, confirme o saldo com um balanço administrativo. Conferências do freezer e dos armários ficam no histórico do Salão.
+As contagens antigas já gravadas como movimentações de Estoque permanecem no histórico e entram no cálculo quando estão dentro da janela. As conferências atuais do freezer e dos armários ficam no histórico do Salão.
 
 ### Avisos
 A gestão manda avisos em **Pessoas → Avisos**: para todos, para um ou mais setores (Limpeza, Salão, Administrativo, Gestão) ou para pessoas escolhidas. O aviso chega como notificação (para quem ativou) e aparece **uma vez** ao abrir o app, até a pessoa tocar em **Li e entendi**. A gestão vê quem já leu e quem ainda não. Cada pessoa também vê os últimos avisos no **Perfil**.

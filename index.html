@@ -831,10 +831,12 @@ const countSlots=d=>{const firstIn=Object.values(counts).filter(c=>phaseOf(c)===
 function prevCount(c,phase){const me=countOrder(c);return Object.values(counts).filter(x=>countOrder(x)<me&&(!phase||phaseOf(x)===phase)).sort((a,b)=>countOrder(b).localeCompare(countOrder(a)))[0]||null}
 // Na passagem, compare somente com a saída esperada, sem pular um turno sem registro.
 function barPassageExit(entry){
- const shift=entry.shift,enabled=barShiftsOn().map(([k])=>k);
- const previousShift=enabled.length>1?(shift==='NOITE'?'DIA':'NOITE'):shift;
- const previousDate=enabled.length>1&&shift==='NOITE'?entry.date:addDays(entry.date,-1);
- return countOf(previousDate,previousShift)||null;
+ const shift=entry.shift,previousShift=shift==='NOITE'?'DIA':'NOITE';
+ const previousDate=shift==='NOITE'?entry.date:addDays(entry.date,-1);
+ const adjacent=countOf(previousDate,previousShift);
+ // Um turno com registro é evidência da escala daquele dia, mesmo se a configuração mudou depois.
+ if(adjacent||countOf(previousDate,slotOf(previousShift,'entrada'))||barShiftsOn().length>1)return adjacent||null;
+ return countOf(addDays(entry.date,-1),shift)||null;
 }
 // Consumo do turno (entrada − saída) e reposição na passagem (entrada − saída anterior), por item.
 function slotFlow(c,n){if(!c)return null;const q=qtyOf(c,n);if(q==null)return null;
@@ -1145,7 +1147,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="reliability.js?v=54bc882990"></script>
 <script src="admin.js?v=1f3431379d"></script>
-<script src="estoque.js?v=a399cd15f0"></script>
+<script src="estoque.js?v=515cc50a46"></script>
 <script src="avisos.js?v=5fb034e788"></script>
 <script>document.title=operationName;render();boot();if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body></html>

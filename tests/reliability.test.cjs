@@ -617,13 +617,22 @@ test('pedido sinaliza saldo negativo sem somar o déficit à previsão',()=>{
 });
 test('auditoria da reposição: reposto pelas contagens × saída do depósito do Bar',()=>{const f=fixture();f.run(`db.users[0].role='gestor';var d=today(),y=addDays(d,-1);
  const mk=(date,k,ph,q)=>{const key=date+':'+k;counts[key]={key,date,shift:k.split(':')[0],phase:ph,waiter_name:'B',items:[{name:'AGUA 500ML',qty:q[0]},{name:'COCA LATA',qty:q[1]}]}};
- mk(y,'NOITE:E','entrada',[48,24]);mk(y,'NOITE','saida',[30,20]);mk(d,'DIA:E','entrada',[48,24]);mk(d,'DIA','saida',[40,22]);mk(d,'NOITE:E','entrada',[46,24]);
+ mk(y,'NOITE','saida',[30,20]);mk(d,'DIA:E','entrada',[48,24]);mk(d,'DIA','saida',[40,22]);mk(d,'NOITE:E','entrada',[46,24]);
  stItems=[{id:'a',stock:'bar',name:'AGUA 500ML'},{id:'c',stock:'bar',name:'COCA LATA'}];stLoadedAt=Date.now();
  stMoves=[{id:1,item_id:'a',type:'saida',qty:18,delta:-18,date:d},{id:2,item_id:'c',type:'saida',qty:4,delta:-4,date:d},{id:3,item_id:'c',type:'ajuste',delta:-3,date:d},{id:4,item_id:'a',type:'ajuste',delta:-42,date:d,count_key:'antiga'},{id:5,item_id:'c',type:'ajuste',delta:5,date:d}]`);
  const a=f.run('JSON.stringify(barAudit(7).list.filter(r=>["AGUA 500ML","COCA LATA"].includes(r.n)).map(r=>[r.n,r.rep,r.gone,r.dep,r.diff]))');
  // ÁGUA: repôs 18 (30→48) e 6 (40→46) = 24; saiu 18 → +6 na geladeira. COCA: repôs 4 + 2 = 6; saiu 4 + balanço 3 = 7 → 1 sumiu.
  assert.equal(a,JSON.stringify([['AGUA 500ML',24,0,18,6],['COCA LATA',6,0,7,-1]]));
- const html=f.run(`view.page='o-bar-audit';oBarAudit()`);assert.match(html,/Auditoria da reposição/);assert.match(html,/\+6 no Bar/);assert.match(html,/1 a menos no Bar/);assert.match(html,/2 passagens de turno/);});
+ const html=f.run(`view.page='o-bar-audit';oBarAudit()`);assert.match(html,/Auditoria da reposição/);assert.match(html,/\+6 no Bar/);assert.match(html,/1 a menos no Bar/);assert.match(html,/2 passagens de turno/);
+ f.run("openModal=h=>globalThis.auditDetail=h;barAuditDialog('AGUA 500ML')");
+ assert.match(f.run('auditDetail'),/<td>24<\/td><td>18<\/td><td><i class="var alert">\+6<\/i>/);
+ f.run("stMoves.push({id:6,item_id:'a',type:'saida',qty:6,date:y})");
+ assert.equal(f.run("barAudit(7).list.find(r=>r.n==='AGUA 500ML').diff"),0);
+ assert.equal(f.run("barAudit(7).list.find(r=>r.n==='AGUA 500ML').partial"),true);
+ assert.match(f.run('oBarAudit()'),/Comparação parcial/);
+ f.run("barAuditDialog('AGUA 500ML')");
+ assert.match(f.run('auditDetail'),/<td>—<\/td><td>6<\/td><td>—<\/td>/);
+});
 test('auditoria do Bar não trata passagem sem saída anterior como reposição zero',()=>{
  const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['ÁGUA'];var d=today(),old=addDays(d,-2);
   counts[old+':NOITE']={date:old,shift:'NOITE',items:[{name:'ÁGUA',qty:5}]};
@@ -632,6 +641,10 @@ test('auditoria do Bar não trata passagem sem saída anterior como reposição 
  assert.equal(f.run("slotFlow(countOf(d,'DIA:E'),'ÁGUA')"),null);
  assert.equal(f.run('barAudit(7).list[0].diff'),null);
  assert.match(f.run('oBarAudit()'),/Sem comparação/);
+ f.run(`db.barCfg={shifts:'day'};var y=addDays(d,-1);
+  counts[y+':DIA']={date:y,shift:'DIA',items:[{name:'ÁGUA',qty:2}]};
+  counts[y+':NOITE']={date:y,shift:'NOITE',items:[{name:'ÁGUA',qty:5}]};`);
+ assert.equal(f.run("slotFlow(countOf(d,'DIA:E'),'ÁGUA').v"),15,'usa a saída do turno que operou naquele dia, mesmo após mudar a escala');
 });
 test('garçom: entrada e saída do turno, a entrada vem primeiro e orienta a saída depois de enviada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);
  let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/conte ao chegar/);
