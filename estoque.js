@@ -132,7 +132,7 @@ function oStock(){if(!isManager())return oStockOut();const k=view.stStock&&view.
  for(const c of list){let x=gs.find(y=>y.g===(c.it.grp||''));if(!x)gs.push(x={g:c.it.grp||'',l:[]});x.l.push(c)}
  const tag=c=>c.status==='zero'?'<span class="st-tag crit">Zerado</span>':c.status==='acaba'?`<span class="st-tag crit">Dura ${st1(c.days)} dias</span>`:'';
  const row=c=>`<div class="st-sal-row${c.status==='zero'?' zero':''}" data-n="${esc(c.it.name.toLowerCase())}"><span class="grow"><strong>${esc(c.it.name)}</strong>${c.rate>0?`<small>sai ${st1(c.rate)}/dia</small>`:''}</span>${tag(c)}<span class="st-bal${qtyOf(c)<0?' neg':''}"><b>${stQ(qtyOf(c))}</b><small>${esc(c.it.unit)}</small></span></div>`;
- return sectorTabs()+pageHead('Estoque','Saldo',bar?'O que tem no Bar: a última contagem dos garçons, menos as baixas e mais as entradas lançadas depois dela.':'O que tem agora em cada estoque. O saldo muda a cada baixa, entrada e balanço.',headBtn('o-stock-out','Lançar'))+stNotice()+stChips(k,false)+
+ return sectorTabs()+pageHead('Estoque','Saldo',bar?'O que tem no Bar pelo Estoque: balanço, entradas e baixas do administrativo.':'O que tem agora em cada estoque. O saldo muda a cada baixa, entrada e balanço.',headBtn('o-stock-out','Lançar'))+stNotice()+stChips(k,false)+
  (need.length?`<button class="st-sal-need" data-action="adm-st-go-buy" data-v="${k}">${icon('cart')}<span class="grow"><b>${plural(need.length,'item para pedir','itens para pedir')}</b>${zero?` · ${plural(zero,'zerado','zerados')}`:''}</span><span>Ver pedido do mês</span>${icon('chevron')}</button>`:'')+
  (!calc.length?stEmpty(k):`${calc.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-sal value="${esc(view.stSalQ||'')}" placeholder="Buscar item" aria-label="Buscar item"></label>`:''}
  ${gs.length?gs.map(x=>`<section class="st-grp">${stGrpHead(x.g,x.l.length)}<div class="st-sal">${x.l.map(row).join('')}</div></section>`).join(''):`<div class="empty">${icon('search')}Nenhum item com esse nome.</div>`}`)}
@@ -143,7 +143,7 @@ const ST_MODES=[['saida','Baixa','Dar baixa'],['entrada','Entrada','Registrar en
 const stDraftKey=()=>`gav-estoque-rascunho:${authId}`;
 function stDraft(){if(!stDraft.v||stDraft.owner!==authId){let v=null;try{v=JSON.parse(localStorage.getItem(stDraftKey())||'null')}catch(e){}stDraft.v=v&&typeof v==='object'?v:{};stDraft.owner=authId}for(const [k] of ST_MODES)if(!stDraft.v[k]||typeof stDraft.v[k]!=='object')stDraft.v[k]={};return stDraft.v}
 function stDraftSave(){try{localStorage.setItem(stDraftKey(),JSON.stringify(stDraft()))}catch(e){}}
-const stModes=()=>(stCur(false,false)==='bar'?isManager()||(typeof canCount==='function'&&canCount()):isManager())?ST_MODES:ST_MODES.filter(m=>m[0]!=='ajuste'),stMode=()=>stModes().some(m=>m[0]===view.stMode)?view.stMode:'saida';
+const stModes=()=>(isManager()||stCur(false,false)==='bar'&&isOffice()&&stOfficeOn())?ST_MODES:ST_MODES.filter(m=>m[0]!=='ajuste'),stMode=()=>stModes().some(m=>m[0]===view.stMode)?view.stMode:'saida';
 function stPicked(mode=stMode(),stock=stCur(false,false)){
  const draft=stDraft()[mode];
  return stActive(stock).flatMap(it=>{
@@ -171,7 +171,7 @@ function oStockOut(){const mode=stMode(),k=stCur(false,false),items=stActive(k),
  const modes=`<div class="st-modes${stModes().length<3?' two':''}" role="group" aria-labelledby="st-mode-title">${stModes().map(([m])=>{const [ic,l,h]=ST_MODE_INFO[m];return `<button class="st-mode${m===mode?' on':''}" data-action="adm-st-mode" data-v="${m}" aria-pressed="${m===mode}">${icon(ic)}<span><b>${l}</b><small>${h}</small></span></button>`}).join('')}</div>`;
  const hist=`<button class="text-btn" data-action="${mgr?'o-stock-moves':'o-stock-hist'}">${mgr?'Ver histórico':'Ver todas'}</button>`;
  return sectorTabs()+pageHead('Estoque','Lançar','')+stNotice()+`<div class="st-launch-options"><section><h2 id="st-mode-title">Tipo de lançamento</h2>${modes}</section><section><h2>Área do estoque</h2>${stChips(k,false,'adm-st-stock',false,area=>stPicked(mode,area).length||'')}</section></div>`+
- (k==='bar'?`<p class="st-hint">${icon('checklist')}No Bar, o balanço é feito por turno${stModes().length>2?' (em Balanço)':''}. Aqui você lança baixa (algo que saiu para outro lugar) e entrada (reposição que chegou); o próximo balanço confere tudo.</p>`:'')+(items.length?`<p class="st-hint">${esc(ST_MODE_INFO[mode][3])}</p>${items.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-search placeholder="Buscar item" aria-label="Buscar item"></label>`:''}<div class="st-list">${groups.map(x=>`<div class="st-group">${(x.g||groups.length>1)?stGrpHead(x.g):''}${x.items.map(row).join('')}</div>`).join('')}<p class="empty st-none" hidden>Nenhum item com esse nome.</p></div>`:stEmpty(k))+
+ (items.length?`<p class="st-hint">${esc(ST_MODE_INFO[mode][3])}</p>${items.length>8?`<label class="st-search">${icon('search')}<input type="search" data-st-search placeholder="Buscar item" aria-label="Buscar item"></label>`:''}<div class="st-list">${groups.map(x=>`<div class="st-group">${(x.g||groups.length>1)?stGrpHead(x.g):''}${x.items.map(row).join('')}</div>`).join('')}<p class="empty st-none" hidden>Nenhum item com esse nome.</p></div>`:stEmpty(k))+
  `<div class="st-foot${stPicked(mode).length?' on':''}" id="st-foot">${stFootHtml()}</div>
  ${todays.length?`<div class="section-title"><h2>${mgr?'Hoje':'Seus lançamentos de hoje'}</h2>${hist}</div><div class="st-moves">${todays.slice(0,40).map(x=>stMoveRow(x,true)).join('')}</div>`:mgr?`<p class="st-more">${hist}</p>`:''}`}
 function stSaveDialog(){const mode=stMode(),p=stPicked(mode);if(!p.length)return;const recent=[...new Set(stMoves.filter(m=>m.to_whom).map(m=>m.to_whom))].slice(0,20);
@@ -203,9 +203,10 @@ function oStockBuy(){if(stCur(false)==='bar')return stBarBuy();const k=stCur(fal
  const row=r=>{const b=P.buyOf(r),edited=P.ed[r.it.id]!=null&&P.ed[r.it.id]!==''&&Number(P.ed[r.it.id])!==r.sug;return `<div class="buy-row st-buy ${r.status}"><div class="br-name"><strong>${esc(r.it.name)}</strong>${stStatusTag(r.status)}${r.short?`<span class="br-flag">média de ${plural(r.n,'dia','dias')}: ainda se firmando</span>`:''}<small>${esc(r.it.unit)}${r.it.grp?' · '+esc(r.it.grp):''}${r.loss>0?` · <b class="st-warn">sumiu ${stQ(r.loss)} nas contagens</b>`:''}</small></div>
   <div class="br-cells"><span><small>Saldo</small><b class="${r.qty<0?'neg':''}">${stQ(r.qty)}</b></span><span><small>Média/dia</small><b>${r.rate==null?'—':st1(r.rate)}</b></span><span><small>Dura</small><b>${dura(r)}</b></span><span><small>Tendência</small><b>${trend(r.trend)}</b></span><span><small>Sai em ${C} dias</small><b>${r.rate==null?'—':Math.ceil(r.rate*C)}</b></span>${r.price?`<span><small>Valor</small><b>${b?brl(b*r.price):'—'}</b></span>`:''}</div>
   <label class="br-buy"><small>Comprar</small><input type="number" min="0" step="1" inputmode="numeric" data-st-buy="${r.it.id}" value="${b||''}" placeholder="—" aria-label="Quantidade a comprar de ${esc(r.it.name)}">${edited?`<em>sugestão ${r.sug}</em>`:''}</label></div>`};
- return sectorTabs()+pageHead('Estoque','Pedido do mês',`O que comprar para os próximos ${C} dias, com base no que sai de verdade (baixas e diferenças de balanço).`,P.rows.length?`<div class="head-actions"><button class="text-btn" data-action="adm-st-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="adm-st-export">${icon('download')}Baixar planilha</button></div>`:'')+stNotice()+stChips(k,false)+
- `<div class="buy-ctrl"><div><small>Margem de segurança</small><div class="seg" role="group" aria-label="Margem">${ST_MARGINS.map(x=>chip(x,x?`+${x}%`:'Sem')).join('')}</div></div></div>
- <div class="buy-kpis"><div><small>Itens para comprar</small><strong>${toBuy.length}</strong><span>de ${P.rows.length} itens</span></div><div class="${P.rows.some(r=>r.status==='acaba')?'warn':''}"><small>Acabam em 7 dias</small><strong>${P.rows.filter(r=>r.status==='acaba').length}</strong><span>${esc(P.rows.filter(r=>r.status==='acaba').slice(0,2).map(r=>r.it.name).join(', '))||'nenhum'}</span></div><div class="${P.rows.some(r=>r.status==='zero')?'crit':''}"><small>Zerados</small><strong>${P.rows.filter(r=>r.status==='zero').length}</strong><span>${esc(P.rows.filter(r=>r.status==='zero').slice(0,2).map(r=>r.it.name).join(', '))||'nenhum'}</span></div><div><small>Valor estimado</small><strong class="money">${total?brl(total):'—'}</strong><span>${total?'pelo último preço':'cadastre o preço dos itens'}</span></div></div>
+ return sectorTabs()+pageHead('Estoque','Pedido do mês',`O que comprar para os próximos ${C} dias.`,P.rows.length?`<div class="head-actions"><button class="text-btn" data-action="adm-st-copy">${icon('copy')}Copiar pedido</button><button class="button compact" data-action="adm-st-export">${icon('download')}Baixar planilha</button></div>`:'')+stNotice()+stChips(k,false)+
+ `<div class="buy-sum" role="group" aria-label="Resumo do pedido"><div><strong>${toBuy.length}</strong><small>para comprar</small></div><div class="${P.rows.some(r=>r.status==='zero')?'crit':''}"><strong>${P.rows.filter(r=>r.status==='zero').length}</strong><small>zerados</small></div><div class="${P.rows.some(r=>r.status==='acaba')?'warn':''}"><strong>${P.rows.filter(r=>r.status==='acaba').length}</strong><small>acabam em 7 dias</small></div></div>
+ ${total?`<p class="micro buy-base">${icon('cart')}<span>Valor estimado: <b>${brl(total)}</b> (pelo último preço).</span></p>`:''}
+ <div class="buy-ctrl"><small>Margem de segurança</small><div class="seg" role="group" aria-label="Margem de segurança">${ST_MARGINS.map(x=>chip(x,x?`+${x}%`:'Sem')).join('')}</div></div>
  ${noBase.length?`<p class="buy-alert">${icon('info')}<span><b>${plural(noBase.length,'item ainda não tem','itens ainda não têm')} lançamentos</b> (sem saldo inicial nem baixas): faça um balanço em Lançar → Balanço para começar.</span></p>`:''}
  ${short.length?`<p class="micro buy-base">${icon('info')}Alguns itens têm menos de 7 dias de lançamentos: a média vai se firmando a cada baixa.</p>`:''}
  ${P.rows.length?`<div class="buy-list">${P.rows.map(row).join('')}</div>`:stEmpty(k)}
@@ -373,8 +374,8 @@ AREA_TABS.estoque=[['o-stock','Saldo',['o-stock']],['o-stock-out','Lançar',['o-
 // Os itens do salão são o Bar: o pedido e a lista da contagem ficam no Estoque → Bar. O Salão fica com as contagens.
 AREA_TABS.garcom=AREA_TABS.garcom.filter(t=>!['g-buy','g-salon'].includes(t[0]));
 const stGBuy=gBuy,stGSalon=gSalon;
-function stBarBuy(){return stEmbed(stGBuy(),'Pedido do mês','O que comprar para o Bar nos próximos 30 dias. O Bar são os itens do salão: a saída vem das contagens dos garçons (dia e noite) e das reposições que eles registram.')}
-function stBarItems(){return stEmbed(stGSalon(),'Configurar itens','Os itens do Bar são os mesmos que os garçons contam no salão. O que você cadastrar, editar, remover ou reordenar aqui muda a lista de contagem deles.')}
+function stBarBuy(){return stEmbed(stGBuy(),'Pedido do mês','O que comprar para o Bar nos próximos 30 dias.')}
+function stBarItems(){return stEmbed(stGSalon(),'Configurar itens','Os itens do Bar são a lista que os garçons contam: o que mudar aqui muda para eles também.')}
 gBuy=function(){return stBarBuy()};gSalon=function(){return stBarItems()};
 // O administrativo usa a tela de baixa e o histórico das próprias baixas.
 // Estoque é uma função do administrativo: vem ligada; a gestão pode desligar por pessoa (fica 'sem-estoque' na lista).
@@ -399,24 +400,23 @@ if(typeof PUSH_GO!=='undefined')PUSH_GO.push('o-stock','o-stock-out','o-stock-bu
  fm.elements['st-area'].addEventListener('change',e=>{const k=e.target.value;if(k==='bar')return;const n=fm.elements.name.value;stItemDialog(null,k);const x=document.querySelector('#st-item-form [name=name]');if(x)x.value=n});return r}}
 
 /* ---------- Salão → Configurações do Bar: turnos e quem faz o balanço ---------- */
-// Fica em app_state (db.barCfg): turnos ativos e quem faz o balanço em cada turno. O banco confere o mesmo (gav_can_count_shift).
-const BAR_WHO=[['garcom','Garçons','cloche'],['adm','Administrativo','briefcase']];
-function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{},old=c.countBy==='adm'?'adm':'garcom',w=k=>['garcom','adm'].includes(c.who?.[k])?c.who[k]:old;return {shifts:['day','night'].includes(c.shifts)?c.shifts:'both',who:{DIA:w('DIA'),NOITE:w('NOITE')}}}
+// Fica em app_state (db.barCfg): os turnos com contagem dos garçons. O balanço do administrativo é no Estoque (Lançar), separado.
+
+function barCfg(){const c=db.barCfg&&typeof db.barCfg==='object'?db.barCfg:{};return {shifts:['day','night'].includes(c.shifts)?c.shifts:'both'}}
 const barShiftsOn=()=>{const v=barCfg().shifts;return v==='day'?[['DIA','Dia']]:v==='night'?[['NOITE','Noite']]:[['DIA','Dia'],['NOITE','Noite']]};
-// Esta pessoa faz o balanço deste turno? (garçom nos turnos dos garçons, administrativo nos dele; a gestão confere e corrige.)
-function canCountShift(k){if(!me()||!barShiftsOn().some(([x])=>x===k))return false;const w=barCfg().who[k];if(isManager())return w==='adm';return isWaiter()?w==='garcom':isOffice()?w==='adm'&&stOfficeOn():false}
-function applyBarShifts(){const on=barShiftsOn(),mine=on.filter(([k])=>canCountShift(k)),want=me()&&!isManager()&&mine.length?mine:on;if(SHIFTS.map(x=>x[0]).join()!==want.map(x=>x[0]).join())SHIFTS.splice(0,SHIFTS.length,...want)}
-// Quem pode fazer o balanço do Bar agora (a gestão confere e corrige em Balanços do Bar).
+// A contagem do Bar é dos garçons, nos turnos ligados (a gestão confere e corrige em Balanços do Bar).
+function canCountShift(k){return !!me()&&isWaiter()&&barShiftsOn().some(([x])=>x===k)}
+function applyBarShifts(){const want=barShiftsOn();if(SHIFTS.map(x=>x[0]).join()!==want.map(x=>x[0]).join())SHIFTS.splice(0,SHIFTS.length,...want)}
+
 function canCount(){return barShiftsOn().some(([k])=>canCountShift(k))}
-const BAR_SHIFT_OPTS=[['both','Dia e noite','Dois balanços por dia: um no fim do turno do dia e outro no da noite.','clock'],['day','Só dia','Um balanço por dia, no fim do turno do dia. O Bar não abre à noite.','sun'],['night','Só noite','Um balanço por dia, no fim do turno da noite. O Bar não abre de dia.','moon']];
-const barWhoText=()=>{const c=barCfg(),on=barShiftsOn(),n={garcom:'pelos garçons',adm:'pelo administrativo'};return on.length>1&&c.who.DIA!==c.who.NOITE?`dia ${n[c.who.DIA]}, noite ${n[c.who.NOITE]}`:n[c.who[on[0][0]]]};
-function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`,
- link=(go,stock,ic,l,d,mode)=>`<button type="button" class="bar-link" data-action="adm-bar-go" data-go="${go}"${stock?` data-stock="${stock}"`:''}${mode?` data-mode="${mode}"`:''}>${icon(ic)}<span class="grow"><strong>${l}</strong><small>${d}</small></span>${icon('chevron','chevron')}</button>`;
+const BAR_SHIFT_OPTS=[['both','Dia e noite','Duas contagens por dia: no fim do turno do dia e no da noite.','clock'],['day','Só dia','Uma contagem por dia, no fim do turno do dia. O Bar não abre à noite.','sun'],['night','Só noite','Uma contagem por dia, no fim do turno da noite. O Bar não abre de dia.','moon']];
+
+function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`;
  return sectorTabs()+pageHead('Salão','Configurações do Bar','O que vale só para o Bar. A mudança vale na hora para toda a equipe.')+
- `<section class="bar-cfg"><h2>Turnos com balanço</h2><div class="bar-opts" role="radiogroup" aria-label="Turnos com balanço">${BAR_SHIFT_OPTS.map(o=>opt('shifts',o)).join('')}</div>
- <h2>Quem faz o balanço do Bar</h2><p class="micro bar-sub">Cada turno tem um responsável. Só ele vê a tela do balanço daquele turno.</p><div class="bar-who">${barShiftsOn().map(([k,l])=>`<div class="bar-who-row"><span class="bar-who-t">${icon(k==='NOITE'?'moon':'sun')}<strong>Turno ${k==='NOITE'?'da noite':'do dia'}</strong></span><div class="seg bar-who-seg" role="radiogroup" aria-label="Quem faz o balanço ${k==='NOITE'?'da noite':'do dia'}">${BAR_WHO.map(([v,t,ic])=>`<button type="button" role="radio" aria-checked="${c.who[k]===v}" class="${c.who[k]===v?'on':''}" data-action="adm-bar-who" data-shift="${k}" data-v="${v}">${icon(ic)}${t}</button>`).join('')}</div></div>`).join('')}</div>
- <p class="micro">O balanço fixa o saldo do Bar no estoque. As baixas e entradas lançadas no Bar entram no saldo, e as entradas já aparecem como “chegou” no próximo balanço.</p>
- <h2>Atalhos do Bar</h2><div class="bar-links">${link('o-stock-items','bar','settings','Itens do Bar','Os itens que entram no balanço')}${link('o-stock-out','bar','plus','Lançar no Bar','Baixa, entrada e balanço','saida')}${link('o-stock-buy','bar','cart','Pedido do mês','O que comprar para o Bar')}${link('o-stock','bar','box','Saldo do Bar','O que tem agora')}${link('g-counts','','checklist','Balanços do Bar','Conferir e corrigir os balanços')}</div></section>`}
+ `<section class="bar-cfg"><h2>Turnos com contagem dos garçons</h2><div class="bar-opts" role="radiogroup" aria-label="Turnos com contagem dos garçons">${BAR_SHIFT_OPTS.map(o=>opt('shifts',o)).join('')}</div>
+
+ <p class="micro">Os garçons fazem a contagem do Bar nesses turnos. O balanço do administrativo é outra coisa: é feito em Estoque → Lançar → Fazer balanço → Bar e não depende da contagem deles.</p>
+ </section>`}
 Object.assign(OFFICE_PAGES,{'o-bar':oBarCfg});
 SECTOR_OF['o-bar']='garcom';
 AREA_TABS.garcom.push(['o-bar','Configurações',['o-bar']]);
@@ -424,37 +424,16 @@ Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar']});
 {const s0=sideGroups;sideGroups=function(){const g=s0();if(!isManager())return g;const s=g.find(x=>x[0]==='Salão');if(s)s[1].push(['o-bar','settings','Configurações do Bar',['o-bar']]);return g}}
 // Celular da gestão: o botão Salão fica aceso também nas configurações.
 {const n0=nav;nav=function(...x){const h=n0.apply(this,x);if(!isManager()||view.page!=='o-bar')return h;return h.replace(/<button class="active"( aria-current="page")? data-action="o-hub">/,'<button class="" data-action="o-hub">').replace(/<button class="[^"]*"( aria-current="page")? data-action="g-counts">/,'<button class="active" aria-current="page" data-action="g-counts">')}}
-// Garçom com o balanço passado para o administrativo.
-{const w0=wHome;wHome=function(...x){if(isWaiter()&&!canCount())return `<p class="eyebrow">${esc(longDate(today()))}</p><h1>${greet(me().name)}</h1><div class="lock-card" role="status"><span class="lock-ic">${icon('briefcase')}</span><h2>A contagem do Bar está com o administrativo</h2><p>A gestão passou a contagem do Bar para o administrativo. Hoje você não precisa contar.</p></div>`;return w0.apply(this,x)}}
 {const r0=render;render=function(...x){applyBarShifts();return r0.apply(this,x)}}
 
-/* ---------- Lançar → Balanço → Bar: o balanço do Bar é por turno, na mesma tela dos outros lançamentos ---------- */
-let stCountsAsked=false;
-// A tela dos garçons continua "Contagem"; para o administrativo, no Lançar, o nome é Balanço.
-const ST_BAL_WORDS=[[/Contagem (do dia|da noite) já foi feita/g,'Balanço $1 já foi feito'],[/Contagem (do dia|da noite) enviada!/g,'Balanço $1 enviado!'],[/Contagem ainda sem itens/g,'Balanço do Bar ainda sem itens'],[/Contagem do estoque: /g,'Balanço do Bar: '],[/Enviar contagem/g,'Enviar balanço'],[/os outros garçons/g,'o resto da equipe'],[/Os outros garçons/g,'O resto da equipe']];
-function stBalWords(h){return ST_BAL_WORDS.reduce((t,[a,b])=>t.replace(a,b),h)}
-function stBarBalanco(){
- if(isManager())return stBarBalancoMgr();
- if(canCount()){if(!stCountsAsked){stCountsAsked=true;loadCounts().then(()=>{if(view.page==='o-stock-out')render()})}
-  return `<div class="st-bar-bal">${stBalWords(wHome().replace(/^<p class="eyebrow">[\s\S]*?<\/h1>/,''))}</div>`}
- const who=barWhoText(),d=today();
- const rows=SHIFTS.map(([k,l])=>{const c=countOf(d,k),p=progressOf(d,k);return `<div class="st-bal-row${c?' ok':''}">${icon(c?'check':'clock')}<span class="grow"><strong>Balanço ${k==='NOITE'?'da noite':'do dia'}</strong><small>${c?`Feito por ${esc(teamNames(c))} às ${countTime(c)}`:p?`${esc(shortName(p.waiter_name))} está fazendo`:'Ainda não foi feito'}</small></span></div>`}).join('');
- return `<p class="st-hint">${icon('checklist')}O balanço do Bar é feito por turno: ${who}. Ele fixa o saldo do Bar, e o que mudou fica no histórico.</p><div class="st-bal-rows">${rows}</div><div class="st-bal-actions">${isManager()?`<button class="button" data-action="g-counts">${icon('checklist')}Ver e corrigir balanços</button><button class="button outline" data-action="o-bar">${icon('settings')}Quem faz e turnos</button>`:''}</div>`}
-// Gestão (parte do administrativo): vê como está cada turno e faz o balanço dos turnos do administrativo.
-function stBarBalancoMgr(){const c=barCfg(),d=today(),on=barShiftsOn(),mine=on.filter(([k])=>canCountShift(k));
- const rows=on.map(([k])=>{const x=countOf(d,k),p=progressOf(d,k);return `<div class="st-bal-row${x?' ok':''}">${icon(x?'check':'clock')}<span class="grow"><strong>Balanço ${k==='NOITE'?'da noite':'do dia'} <em class="st-bal-who">${c.who[k]==='adm'?'administrativo':'garçons'}</em></strong><small>${x?`Feito por ${esc(teamNames(x))} às ${countTime(x)}`:p?`${esc(shortName(p.waiter_name))} está fazendo`:'Ainda não foi feito'}</small></span></div>`}).join('');
- let form='';if(mine.length){const keep=SHIFTS.slice();if(view.shift&&!mine.some(([k])=>k===view.shift))view.shift=null;SHIFTS.splice(0,SHIFTS.length,...mine);try{form=`<div class="st-bar-bal">${stBalWords(wHome().replace(/^<p class="eyebrow">[\s\S]*?<\/h1>/,''))}</div>`}finally{SHIFTS.splice(0,SHIFTS.length,...keep)}}
- return `<p class="st-hint">${icon('checklist')}O balanço do Bar é feito por turno: ${barWhoText()}. Ele fixa o saldo do Bar, e o que mudou fica no histórico.${mine.length?' Nos turnos do administrativo, a gestão também pode fazer.':''}</p><div class="st-bal-rows">${rows}</div><div class="st-bal-actions"><button class="button outline" data-action="g-counts">${icon('checklist')}Ver e corrigir balanços</button><button class="button outline" data-action="o-bar">${icon('settings')}Quem faz e turnos</button></div>${form}`}
-{const o0=oStockOut;oStockOut=function(...x){const h=o0.apply(this,x);if(stCur(false,false)!=='bar'||stMode()!=='ajuste')return h;
- const end='</section></div>',i=h.indexOf('<div class="st-launch-options">'),j=i<0?-1:h.indexOf(end,i);if(j<0)return h;return h.slice(0,j+end.length)+stBarBalanco()}}
 OFFICE_PAGES['o-stock-out']=oStockOut;
 {const a0=admAction;admAction=async function(a,b,e){
  if(a==='o-count'){view.stStock='bar';view.stMode='ajuste';navigate('o-stock-out');return}
  if(a==='adm-bar-go'){const go=b.dataset.go;if(b.dataset.stock)view.stStock=b.dataset.stock;if(b.dataset.mode)view.stMode=b.dataset.mode;navigate(go);return}
  if(a==='o-bar'&&isManager()){navigate('o-bar');return}
- if(a==='adm-bar-who'){if(!isManager())return;const k=b.dataset.shift,v=b.dataset.v,old=db.barCfg,c=barCfg();if(c.who[k]===v)return;db.barCfg={shifts:c.shifts,who:{...c.who,[k]:v}};render();if(!await persist()){db.barCfg=old;render();return}toast(`Balanço ${k==='NOITE'?'da noite':'do dia'}: ${v==='adm'?'administrativo':'garçons'}.`);return}
+
  if(a==='adm-bar-set'){if(!isManager())return;const k=b.dataset.key,v=b.dataset.v,old=db.barCfg;if(barCfg()[k]===v)return;db.barCfg={...barCfg(),[k]:v};render();if(!await persist()){db.barCfg=old;render();return}
-  toast(k==='shifts'?({day:'Agora o Bar tem só o balanço do dia.',night:'Agora o Bar tem só o balanço da noite.',both:'Agora o Bar tem balanço de dia e de noite.'})[v]:'');return}
+  toast(k==='shifts'?({day:'Agora os garçons contam o Bar só de dia.',night:'Agora os garçons contam o Bar só à noite.',both:'Agora os garçons contam o Bar de dia e de noite.'})[v]:'');return}
  return a0.call(this,a,b,e)}}
 
 // Menu do administrativo por área: rotina, as funções do administrativo e o Estoque (nada misturado).
@@ -466,7 +445,7 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
 const MOD_INFO={contratos:'Confere os contratos vendidos e aponta erros.',chamados:'Abre e acompanha os chamados.',notas:'Lança notas fiscais e cuida dos parceiros.',pedidos:'Faz e acompanha os pedidos de compra.',caixas:'Controla os caixas e os pagamentos.',estoque:'Dá baixa e entrada e vê os próprios lançamentos.'};
 officeModulesField=function(u,role){const saved=Array.isArray(u?.adm_modules),cur=saved?u.adm_modules:DEFAULT_MODULES[role]||[],def=DEFAULT_MODULES[role]||[];
  const card=(k,l,ic,on,isDef)=>`<label class="mod-card"><input type="checkbox" name="modules" value="${k}" ${on?'checked':''} data-def="${isDef?1:0}"><span class="mod-ic">${icon(ic)}</span><span class="mod-txt"><strong>${l}${isDef?'<em>Padrão</em>':''}</strong><small>${MOD_INFO[k]||''}</small></span><span class="mod-sw" aria-hidden="true"></span></label>`;
- const bar=typeof barWhoText==='function'?`Balanço do Bar: ${barWhoText()}. O administrativo faz o dele em Estoque → Lançar → Balanço → Bar.`:'';
+ const bar='O balanço do Bar do administrativo é em Estoque → Lançar → Fazer balanço → Bar (separado da contagem dos garçons).';
  return `<fieldset class="mods"><legend>O que esta pessoa faz</legend>
  <div class="mod-fixed">${icon('tasks')}<span><strong>Cronograma de tarefas</strong><small>Todo o administrativo tem.</small></span>${icon('check','mod-ok')}</div>
  <p class="mods-label">Administrativo</p><div class="mod-grid">${ADM_MODULES.map(([k,l,ic])=>card(k,l,ic,cur.includes(k),def.includes(k))).join('')}</div>
@@ -484,11 +463,11 @@ function stStartPage(){const modes=stModesAll();
  return sectorTabs()+pageHead('Estoque','Lançar','O que aconteceu? Escolha o tipo e depois o estoque.')+stNotice()+
  `<div class="st-start">${modes.map(m=>{const [ic,l]=ST_MODE_INFO[m];return `<button class="st-start-btn" data-action="adm-st-begin" data-v="${m}">${icon(ic)}<span><b>${l==='Baixa'?'Dar baixa':l==='Entrada'?'Registrar entrada':'Fazer balanço'}</b><small>${ST_START[m]}</small></span>${icon('chevron','chevron')}</button>`}).join('')}</div>`+stTodayList()}
 // Tipos que a pessoa pode fazer em alguma área (balanço: gestão em todas; administrativo só no Bar, nos turnos dele).
-function stModesAll(){const bal=isManager()||(typeof canCount==='function'&&canCount());return ST_MODES.map(m=>m[0]).filter(m=>m!=='ajuste'||bal)}
-function stAreasFor(mode){return STOCKS.filter(([k])=>mode!=='ajuste'||isManager()?true:k==='bar'&&canCount())}
+function stModesAll(){const bal=isManager()||isOffice()&&stOfficeOn();return ST_MODES.map(m=>m[0]).filter(m=>m!=='ajuste'||bal)}
+function stAreasFor(mode){return STOCKS.filter(([k])=>mode!=='ajuste'||isManager()||k==='bar')}
 function stBeginDialog(mode){const [ic,l]=ST_MODE_INFO[mode],areas=stAreasFor(mode);
  if(areas.length===1){stBegin(mode,areas[0][0]);return}
- openModal(modalHead(`${l==='Baixa'?'Dar baixa':l==='Entrada'?'Registrar entrada':'Fazer balanço'}: em qual estoque?`)+`<div class="st-area-pick">${areas.map(([k,n,aic])=>{const pend=mode==='ajuste'&&k==='bar'?0:stPicked(mode,k).length;return `<button class="st-area-btn" data-action="adm-st-area-go" data-mode="${mode}" data-v="${k}">${icon(aic)}<span><b>${n}</b><small>${mode==='ajuste'&&k==='bar'?'Balanço por turno':pend?`Continuar: ${plural(pend,'item marcado','itens marcados')}`:`${stActive(k).length} itens`}</small></span>${icon('chevron','chevron')}</button>`}).join('')}</div>`)}
+ openModal(modalHead(`${l==='Baixa'?'Dar baixa':l==='Entrada'?'Registrar entrada':'Fazer balanço'}: em qual estoque?`)+`<div class="st-area-pick">${areas.map(([k,n,aic])=>{const pend=stPicked(mode,k).length;return `<button class="st-area-btn" data-action="adm-st-area-go" data-mode="${mode}" data-v="${k}">${icon(aic)}<span><b>${n}</b><small>${pend?`Continuar: ${plural(pend,'item marcado','itens marcados')}`:`${stActive(k).length} itens`}</small></span>${icon('chevron','chevron')}</button>`}).join('')}</div>`)}
 function stBegin(mode,stock){view.stMode=mode;view.stStock=stock;view.stSess=true;closeModal();render();window.scrollTo({top:0,behavior:'instant'})}
 function stEndSess(){view.stSess=false;render();window.scrollTo({top:0,behavior:'instant'})}
 {const o0=oStockOut;oStockOut=function(...x){if(!view.stSess)return stStartPage();const h=o0.apply(this,x),mode=stMode(),k=stCur(false,false),[ic,l]=ST_MODE_INFO[mode];

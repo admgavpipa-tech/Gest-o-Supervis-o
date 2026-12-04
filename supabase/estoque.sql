@@ -63,18 +63,19 @@ language sql stable security definer set search_path = public as $$
 -- Movimento novo: confere a permissão, calcula a variação e atualiza o saldo do item.
 create or replace function public.gav_stock_move() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare cur numeric; who text; mgr boolean := public.is_manager();
+declare cur numeric; stk text; who text; mgr boolean := public.is_manager();
 begin
   -- Lançamento gerado pela contagem dos garçons (balanço/reposição do Bar): já vem pronto do banco.
   if coalesce(current_setting('gav.count', true), '') = 'on' then return new; end if;
   if auth.uid() is null or not public.gav_stock_member() then raise exception 'Seu perfil não lança no estoque.' using errcode = '42501'; end if;
-  if not mgr and new.type = 'ajuste' then raise exception 'Só a gestão faz balanço.' using errcode = '42501'; end if;
   if new.date is null then new.date := gav_today(); end if;
   if new.date > gav_today() then raise exception 'A data não pode ser no futuro.' using errcode = '22023'; end if;
   if not mgr and new.date < gav_today() - 3 then raise exception 'Lançamento só dos últimos 3 dias. Para datas antigas, fale com a gestão.' using errcode = '22023'; end if;
   if new.type in ('saida', 'entrada') and new.qty <= 0 then raise exception 'Informe a quantidade.' using errcode = '22023'; end if;
-  select qty into cur from stock_items where id = new.item_id and active for update;
+  select qty, stock into cur, stk from stock_items where id = new.item_id and active for update;
   if not found then raise exception 'Item não encontrado ou desativado.' using errcode = '22023'; end if;
+  -- Balanço: a gestão em qualquer estoque; o administrativo só no Bar.
+  if not mgr and new.type = 'ajuste' and stk <> 'bar' then raise exception 'Só a gestão faz balanço neste estoque.' using errcode = '42501'; end if;
   new.delta := case new.type when 'saida' then -new.qty when 'entrada' then new.qty else new.qty - cur end;
   new.balance := cur + new.delta;
   select name into who from profiles where id = auth.uid();
@@ -178,9 +179,10 @@ create policy "estoque: movimentos leitura" on public.stock_moves for select to 
   using (public.is_manager() or (public.gav_stock_member() and created_by = auth.uid()));
 drop policy if exists "estoque: movimentos inclusão" on public.stock_moves;
 create policy "estoque: movimentos inclusão" on public.stock_moves for insert to authenticated
-  with check (public.is_manager() or (public.gav_stock_member() and type in ('saida', 'entrada')));
+  with check (public.is_manager() or (public.gav_stock_member() and (type in ('saida', 'entrada')
+    or (type = 'ajuste' and exists(select 1 from stock_items i where i.id = item_id and i.stock = 'bar')))));
 -- Corrigir e desfazer: a gestão mexe em qualquer um; quem lançou (baixa ou entrada) corrige ou desfaz o próprio, por até 3 dias.
--- Balanço é só da gestão: é a conferência que pega erro e perda.
+-- Balanço: a gestão em qualquer estoque; o administrativo no Bar (é a contagem dele, separada da dos garçons).
 drop policy if exists "estoque: movimentos desfazer" on public.stock_moves;
 create policy "estoque: movimentos desfazer" on public.stock_moves for delete to authenticated
   using ((public.is_manager() and count_key is null) or (public.gav_stock_member() and created_by = auth.uid() and type in ('saida', 'entrada') and count_key is null and (created_at at time zone 'America/Sao_Paulo')::date >= gav_today() - 3));
@@ -310,9 +312,9 @@ begin
   perform public.gav_stock_from_count(case when tg_op = 'DELETE' then old.key else new.key end);
   return null;
 end $$;
+-- A contagem dos garçons não mexe mais no saldo do Bar no Estoque: o saldo é do administrativo
+-- (balanço, entradas e baixas lançados no Estoque). O que já tinha entrado fica no histórico.
 drop trigger if exists counts_to_stock on public.counts;
-create trigger counts_to_stock after insert or delete or update of items, created_at, date, shift on public.counts
-  for each row execute function public.gav_stock_count_sync();
 revoke all on function public.gav_stock_bar_item(text, text) from public, anon, authenticated;
 revoke all on function public.gav_stock_from_count(text) from public, anon, authenticated;
 revoke all on function public.gav_stock_count_sync() from public, anon, authenticated;

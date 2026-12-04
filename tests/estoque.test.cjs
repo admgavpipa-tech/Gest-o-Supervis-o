@@ -39,7 +39,7 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
  await t.test('administrativo registra baixas e entradas, com restrição de datas e acesso',async()=>{
   await as(ids.analista);{const b=await qty(agua.id);await as(ids.analista);const [en]=await q(`insert into stock_moves(item_id,type,qty) values($1,'entrada',10) returning id`,[agua.id]);assert.equal(await qty(agua.id),b+10,'administrativo registra entrada');
    await as(ids.analista);await q(`update stock_moves set qty=6 where id=$1`,[en.id]);assert.equal(await qty(agua.id),b+6,'corrige a própria entrada');await as(ids.analista);await q('delete from stock_moves where id=$1',[en.id]);assert.equal(await qty(agua.id),b);await as(ids.analista)}
-  await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',0)`,[agua.id]),/row-level|Só a gestão/);
+  await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',0)`,[papel.id]),/row-level|Só a gestão/,'balanço fora do Bar é da gestão');
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',1,gav_today()+1)`,[agua.id]),/futuro/);
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty,date) values($1,'saida',1,gav_today()-10)`,[agua.id]),/últimos 3 dias/);
   await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'saida',0)`,[agua.id]),/quantidade/);
@@ -89,53 +89,37 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   await assert.rejects(()=>q("insert into stock_moves(item_id,type,qty) values($1,'entrada',2)",[row.id]),/desativado/);
   assert.equal(await qty(row.id),3.5);
  });
- await t.test('Bar: contagem dos garçons é o balanço; baixa e entrada do administrativo convivem sem contar duas vezes',async()=>{
+ await t.test('Bar: a contagem dos garçons não mexe no saldo do Estoque; o balanço do administrativo é separado',async()=>{
   await owner();const T=(await q('select gav_today() t'))[0].t;const day=n=>{const d=new Date(T);d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
   const cnt=async(key,date,shift,at,items)=>{await owner();await q(`insert into counts(key,date,shift,waiter_id,waiter_name,items,created_at) values($1,$2,$3,$4,'Garcom Silva',$5,$6)
     on conflict (key) do update set items=excluded.items`,[key,date,shift,ids.garcom,JSON.stringify(items),at])};
   const bar=async n=>{await owner();return (await q(`select * from stock_items where stock='bar' and name=$1`,[n]))[0]};
-  await cnt('c1',day(-2),'DIA',day(-2)+'T15:00:00Z',[{name:'SUCO UVA',qty:50}]);
-  let it=await bar('SUCO UVA');assert.ok(it,'item do Bar criado pela contagem');assert.equal(await qty(it.id),50,'contagem fixa o saldo');
-  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty,to_whom,date) values($1,'saida',5,'Evento',$2)`,[it.id,day(-1)]);assert.equal(await qty(it.id),45,'baixa do administrativo no Bar');
-  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty,date) values($1,'entrada',24,$2)`,[it.id,day(-1)]);assert.equal(await qty(it.id),69);
-  await owner();await db.exec(`alter table stock_moves disable trigger user;update stock_moves set created_at='${day(-1)}T12:00:00Z' where count_key is null and item_id='${it.id}';alter table stock_moves enable trigger user;`);
-  await cnt('c2',day(-1),'NOITE',day(-1)+'T23:00:00Z',[{name:'SUCO UVA',qty:60,in:24}]);
-  assert.equal(await qty(it.id),60,'contagem seguinte fixa o saldo de novo');
-  let ms=await q(`select type,qty,delta,count_key from stock_moves where item_id=$1 order by date,created_at`,[it.id]);
-  assert.equal(ms.filter(m=>m.type==='entrada').length,1,'reposição já lançada pelo adm não entra de novo');
-  assert.deepEqual(ms.map(m=>[m.type,Number(m.delta)]),[['ajuste',50],['saida',-5],['entrada',24],['ajuste',-9]],'balanço: 50 − 5 + 24 = 69 esperado; contou 60 → sumiram 9 no salão (não 14)');
-  await cnt('c2',day(-1),'NOITE',day(-1)+'T23:00:00Z',[{name:'SUCO UVA',qty:58,in:30}]);
-  ms=await q(`select type,qty from stock_moves where item_id=$1 and count_key='c2' order by created_at`,[it.id]);
-  assert.deepEqual(ms.map(m=>[m.type,Number(m.qty)]),[['entrada',6],['ajuste',58]],'correção da contagem refaz: chegou 30, o adm lançou 24 → entra 6');assert.equal(await qty(it.id),58);
-  const [cm]=await q(`select id from stock_moves where count_key='c2' and type='ajuste'`);
-  await as(ids.gestor);await assert.rejects(()=>q(`update stock_moves set note='x' where id=$1`,[cm.id]),/contagem dos garçons/);
-  assert.equal((await q(`delete from stock_moves where id=$1 returning id`,[cm.id])).length,0,'lançamento da contagem não se apaga à mão');
-  await owner();await q(`delete from counts where key='c2'`);assert.equal(await qty(it.id),69,'contagem apagada: volta ao que era');
   await as(ids.gestor);await q(`select gav_stock_bar_sync($1)`,[JSON.stringify([{name:'SUCO UVA',grp:'Bebidas'},{name:'AGUA TONICA',grp:'Bebidas'}])]);
-  assert.equal((await bar('AGUA TONICA')).active,true);assert.equal((await bar('SUCO UVA')).grp,'Bebidas');
+  let it=await bar('SUCO UVA');assert.ok(it,'item do Bar vem da lista dos garçons');assert.equal(Number(it.qty),0);
+  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty,date) values($1,'ajuste',50,$2)`,[it.id,day(-2)]);assert.equal(await qty(it.id),50,'administrativo faz o balanço do Bar');
+  await cnt('c1',day(-1),'DIA',day(-1)+'T15:00:00Z',[{name:'SUCO UVA',qty:12,in:24}]);
+  assert.equal(await qty(it.id),50,'contagem dos garçons não mexe no saldo do Estoque');
+  assert.equal((await q(`select count(*)::int n from stock_moves where count_key is not null`))[0].n,0,'nada vem da contagem');
+  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty,to_whom,date) values($1,'saida',5,'Evento',$2)`,[it.id,day(-1)]);
+  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty,date) values($1,'entrada',24,$2)`,[it.id,day(-1)]);assert.equal(await qty(it.id),69);
+  await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',60)`,[it.id]);assert.equal(await qty(it.id),60,'novo balanço do administrativo fixa o saldo');
+  await owner();await q(`delete from counts where key='c1'`);assert.equal(await qty(it.id),60,'apagar a contagem não muda o Estoque');
   await as(ids.gestor);await q(`select gav_stock_bar_sync($1)`,[JSON.stringify([{name:'SUCO UVA'}])]);assert.equal((await bar('AGUA TONICA')).active,false,'saiu da lista: desativa');
   await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,'{"countRenames":{"SUCO UVA":"SUCO DE UVA 1L"}}') on conflict (id) do update set data=app_state.data||excluded.data`);await db.exec('alter table app_state enable trigger user');
-  await as(ids.gestor);await q(`select gav_stock_bar_sync($1)`,[JSON.stringify([{name:'SUCO DE UVA 1L'}])]);assert.equal((await bar('SUCO DE UVA 1L')).id,it.id,'renomear leva o histórico');
-  await cnt('c3',day(0),'DIA',day(0)+'T15:00:00Z',[{name:'SUCO UVA',qty:40}]);assert.equal(await bar('SUCO UVA'),undefined,'contagem antiga com o nome velho vai para o item renomeado');assert.equal(await qty(it.id),40)});
- await t.test('quem faz o balanço do Bar segue a configuração de cada turno',async()=>{
+  await as(ids.gestor);await q(`select gav_stock_bar_sync($1)`,[JSON.stringify([{name:'SUCO DE UVA 1L'}])]);assert.equal((await bar('SUCO DE UVA 1L')).id,it.id,'renomear leva o histórico')});
+ await t.test('contagem do Bar: só os garçons, nos turnos ligados',async()=>{
   const setCfg=async cfg=>{await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,jsonb_build_object('barCfg',$1::jsonb)) on conflict (id) do update set data=app_state.data||jsonb_build_object('barCfg',$1::jsonb)`,[JSON.stringify(cfg)]);await db.exec('alter table app_state enable trigger user')};
   const prog=async(id,sh='DIA')=>{await as(id);return q(`select gav_count_progress($1,'[{"name":"SUCO DE UVA 1L","qty":3}]'::jsonb)`,[sh])};
-  await setCfg({countBy:'adm'});await assert.rejects(()=>prog(ids.garcom),/não está liberado/,'configuração antiga: só o administrativo');await prog(ids.analista);
-  await as(ids.analista);assert.ok((await q(`select key from count_progress`)).length>0,'administrativo vê o andamento');
-  await owner();await q('delete from count_progress');
-  await setCfg({shifts:'both',who:{DIA:'adm',NOITE:'garcom'}});await prog(ids.gestor,'DIA');await owner();await q('delete from count_progress');
-  await assert.rejects(()=>prog(ids.garcom,'DIA'),/não está liberado/,'dia é do administrativo');await prog(ids.analista,'DIA');
-  await assert.rejects(()=>prog(ids.analista,'NOITE'),/não está liberado/,'noite é dos garçons');await assert.rejects(()=>prog(ids.gestor,'NOITE'),/não está liberado/,'gestão não faz o turno dos garçons');await prog(ids.garcom,'NOITE');
-  await as(ids.garcom);assert.ok((await q(`select key from count_progress`)).length>0,'garçom responsável por um turno vê o andamento de hoje');
-  await setCfg({shifts:'day',who:{DIA:'adm',NOITE:'garcom'}});await assert.rejects(()=>prog(ids.garcom,'NOITE'),/não está liberado/,'turno desligado não tem balanço');
-  await setCfg({shifts:'both',who:{DIA:'garcom',NOITE:'garcom'},countBy:null});await assert.rejects(()=>prog(ids.analista),/não está liberado/);await owner();await q('delete from count_progress')});
+  await setCfg({countBy:'adm',who:{DIA:'adm',NOITE:'adm'}});await prog(ids.garcom);await owner();await q('delete from count_progress');
+  for(const k of ['analista','gestor'])await assert.rejects(()=>prog(ids[k]),/não está liberado/,k+' não faz a contagem dos garçons');
+  await setCfg({shifts:'day'});await assert.rejects(()=>prog(ids.garcom,'NOITE'),/não tem contagem/,'turno desligado não tem contagem');await prog(ids.garcom,'DIA');
+  await setCfg({shifts:'both'});await owner();await q('delete from count_progress')});
  await t.test('estoque desligado para a pessoa: não vê, não lança e não faz o balanço do Bar',async()=>{
-  await owner();const [it]=await q(`select id from stock_items where stock<>'bar' and active limit 1`);
+  await owner();const [it]=await q(`select id from stock_items where stock<>'bar' and active limit 1`);const [b]=await q(`select id from stock_items where stock='bar' and active limit 1`);
   await owner();await q(`update profiles set adm_modules=array['notas','sem-estoque'] where id=$1`,[ids.analista]);
   await as(ids.analista);assert.equal((await q('select id from stock_items')).length,0,'não vê os itens');
   await as(ids.analista);await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'saida',1)`,[it.id]));
-  await owner();await db.exec('alter table app_state disable trigger user');await q(`insert into app_state(id,data) values(1,'{"barCfg":{"who":{"DIA":"adm","NOITE":"adm"}}}') on conflict (id) do update set data=app_state.data||excluded.data`);await db.exec('alter table app_state enable trigger user');
-  await as(ids.analista);await assert.rejects(()=>q(`select gav_count_progress('DIA','[]'::jsonb)`),/não está liberado/,'sem estoque não faz o balanço do Bar');
+  await as(ids.analista);await assert.rejects(()=>q(`insert into stock_moves(item_id,type,qty) values($1,'ajuste',1)`,[b.id]),undefined,'sem estoque não faz o balanço do Bar');
   await owner();await q(`update profiles set adm_modules=null where id=$1`,[ids.analista]);
   await as(ids.analista);await q(`insert into stock_moves(item_id,type,qty) values($1,'saida',1)`,[it.id]);
   await owner();await db.exec('alter table app_state disable trigger user');await q(`update app_state set data=data-'barCfg' where id=1`);await db.exec('alter table app_state enable trigger user')});

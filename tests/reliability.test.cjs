@@ -106,7 +106,7 @@ test('cadastro pelo site aceita assistente de contratos e analista',async()=>{co
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');assert.match(src,/\['asg','garcom',\.\.\.OFFICE_ROLES\]\.includes\(role\)\)\{err\('Escolha a sua função/)});
 test('gestão vê o cronograma de todos com atrasadas por pessoa; pedido curto com etapas depois',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.users.push({id:'a1',name:'Ana Analista',role:'analista',active:true},{id:'c1',name:'Cris Contratos',role:'contratos',active:true});var ca=addDays(today(),-5)+'T12:00:00Z';
  adm=[{id:'t1',kind:'tarefa',data:{title:'Checklist',assignees:['a1'],repeat:{type:'daily',every:1},start:addDays(today(),-5)},created_at:ca},{id:'t2',kind:'tarefa',data:{title:'Rasgar caixas',mode:'pontual',due:addDays(today(),-1),assignees:['c1']},created_at:ca},{id:'o',kind:'pedido',data:{month:today().slice(0,7),supplier:'Distribuidora X',arrivedAt:today(),invoiceAt:today(),invoiceWith:'sim',status:'conforme',comments:[]}}]`);
- const h=f.run('oTasks()');assert.match(h,/Ana[^]*5 atrasadas/);assert.match(h,/Cris[^]*1 atrasada/);f.run(`view.taskPerson='c1'`);const h2=f.run('oTasks()');assert.doesNotMatch(h2,/Checklist/);assert.match(h2,/Rasgar caixas/);
+ const h=f.run('oTasks()');assert.match(h,/Ana[^]*5 atrasadas/);assert.match(h,/Cris[^]*1 atrasada/);f.run(`view.taskPerson='c1'`);const h2=f.run('oTasks()');assert.doesNotMatch(h2.slice(0,h2.indexOf('Tarefas cadastradas')),/Checklist/);assert.match(h2,/Rasgar caixas/);
  const o=f.run(`view.order='o';oOrder()`);assert.match(o,/Distribuidora X/);assert.match(o,/Lançado no Zeev[^]*Registrar/);assert.doesNotMatch(o,/Pagamento programado no Zeev/,'pagamento faz parte da etapa do Zeev');f.run(`openModal=x=>{globalThis.__m=x};orderStepDialog(admOf('pedido')[0],'zeevAt')`);assert.match(f.run('__m'),/Pagamento programado para/);f.run(`openModal=x=>{globalThis.__m=x};orderDialog()`);const dlg=f.run('__m');assert.match(dlg,/Fornecedor/);assert.match(dlg,/nota fiscal chegou junto/);assert.doesNotMatch(dlg,/zeevAt/)});
 test('recibo sem dados padrão: campos vazios saem como linha para preencher',()=>{const f=fixture();f.run(`db.users[0].role='gestor';adm=[{id:'c',kind:'caixa',data:{name:'Caixa',teams:[{id:'t',name:'Geral',amount:100}]}},{id:'p',kind:'pagamento',data:{caixa:'c',team:'t',month:today().slice(0,7),date:today(),recipient:'Ana',value:50,action:'x'}}];location={href:'http://x/'}`);
  const h=f.run(`receiptHtml(adm[1])`);assert.doesNotMatch(h,/GAV RESORTS|Tibau/);assert.match(h,/Recebi\(emos\) de <b>_{10,}/);
@@ -158,7 +158,7 @@ test('CPF e CNPJ ganham pontos, barra e traço automaticamente',()=>{const f=fix
 test('parceiro marcado "sem nota este mês" sai da cobrança (nota e voucher)',()=>{const f=fixture();f.run(`db.users[0].role='analista';var m=today().slice(0,7);adm=[{id:'a',kind:'parceiro',data:{name:'Fases',type:'parceiro',since:'2020-01'}},{id:'n',kind:'nota',data:{partner:'a',month:m,type:'parceiro',steps:{recebida:{none:true}}}}]`);
  assert.equal(f.run(`noteCharges('parceiro',m).length`),0);assert.equal(f.run('pendingPartners().length'),0);assert.doesNotMatch(f.run('oNotes()'),/Pendentes em/)});
 test('tarefa pontual concluída sai de "Todas as tarefas"; continua no dia em que foi feita',()=>{const f=fixture();f.run(`var d=today();adm=[{id:'t1',kind:'tarefa',data:{title:'ENVIAR RELATORIO',mode:'pontual',assignees:['x']},created_at:d+'T12:00:00Z',created_by:'x'},{id:'t2',kind:'tarefa',data:{title:'CHECKLIST DIARIO',assignees:['x'],repeat:{type:'daily',every:1},start:d},created_at:d+'T12:00:00Z'},{id:'f1',kind:'tarefa_feita',data:{task:'t1',date:d},created_at:d+'T15:00:00Z',created_by_name:'Ana'}]`);
- const h=f.run('oTasksManager()');const todas=h.slice(h.indexOf('Todas as tarefas'));assert.doesNotMatch(todas,/ENVIAR RELATORIO/);assert.match(todas,/CHECKLIST DIARIO/);assert.match(h.slice(0,h.indexOf('Todas as tarefas')),/ENVIAR RELATORIO/,'aparece feita no dia')});
+ const h=f.run('oTasksManager()');const todas=h.slice(h.indexOf('Tarefas cadastradas'));assert.doesNotMatch(todas,/ENVIAR RELATORIO/);assert.match(todas,/CHECKLIST DIARIO/);assert.match(h.slice(0,h.indexOf('Tarefas cadastradas')),/ENVIAR RELATORIO/,'aparece feita no dia')});
 test('parceiro com mais de uma nota no mês: primeira recebida tira da pendência; cada nota cobra o próprio voucher',()=>{const f=fixture();f.run(`db.users[0].role='analista';var m=today().slice(0,7);adm=[{id:'a',kind:'parceiro',data:{name:'Fases',type:'parceiro',since:'2020-01'}},{id:'n1',kind:'nota',data:{partner:'a',month:m,type:'parceiro',number:'10',steps:{recebida:{date:today()},vouchers:{date:today()},zeev:{date:today()}}},created_at:'1'}]`);
  assert.equal(f.run(`noteSummary('parceiro',m).pend`),0);assert.equal(f.run(`noteSummary('parceiro',m).launched`),1);assert.match(f.run('oNotes()'),/Outra nota deste parceiro/);
  f.run(`adm.push({id:'n2',kind:'nota',data:{partner:'a',month:m,type:'parceiro',number:'11',steps:{recebida:{date:today()}}},created_at:'2'})`);
@@ -251,9 +251,9 @@ test('atrasada de tarefa com várias pessoas aparece uma vez só na visão da ge
  f.run(`var d=today(),ts=addDays(d,-3)+'T12:00:00Z';db.users=[{id:'u',name:'Carlos',role:'gestor',active:true},{id:'f',name:'Francisco',role:'analista',active:true}];
  adm=[{id:'t1',kind:'tarefa',data:{title:'Nota Lava-Jato',assignees:['f','u'],repeat:{type:'once'},start:addDays(d,-1)},created_at:ts,created_by:'u',created_by_name:'Carlos'},
   {id:'t2',kind:'tarefa',data:{title:'Pontual vencida',mode:'pontual',due:addDays(d,-1),assignees:['f','u']},created_at:ts,created_by:'u',created_by_name:'Carlos'}];view.admDay=null;view.taskPerson=null;`);
- const h=f.run('oTasksManager()'),late=h.split('<h2>Atrasadas</h2>')[1].split('section-title')[0];
+ f.run(`view.taskPerson='f'`);const h=f.run('oTasksManager()'),late=h.split('<p class="crono-sub">Atrasadas</p>')[1].split('crono-sub')[0];
  const rows=late.split('class="adm-task').slice(1);assert.equal(rows.length,2,'duas tarefas, uma linha cada');assert.equal(rows.filter(r=>/<strong>Nota Lava-Jato/.test(r)).length,1);assert.equal(rows.filter(r=>/<strong>Pontual vencida/.test(r)).length,1);
- assert.match(h,/<h2>Atrasadas<\/h2><small>2<\/small>/)});
+ assert.match(h,/2 atrasadas/)});
 test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
  assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
  const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});
@@ -270,7 +270,7 @@ test('pedido do mês: média de saída ignora o intervalo com reposição e suge
  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}).format(new Date())),since=5+(hour<15?0:.5),now=Math.max(0,130-10*since);
  assert.equal(agua.need,300,'10 por dia × 30 dias');assert.equal(agua.suggest,Math.ceil(300*1.2-now),'sai em 30 dias + 20% − estoque estimado agora');
  assert.equal(coca.suggest,Math.ceil(2*30*1.2),'zerada: compra os 30 dias + margem');
- const h=f.run('gBuy()');assert.match(h,/<p class="eyebrow">Estoque<\/p><h1>Pedido do mês<\/h1>/,'o pedido das contagens é o pedido do Bar, no Estoque');assert.equal(f.run("SECTOR_OF['g-buy']"),'estoque');assert.match(h,/O que mais sai/);assert.match(h,/Zerados agora/);assert.match(h,/Balanços no período/);assert.doesNotMatch(h,/Saída média total/);
+ const h=f.run('gBuy()');assert.match(h,/<p class="eyebrow">Estoque<\/p><h1>Pedido do mês<\/h1>/,'o pedido das contagens é o pedido do Bar, no Estoque');assert.equal(f.run("SECTOR_OF['g-buy']"),'estoque');assert.match(h,/O que mais sai/);assert.match(h,/zerados? agora/);assert.match(h,/turnos contados/);assert.doesNotMatch(h,/Saída média total/);
  assert.match(f.run('buyText()'),/\*Pedido do salão — próximos 30 dias \(a partir de \d\d\/\d\d\/\d{4}\)\*\n\n• AGUA 500ML: \d+\n• COCA LATA: \d+/);assert.doesNotMatch(h,/dezembro|janeiro|próximo mês/i,'sem mês fixo')});
 test('pedido do mês: dias com o item zerado não entram como "saída zero"',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['CAFE'];var t=today(),d=n=>addDays(t,-n);counts={};
@@ -335,15 +335,15 @@ test('renomear item leva o histórico junto; item novo começa do zero',()=>{con
 test('pedido: item zerado aparece só em "Zerados agora", não em "Podem faltar em 7 dias"',()=>{const f=fixture();
  f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today(),d=n=>addDays(t,-n);counts={};
  const put=(n,a,c)=>{const date=d(n);counts[date+':DIA']={key:date+':DIA',date,shift:'DIA',items:[{name:'AGUA',qty:a},{name:'COCA',qty:c}]}};put(6,30,40);put(4,20,30);put(2,0,10);`);
- const h=f.run('gBuy()'),risk=h.slice(h.indexOf('Podem faltar em 7 dias'),h.indexOf('Zerados agora')),zero=h.slice(h.indexOf('Zerados agora'),h.indexOf('Contagens no período'));
- assert.match(zero,/AGUA/);assert.doesNotMatch(risk,/AGUA/,'zerado não entra em "pode faltar"');assert.match(risk,/COCA/,'ainda tem estoque e dura menos de 7 dias')});
+ const h=f.run('gBuy()');
+ assert.match(h,/<strong>1<\/strong><small>zerado agora/,'AGUA zerada');assert.match(h,/<strong>1<\/strong><small>acaba em 7 dias/,'zerado não entra em "acaba"; COCA ainda tem e dura menos de 7 dias')});
 test('tarefa de uma vez só já feita sai de "Todas as tarefas" e continua no dia em que foi feita',()=>{const f=fixture();f.run(`var d=today(),y=addDays(d,-1);db.users[0].role='gestor';adm=[
  {id:'o1',kind:'tarefa',data:{title:'AUDITORIA UNICA',assignees:['x'],repeat:{type:'once'},start:y},created_at:y+'T12:00:00Z',created_by:'x'},
  {id:'o2',kind:'tarefa',data:{title:'AINDA NAO FEITA',assignees:['x'],repeat:{type:'once'},start:d},created_at:d+'T12:00:00Z',created_by:'x'},
  {id:'r1',kind:'tarefa',data:{title:'CHECKLIST DIARIO',assignees:['x'],repeat:{type:'daily',every:1},start:y},created_at:y+'T12:00:00Z'},
  {id:'f1',kind:'tarefa_feita',data:{task:'o1',date:y},created_at:y+'T15:00:00Z',created_by_name:'Ana'}]`);
- const h=f.run('oTasksManager()'),todas=h.slice(h.indexOf('Todas as tarefas'));assert.doesNotMatch(todas,/AUDITORIA UNICA/);assert.match(todas,/AINDA NAO FEITA/);assert.match(todas,/CHECKLIST DIARIO/);
- f.run(`view.admDay=addDays(today(),-1)`);const ontem=f.run('oTasksManager()');assert.match(ontem.slice(0,ontem.indexOf('Todas as tarefas')),/AUDITORIA UNICA/,'aparece feita no dia')});
+ const h=f.run('oTasksManager()'),todas=h.slice(h.indexOf('Tarefas cadastradas'));assert.doesNotMatch(todas,/AUDITORIA UNICA/);assert.match(todas,/AINDA NAO FEITA/);assert.match(todas,/CHECKLIST DIARIO/);
+ f.run(`view.admDay=addDays(today(),-1)`);const ontem=f.run('oTasksManager()');assert.match(ontem.slice(0,ontem.indexOf('Tarefas cadastradas')),/AUDITORIA UNICA/,'aparece feita no dia')});
 test('tarefa de várias pessoas concluída fica só com quem concluiu; tarefa de uma pessoa concluída por colega continua com o dono',()=>{const f=fixture();
  f.run(`var d=today();db.users=[{id:'g',name:'Carlos',role:'gestor',active:true},{id:'a',name:'Ana',role:'contratos',active:true},{id:'e',name:'Elisa',role:'contratos',active:true},{id:'i',name:'Iris',role:'analista',active:true}];authId='g';
  adm=[{id:'all',kind:'tarefa',data:{title:'RONDA NA SALA',assignees:['a','e','i'],repeat:{type:'daily',every:1},start:d},created_at:d+'T09:00:00Z',created_by:'g'},
@@ -353,7 +353,7 @@ test('tarefa de várias pessoas concluída fica só com quem concluiu; tarefa de
  const ids=w=>JSON.parse(f.run(`JSON.stringify(admTasksFor(today(),'${w}').map(t=>t.id))`));
  assert.deepEqual(ids('a'),['solo'],'Ana: a de todos sumiu (Carlos concluiu); a dela continua, feita pela Elisa');
  assert.deepEqual(ids('e'),[],'Elisa: não ganha a tarefa da Ana que ela concluiu');assert.deepEqual(ids('i'),[]);assert.deepEqual(ids('g'),['all'],'Carlos fica com a de todos que concluiu');
- const h=f.run('oTasksManager()');const sec=n=>{const i=h.indexOf(`<h2>${n}</h2>`);return i<0?'':h.slice(i,h.indexOf('<div class="section-title">',i+5))};
+ const sec=n=>{const id=f.run(`db.users.find(u=>u.name==='${n}').id`);f.run(`view.taskPerson='${id}'`);const h=f.run('oTasksManager()'),i=h.indexOf('crono-person open');return i<0?'':h.slice(i,h.indexOf('</section>',i))};
  assert.match(sec('Carlos'),/RONDA NA SALA/);assert.doesNotMatch(sec('Elisa'),/RONDA/);assert.match(sec('Ana'),/RELATORIO DA ANA[\s\S]*Feita por Elisa/)});
 
 // ---------- Estoque ----------

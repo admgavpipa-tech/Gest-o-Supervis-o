@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=20117b35e1">
+<link rel="stylesheet" href="admin.css?v=01f033a30c">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -632,10 +632,10 @@ function pwProblem(pw){pw=String(pw||'');return pw.length<8?'A senha precisa ter
 function csvCell(v){let s=String(v??'');if(/^[=+\-@\t\r]/.test(s)&&!/^[-+]?\d[\d.,]*$/.test(s))s="'"+s;return `"${s.replace(/"/g,'""')}"`}
 function countsToday(){const d=today(),cell=k=>{const c=countOf(d,k);return `<span class="count-chip${c?' ok':''}">${icon(c?'check':'clock')}${shiftLabel(k)}: ${c?`${esc(firstName(c.waiter_name))} · ${countTime(c)}`:'pendente'}</span>`};return `<button class="tile count-today" data-action="g-counts"><span class="tile-icon">${icon('cloche')}</span><span class="grow"><strong>Balanço do Bar hoje</strong><span class="chip-row">${cell('DIA')}${cell('NOITE')}</span></span>${icon('chevron','chevron')}</button>`}
 function gSalon(){const items=countItems(),groups=groupedItems();
- return sectorTabs('garcom')+pageHead('Salão','Itens da contagem','Itens que os garçons contam no turno do dia e no da noite, separados por tipo, na ordem em que aparecem para eles.',headBtn('ci-new','Novo item'))+`${countsToday()}
+ return sectorTabs('garcom')+pageHead('Salão','Itens da contagem','Itens que os garçons contam no turno do dia e no da noite, separados por tipo, na ordem em que aparecem para eles.',headBtn('ci-new','Novo item'))+`
  <div class="section-title"><h2>Itens contados</h2><small>${items.length} itens · ${plural(groups.length,'tipo','tipos')}</small></div>${items.length?Array.isArray(db.countItems)?'':'<p class="micro">Lista padrão do salão. Ao editar, a nova lista passa a valer para todos os garçons.</p>':'<div class="empty">A contagem começa quando você cadastrar o primeiro item.</div>'}
  ${groups.map(x=>`<section class="ci-group"><h3 class="ci-group-head">${icon(x.ic)}${x.g}<small>${x.items.length}</small></h3><div class="item-list">${x.items.map((n,k)=>{const i=items.indexOf(n);return `<div class="item-row" data-name="${esc(n)}"><button type="button" class="drag-handle" aria-label="Arrastar ${esc(n)}" title="Arraste para mudar a ordem">${icon('grip')}</button><span class="item-num">${k+1}</span><strong>${esc(n)}</strong><div class="item-actions"><button class="icon-btn" data-action="ci-move" data-i="${i}" data-step="-1" aria-label="Subir ${esc(n)}" ${k?'':'disabled'}>${icon('up')}</button><button class="icon-btn" data-action="ci-move" data-i="${i}" data-step="1" aria-label="Descer ${esc(n)}" ${k<x.items.length-1?'':'disabled'}>${icon('down')}</button><button class="icon-btn" data-action="ci-edit" data-i="${i}" aria-label="Editar ${esc(n)}">${icon('edit')}</button><button class="icon-btn danger" data-action="ci-del" data-i="${i}" aria-label="Remover ${esc(n)}">${icon('trash')}</button></div></div>`}).join('')}</div></section>`).join('')}
- <p class="bottom-note">Arraste pelo ${'⋮⋮'} ou use as setas para mudar a ordem dentro do tipo. O tipo de um item novo é sugerido pelo nome; você pode trocar ao incluir ou editar. Contagens já enviadas guardam os nomes da época.</p>`}
+ <p class="bottom-note">Arraste pelo ${'⋮⋮'} ou use as setas para mudar a ordem.</p>`}
 // Arrastar para reordenar os itens dentro do mesmo tipo (mouse e toque).
 let ciDrag=null;
 document.addEventListener('pointerdown',e=>{const h=e.target.closest?.('.ci-group .drag-handle');if(!h)return;const row=h.closest('.item-row');e.preventDefault();h.setPointerCapture?.(e.pointerId);ciDrag={row,list:row.parentElement,y:e.clientY,start:[...row.parentElement.children].map(r=>r.dataset.name).join('|')};row.classList.add('dragging')});
@@ -939,8 +939,8 @@ document.addEventListener('keydown',e=>{
 
 </script>
 <script src="reliability.js?v=e6ebf1ea42"></script>
-<script src="admin.js?v=87fe330dfa"></script>
-<script src="estoque.js?v=b3e624ea55"></script>
+<script src="admin.js?v=c43fb2dd3a"></script>
+<script src="estoque.js?v=0358ce50da"></script>
 <script src="avisos.js?v=605f585fe6"></script>
 <script>document.title=operationName;render();boot();</script>
 </body></html>

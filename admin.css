@@ -827,3 +827,45 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .st-sess small{display:block;color:var(--muted);font-size:12.5px}
 .st-sess b{display:block;font-size:17px}
 .st-sess .button{width:auto;flex:none}
+
+/* Pedido: resumo em uma linha (sem cartões em grade) */
+.buy-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;background:#fff;margin:4px 0 12px;overflow:hidden}
+.buy-sum>div{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;min-width:0}.buy-sum>div+div{border-left:1px solid var(--line)}
+.buy-sum strong{font-family:'Fraunces',Georgia,serif;font-size:26px;line-height:1.1;color:var(--navy,#1f3a5f)}.buy-sum small{font-size:12.5px;color:var(--muted,#6b7280);line-height:1.25}
+.buy-sum .warn strong{color:#8a5a08}.buy-sum .crit strong{color:#a3361f}
+.buy-ctrl{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0 0 10px}.buy-ctrl small{margin:0}
+.buy-base span{min-width:0}
+
+/* Cronograma da gestão: uma linha por pessoa; a lista abre ao tocar no nome */
+.crono-people{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
+.crono-person{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}.crono-person.late{border-color:#ecc7c3}.crono-person.open{border-color:var(--navy);box-shadow:0 0 0 3px #0b306b10}
+.crono-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:56px}
+.crono-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.crono-who strong{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crono-who em{font-style:normal;font-weight:500;color:var(--muted)}.crono-who small{font-size:12.5px;color:var(--muted)}
+.crono-num{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:52px}.crono-num b{font-size:15px;font-variant-numeric:tabular-nums;color:var(--navy)}
+.crono-bar{display:block;width:52px;height:4px;border-radius:4px;background:#e8ecf3;overflow:hidden}.crono-bar>i{display:block;height:100%;background:var(--navy);border-radius:4px}
+.crono-row .chevron{flex:none;width:18px;height:18px;color:var(--muted);transition:transform .15s}.crono-person.open .crono-row .chevron{transform:rotate(90deg)}
+.crono-body{padding:0 14px 14px;border-top:1px solid var(--line)}.crono-sub{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.crono-all{margin:8px 0 0;border:1px solid var(--line);border-radius:16px;background:#fff;padding:0 14px}.crono-all>summary{cursor:pointer;padding:14px 0;font-weight:700;color:var(--navy);list-style:none;display:flex;justify-content:space-between}.crono-all>summary::-webkit-details-marker{display:none}.crono-all>summary small{color:var(--muted);font-weight:500}.crono-all[open]{padding-bottom:14px}
+
+/* ===== Padrão visual (celular): uma linha de abas, título em cima e a ação embaixo, filtros sem números ===== */
+@media(max-width:760px){
+ /* Abas da área: sempre numa linha, rolando de lado, com um esmaecido indicando que tem mais */
+ .area-nav,.area-nav:has([data-action="o-stock-out"]){flex-wrap:nowrap;overflow-x:auto;margin:-4px -16px 14px;padding:2px 16px 6px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+ .area-nav button,.area-nav:has([data-action="o-stock-out"]) button{min-height:40px;padding:8px 14px;font-size:13.5px}
+ /* Cabeçalho: título inteiro em cima; o botão da página vem logo abaixo, à esquerda */
+ .page-head{display:block}.page-head h1{font-size:28px;line-height:1.15;overflow-wrap:anywhere}
+ .page-head>.head-action{margin-top:12px;min-height:44px}
+ .page-head .head-actions{margin-top:12px}
+ .page-sub{font-size:14px;margin:6px 0 14px}
+ /* Filtro de estoque: uma linha rolando, sem contadores */
+ .st-chips,.st-launch-options .st-chips{flex-wrap:nowrap;overflow-x:auto;margin-right:-16px;padding-right:16px}
+ .st-chips button b{display:none}
+ /* Títulos de seção: o complemento à direita não quebra o título */
+ .section-title{align-items:baseline;gap:10px}.section-title h2{min-width:0}.section-title>small{flex:none;white-space:nowrap}
+ /* Início: áreas uma embaixo da outra, no mesmo formato */
+ .home-areas .area-grid{grid-template-columns:minmax(0,1fr)}
+ .home-areas .area-card{min-height:0}
+}
+/* Botões e cartões com a mesma medida em todo o app */
+.button,.head-action{border-radius:14px}
+.tile,.area-card,.ps-card,.bar-opt,.mod-card,.st-row,.st-sal-row,.buy-row{border-radius:16px}
