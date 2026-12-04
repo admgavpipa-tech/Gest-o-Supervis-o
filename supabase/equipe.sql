@@ -88,7 +88,7 @@ declare it jsonb; q numeric; clean jsonb := '[]';
 begin
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) < p_min or jsonb_array_length(p_items) > 200 then raise exception 'Contagem inválida.'; end if;
   for it in select x from jsonb_array_elements(p_items) x loop
-    if jsonb_typeof(it->'name') is distinct from 'string' or length(trim(it->>'name')) = 0 or length(it->>'name') > 80 then raise exception 'Item inválido.'; end if;
+    if jsonb_typeof(it->'name') is distinct from 'string' or length(trim(it->>'name')) = 0 or length(it->>'name') > 120 then raise exception 'Item inválido.'; end if;
     if jsonb_typeof(it->'qty') is distinct from 'number' then raise exception 'Quantidade inválida em %.', it->>'name'; end if;
     q := (it->>'qty')::numeric;
     if q < 0 or q > 1000000 or q <> trunc(q) then raise exception 'Quantidade inválida em %.', it->>'name'; end if;

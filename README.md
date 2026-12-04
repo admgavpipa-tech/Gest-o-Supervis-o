@@ -1,6 +1,6 @@
 # GAV Gestão
 
-Um app simples para organizar o dia a dia da sala: a limpeza das ASGs, a contagem de estoque dos garçons e a rotina do administrativo, tudo num lugar só, no celular ou no computador.
+Um app simples para organizar o dia a dia da sala: a limpeza das ASGs, a conferência do freezer e dos armários pelos garçons e a rotina do administrativo, tudo num lugar só, no celular ou no computador.
 
 Ele nasceu para substituir planilhas, prints e mensagens soltas no WhatsApp. Cada pessoa abre o app, vê o que é dela e registra o que fez. A gestão acompanha tudo de uma tela só.
 
@@ -12,7 +12,7 @@ Ele nasceu para substituir planilhas, prints e mensagens soltas no WhatsApp. Cad
 |---|---|
 | **Gestão** | Vê tudo. Configura listas, cômodos, itens da contagem, caixas e acessos. Recebe os avisos do que precisa de atenção. |
 | **ASG** | Escolhe a lista do dia, conclui as tarefas com foto ou justifica o que não deu para fazer. |
-| **Garçom** | Faz a contagem de estoque do turno (dia ou noite). |
+| **Garçom** | Confere os itens do freezer e dos armários do Bar nos turnos habilitados. |
 | **Assistente de contratos** | Cronograma, auditoria de contratos e chamados. |
 | **Analista administrativo** | Cronograma, notas fiscais de parceiros, pedidos e caixas. |
 
@@ -43,30 +43,11 @@ As tarefas ficam em **listas**, e cada lista é liberada para uma ou mais ASGs. 
 
 A gestão acompanha o andamento, as justificativas e as fotos. As fotos são apagadas sozinhas depois de 30 dias.
 
-### Contagem do salão
-São duas contagens por dia, uma por turno, e todo item precisa de número, inclusive o zero. A contagem é feita em equipe: se um garçom precisa parar, outro toca em **Continuar daqui**. Correção só no mesmo dia e com aprovação da gestão.
+### Salão e Bar
 
-A gestão vê o calendário do mês, a variação de cada item e os itens que zeraram (com botão para copiar e mandar para compras).
+Em **Salão → Conferências do Bar**, os garçons registram quanto há no freezer e nos armários nos turnos habilitados pela gestão. Cada item recebe um número, inclusive zero. A equipe pode continuar uma conferência iniciada por outra pessoa no mesmo turno. A gestão acompanha e corrige os registros pelo calendário.
 
-Em **Itens da contagem**, renomear um item leva o histórico junto (as contagens antigas passam a valer para o nome novo); incluir um item novo começa do zero. A gestão também pode corrigir a quantidade de um item específico numa contagem enviada, tocando no número em Contagens (fica no histórico).
-
-Em **Salão → Pedido do mês**, a gestão vê, com base nos **últimos 30 dias** de contagem:
-- a média de saída por dia de cada item;
-- quantos dias o estoque dura;
-- o que pode faltar na semana;
-- o ranking do que mais sai;
-- a tendência em relação aos 30 dias anteriores;
-- a **sugestão de compra para os próximos 30 dias** (a partir de hoje), com margem de segurança ajustável: o que sai em 30 dias + a margem − o estoque estimado agora.
-
-**Louças e taças** não são consumidas, voltam da lavagem: queda na contagem é **quebra**. Para elas, a compra repõe o que quebrou até o maior nível dos últimos 30 dias, mais a quebra prevista para os próximos 30 dias.
-
-A quantidade pode ser editada antes de **copiar o pedido** ou **baixar a planilha**. A base é sempre só os últimos 30 dias: enquanto não houver 30 dias de contagem, o app usa o que já tem, e a média vai se firmando a cada contagem. Ficam fora da média os intervalos em que chegou reposição e os dias em que o item estava zerado (não tinha como sair). Item que ficou zerado o período todo aparece destacado para a gestão definir a quantidade.
-
-**Reposição:** se o número de um item **sobe** em relação à contagem anterior, o app pergunta na hora quantas unidades chegaram e mostra a saída do período (anterior + chegou − agora). Também dá para marcar que a contagem anterior estava errada. Sem responder, não envia. Assim a saída do dia não some quando chega mercadoria, e a gestão vê "+300 chegou" e a saída real.
-
-**Turno certo:** se o garçom for fazer a contagem da noite sem a do dia ter sido enviada, o app confirma antes (e, se era a do dia, leva os números digitados para lá).
-
-Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome do garçom e o app avisa quando os números ficam iguais demais aos da contagem anterior.
+**Salão → Itens compartilhados do Bar** é o cadastro usado tanto na conferência quanto no estoque do Bar. Incluir, renomear ou remover um item altera a lista nos dois lugares. Cada fluxo mantém seus próprios números e histórico.
 
 ### Administrativo
 - **Cronograma:** tarefas com data, repetidas ou pontuais (até alguém concluir). As assistentes veem as tarefas do dia umas das outras, podem concluir a da colega e transferir uma tarefa. Quem recebe precisa aceitar. Elas também podem criar tarefa para uma colega, que só entra na lista dela depois do aceite. Os avisos aparecem num popup.
@@ -77,16 +58,12 @@ Para incentivar a contagem de verdade, a tela leva uma marca d'água com o nome 
 - **Caixas:** cada equipe tem um **valor fixo**. A sobra de um mês passa para o seguinte e a gestão registra a reposição. Cada pagamento tem recibo para imprimir e assinar, anexo da nota ou do recibo e observação opcional. A exportação gera a planilha no modelo "SPIFF - BASE".
 
 ### Estoque
-Quatro estoques: **Administrativo, Recreação, Bar e Limpeza**. Substitui a planilha de estoque. O **Bar são os itens do salão**: a lista é a mesma que os garçons contam. Cada **contagem dos garçons** vira o **balanço** do Bar (o saldo passa a ser o contado) e o que "chegou" vira **entrada**. O administrativo também dá **baixa, entrada e balanço** no Bar em Estoque → Lançar, quando quiser; tudo entra no saldo na ordem da hora. A entrada que ele lança já aparece preenchida como "chegou" na contagem seguinte e não é somada duas vezes. Corrigir ou apagar uma contagem refaz o saldo.
-- **Salão → Configurações do Bar (gestão):** os **turnos com contagem dos garçons** (dia e noite, só dia ou só noite). O balanço do administrativo no Bar é à parte, em **Estoque → Lançar → Fazer balanço → Bar**.
-- **Estoque por pessoa:** no cadastro do administrativo, a função **Estoque** liga ou desliga o acesso (vem desligada em cadastros novos; quem já existia continua com ela). Desligada, a pessoa não vê o estoque, não lança e não faz o balanço do Bar, também no banco.
-- **Configurar itens (gestão):** no Bar, é a lista da contagem do salão (o que mudar ali muda para os garçons). Nas outras áreas, cadastra cada item com unidade, tipo (escolhido na lista, ou **+ Novo tipo**) e saldo inicial. O cadastro é um só para as quatro áreas: escolher **Bar** abre o item da contagem dos garçons. Para mudar um item de área, é só trocar o estoque no cadastro. Item com histórico não se apaga: é desativado.
-- **Lançar (assistentes e analistas):** **baixa** na hora em que pegam algo (item, quantidade, para quem) e **entrada** quando recebem uma compra. O saldo muda na hora, com nome e horário.
-- **Meus lançamentos:** o histórico de cada assistente. Por até 3 dias ela pode **corrigir** (quantidade, para quem, observação) ou **desfazer** a própria baixa ou entrada, e o saldo se ajusta. Depois disso, só a gestão.
-- **Balanço (só a gestão, em Lançar):** conta o que tem de verdade na prateleira; o saldo passa a ser esse e a diferença fica registrada. Corrige baixa esquecida ou lançada errado, e o que sumiu entra na média de saída. Fica só com a gestão porque é a conferência: quem dá baixa não "acerta" o próprio saldo.
-- **Saldo sempre na ordem certa:** o banco refaz a sequência de cada item pela data. Uma baixa lançada depois com data anterior a um balanço (ou corrigida/desfeita) não desconta de novo: o balanço já tinha contado a prateleira, e só a diferença dele se ajusta.
-- **Pedido do mês:** no Bar, é o pedido calculado pelas contagens dos garçons. Nas outras áreas: média de saída dos últimos 30 dias (baixas + diferenças de contagem), dias de estoque, tendência e sugestão de compra para os próximos 30 dias, com margem de segurança. Dá para ajustar as quantidades, copiar o pedido ou baixar a planilha.
-- **Histórico (gestão):** tudo o que saiu, entrou e foi contado, mês a mês, com planilha e correção. No Bar, cada contagem dos garçons aparece com o que saiu (▼) e o que chegou (▲) desde a anterior. As assistentes veem só os próprios lançamentos ("Meus lançamentos"). A tela **Saldo** mostra o que tem agora em cada estoque, por tipo; o que comprar fica só no Pedido do mês.
+
+O administrativo autorizado registra **entradas**, **baixas** e **balanços** em **Estoque → Lançar**. As áreas são Administrativo, Recreação, Bar e Limpeza. No Bar, o catálogo vem do Salão, e o saldo do estoque é apurado pelos seus próprios lançamentos. Em **Meus lançamentos**, a equipe consulta e revê os próprios registros recentes.
+
+A gestão configura os itens, acompanha saldos e histórico e gera o **Pedido do mês**. O cálculo usa a média dos últimos 30 dias, considerando baixas e diferenças negativas dos balanços do estoque. A sugestão cobre os próximos 30 dias, com margem de segurança, descontando o saldo disponível. Saldo negativo pede conferência e entra como zero nessa conta. As quantidades podem ser ajustadas antes de copiar ou baixar a planilha.
+
+Saldos legados apurados pela integração anterior continuam registrados. Para liberar a sugestão automática desses itens, confirme o saldo com um balanço administrativo. Conferências do freezer e dos armários ficam no histórico do Salão.
 
 ### Avisos
 A gestão manda avisos em **Pessoas → Avisos**: para todos, para um ou mais setores (Limpeza, Salão, Administrativo, Gestão) ou para pessoas escolhidas. O aviso chega como notificação (para quem ativou) e aparece **uma vez** ao abrir o app, até a pessoa tocar em **Li e entendi**. A gestão vê quem já leu e quem ainda não. Cada pessoa também vê os últimos avisos no **Perfil**.
@@ -156,6 +133,8 @@ Quando o `notificacoes.sql` ou o `index.ts` mudarem, aplique primeiro o SQL e de
 As chaves de envio (VAPID) são criadas pela própria função na primeira vez e ficam guardadas no banco; não há segredo para copiar.
 
 ## Atualizar
+
+Para separar as quantidades do Bar e compartilhar o catálogo, aplique `supabase/equipe.sql` e `supabase/estoque.sql`. A migração mantém os saldos e históricos existentes.
 
 Aplique os scripts de banco indicados na atualização antes de publicar o código. Quando vários mudarem juntos, rode nesta ordem: `notificacoes.sql` → `equipe.sql` → `administrativo.sql` → `estoque.sql` → `avisos.sql`. O agendamento de notificações existente pode continuar em uso. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
 

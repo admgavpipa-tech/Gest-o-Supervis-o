@@ -68,7 +68,13 @@ async function loadAll(force=false,seedIfMissing=true){
   if(stillCurrent())return loadAll(force,false);
   return false;
  }
- const cfg=state.data?.data||{rooms:[],tasks:[],lists:[]};Object.assign(db,cfg);configVersion=state.data?.version||0;
+ const cfg=state.data?.data||{rooms:[],tasks:[],lists:[]};
+ if(state.data&&isManager()&&seedIfMissing&&useGavCatalog&&!Array.isArray(cfg.countItems)&&!readKey(journalKey())){
+  const r=await sb.rpc('gav_apply_changes',{expected_version:state.data.version,changes:{cfg:{...cfg,countItems:[...DEFAULT_COUNT_ITEMS]}}});
+  if(!stillCurrent())return false;
+  if(!r.error||r.error.code==='40001')return loadAll(force,false);
+ }
+ Object.assign(db,cfg);configVersion=state.data?.version||0;
  db.records=Object.fromEntries(records.map(x=>[x.key,x.data]));db.picks=Object.fromEntries(picks.map(x=>[x.key,{lists:x.lists,at:x.at}]));db.closed=Object.fromEntries(closedRows.map(x=>[x.key,{time:x.time}]));
  synced=snapshot();restoreJournal();
 }

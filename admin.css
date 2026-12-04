@@ -869,3 +869,15 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 /* Botões e cartões com a mesma medida em todo o app */
 .button,.head-action{border-radius:14px}
 .tile,.area-card,.ps-card,.bar-opt,.mod-card,.st-row,.st-sal-row,.buy-row{border-radius:16px}
+
+/* Transições curtas para navegação, controles e feedback. */
+:root{--motion-fast:120ms;--motion-enter:200ms;--motion-ease:cubic-bezier(.2,.75,.25,1)}
+@keyframes section-in{from{opacity:.6;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.side-section[open]>.side-group{animation:section-in var(--motion-enter) var(--motion-ease) both}
+.st-sess,.st-foot.on{animation:section-in var(--motion-fast) var(--motion-ease) both}
+.st-start-btn,.st-area-btn,.st-mode,.st-chips button,.side-section>summary{
+ transition:background-color var(--motion-fast) ease-out,border-color var(--motion-fast) ease-out,color var(--motion-fast) ease-out;
+}
+@media(prefers-reduced-motion:reduce){
+ .confetti,.sent-ring{display:none}
+}
