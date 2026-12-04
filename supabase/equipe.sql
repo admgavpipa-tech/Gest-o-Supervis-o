@@ -129,6 +129,7 @@ begin
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
   clean := gav_count_items(coalesce(p_items, '[]'), 0);
   k := gav_count_key(d, p_shift, ph);
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(d, p_shift, 'saida'), 52741));
   select * into done from counts where key = k;
   if found then raise exception 'A contagem % já foi enviada por %.', gav_count_name(p_shift, ph), done.waiter_name; end if;
   if ph = 'entrada' and exists(select 1 from counts where key = gav_count_key(d, p_shift, 'saida')) then
@@ -145,6 +146,8 @@ begin
       where key = k returning * into cur;
     return to_jsonb(cur);
   end if;
+  -- Assumir de novo no próprio aparelho preserva o progresso existente.
+  if coalesce(p_take, false) then return to_jsonb(cur); end if;
   update count_progress set items = clean, notes = nullif(trim(p_notes), ''), updated_at = now() where key = k returning * into cur;
   return to_jsonb(cur);
 end $$;
@@ -174,6 +177,7 @@ begin
     raise exception 'Contagem incompleta: conte todos os itens da lista antes de enviar.';
   end if;
   k := gav_count_key(d, p_shift, ph);
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(d, p_shift, 'saida'), 52741));
   me := jsonb_build_object('id', actor, 'name', who);
   select * into done from counts where key = k for update;
   if found then

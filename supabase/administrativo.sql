@@ -290,7 +290,7 @@ declare cur record; who text; old_qty integer; had boolean; new_items jsonb; sav
 begin
   if not public.is_manager() then raise exception 'Somente a gestão pode alterar a contagem.' using errcode = '42501'; end if;
   if p_qty is null or p_qty < 0 or p_qty > 1000000 then raise exception 'Quantidade inválida.' using errcode = '22023'; end if;
-  if length(trim(coalesce(p_item, ''))) = 0 or length(p_item) > 80 then raise exception 'Item inválido.' using errcode = '22023'; end if;
+  if length(trim(coalesce(p_item, ''))) = 0 or length(p_item) > 120 then raise exception 'Item inválido.' using errcode = '22023'; end if;
   select * into cur from counts where key = p_key for update;
   if not found then raise exception 'Contagem não encontrada.'; end if;
   select exists(select 1 from jsonb_array_elements(cur.items) x where x->>'name' = p_item),
@@ -320,7 +320,7 @@ declare it jsonb; q numeric; a numeric; clean jsonb := '[]'; row jsonb;
 begin
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) < p_min or jsonb_array_length(p_items) > 200 then raise exception 'Contagem inválida.'; end if;
   for it in select x from jsonb_array_elements(p_items) x loop
-    if jsonb_typeof(it->'name') is distinct from 'string' or length(trim(it->>'name')) = 0 or length(it->>'name') > 80 then raise exception 'Item inválido.'; end if;
+    if jsonb_typeof(it->'name') is distinct from 'string' or length(trim(it->>'name')) = 0 or length(it->>'name') > 120 then raise exception 'Item inválido.'; end if;
     if jsonb_typeof(it->'qty') is distinct from 'number' then raise exception 'Quantidade inválida em %.', it->>'name'; end if;
     q := (it->>'qty')::numeric;
     if q < 0 or q > 1000000 or q <> trunc(q) then raise exception 'Quantidade inválida em %.', it->>'name'; end if;
@@ -360,6 +360,7 @@ returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.gav_can_count_shift(p_shift) then
     raise exception 'Você não está liberado para a contagem do Bar.' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(gav_today(), p_shift, 'saida'), 52741));
   delete from count_progress where key = gav_today()::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end and waiter_id = auth.uid();
 end $$;
 revoke all on function public.gav_count_progress_release(text, text) from public, anon;

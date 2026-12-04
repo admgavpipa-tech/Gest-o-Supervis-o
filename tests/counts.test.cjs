@@ -47,6 +47,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   await assert.rejects(()=>review(r.key,true),/Não há correção/);
   await actor(w1);await save('DIA',[{name:'AGUA 500ML',qty:1},items[1],items[2]]);await actor(manager);r=await review(r.key,false);assert.equal(r.items[0].qty,200);assert.equal(r.history[1].status,'recusada')});
  await t.test('contagem em equipe: progresso compartilhado e quem quiser continua de onde parou',async()=>{await actor(w1);let r=await prog('NOITE',[{name:'AGUA 500ML',qty:5}],'   ');assert.equal(r.waiter_id,w1);assert.equal(r.notes,null);
+  r=await prog('NOITE',[],null,true);assert.equal(r.items[0].qty,5,'assumir de novo o próprio progresso não apaga números');
   await actor(w2);r=await prog('NOITE',[{name:'PIRES',qty:9}]);assert.equal(r.waiter_id,w1,'não muda sem assumir');assert.deepEqual(r.items,[{name:'AGUA 500ML',qty:5}]);
   await assert.rejects(()=>save('NOITE',items),/está com BRUNO NASCIMENTO/);
   r=await prog('NOITE',[],null,true);assert.equal(r.waiter_id,w2);assert.deepEqual(r.items,[{name:'AGUA 500ML',qty:5}]);assert.equal(r.team.length,2);

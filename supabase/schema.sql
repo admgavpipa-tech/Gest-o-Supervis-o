@@ -492,6 +492,7 @@ begin
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
   clean := gav_count_items(coalesce(p_items, '[]'), 0);
   k := gav_count_key(d, p_shift, ph);
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(d, p_shift, 'saida'), 52741));
   select * into done from counts where key = k;
   if found then raise exception 'A contagem % já foi enviada por %.', gav_count_name(p_shift, ph), done.waiter_name; end if;
   if ph = 'entrada' and exists(select 1 from counts where key = gav_count_key(d, p_shift, 'saida')) then
@@ -508,6 +509,8 @@ begin
       where key = k returning * into cur;
     return to_jsonb(cur);
   end if;
+  -- Assumir de novo no próprio aparelho preserva o progresso existente.
+  if coalesce(p_take, false) then return to_jsonb(cur); end if;
   update count_progress set items = clean, notes = nullif(trim(p_notes), ''), updated_at = now() where key = k returning * into cur;
   return to_jsonb(cur);
 end $$;
@@ -537,6 +540,7 @@ begin
     raise exception 'Contagem incompleta: conte todos os itens da lista antes de enviar.';
   end if;
   k := gav_count_key(d, p_shift, ph);
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(d, p_shift, 'saida'), 52741));
   me := jsonb_build_object('id', actor, 'name', who);
   select * into done from counts where key = k for update;
   if found then
@@ -897,7 +901,7 @@ declare cur record; who text; old_qty integer; had boolean; new_items jsonb; sav
 begin
   if not public.is_manager() then raise exception 'Somente a gestão pode alterar a contagem.' using errcode = '42501'; end if;
   if p_qty is null or p_qty < 0 or p_qty > 1000000 then raise exception 'Quantidade inválida.' using errcode = '22023'; end if;
-  if length(trim(coalesce(p_item, ''))) = 0 or length(p_item) > 80 then raise exception 'Item inválido.' using errcode = '22023'; end if;
+  if length(trim(coalesce(p_item, ''))) = 0 or length(p_item) > 120 then raise exception 'Item inválido.' using errcode = '22023'; end if;
   select * into cur from counts where key = p_key for update;
   if not found then raise exception 'Contagem não encontrada.'; end if;
   select exists(select 1 from jsonb_array_elements(cur.items) x where x->>'name' = p_item),
@@ -967,6 +971,7 @@ returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.gav_can_count_shift(p_shift) then
     raise exception 'Você não está liberado para a contagem do Bar.' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(gav_today(), p_shift, 'saida'), 52741));
   delete from count_progress where key = gav_today()::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end and waiter_id = auth.uid();
 end $$;
 revoke all on function public.gav_count_progress_release(text, text) from public, anon;

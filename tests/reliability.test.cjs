@@ -68,6 +68,32 @@ test('menu lateral do computador não aparece na barra do celular',()=>{const cs
 test('itens da contagem são agrupados como o garçom percorre o salão',()=>{const f=fixture();assert.equal(f.run(`groupOf('TAÇA DE CERVEJA')`),'Louças e taças');assert.equal(f.run(`groupOf('FILTRO DE PAPEL PARA CAFÉ')`),'Café e açúcar');assert.equal(f.run(`groupOf('SUCO DE LARANJA 1L')`),'Bebidas');assert.equal(f.run(`groupOf('ITEM NOVO')`),'Outros');assert.equal(f.run('groupedItems().reduce((n,g)=>n+g.items.length,0)'),29)});
 test('contagem retomada avisa o garçom e protege contra sair sem enviar',()=>{const shared=new Map(),f=fixture(undefined,shared);f.run(`db.users[0].role='garcom';view.shift='DIA';saveCountDraft('DIA',{'AGUA 500ML':5})`);const html=f.run('wHome()');assert.match(html,/Continuando a contagem/);assert.match(html,/data-dirty="1"/);assert.match(html,/1 de 29 itens/)});
 test('passo a passo inicial existe para ASG e garçom e pede contagem de verdade',()=>{const f=fixture();assert.equal(f.run('TOURS.asg.length'),5);assert.equal(f.run('TOURS.garcom.length'),6);assert.match(f.run('JSON.stringify(TOURS.garcom)'),/Nada de print/);f.run(`db.users[0].role='garcom'`);assert.match(f.run('profile()'),/tour-start/);f.run(`db.users[0].role='gestor'`);assert.doesNotMatch(f.run('profile()'),/tour-start/)});
+test('Bar: quantidade lida do formulário respeita o limite da conferência, inclusive zero',()=>{
+ const f=fixture();
+ assert.equal(f.run('validQty(0)'),true);
+ assert.equal(f.run('validQty(1000000)'),true);
+ for(const v of ['','1000001','-1','1.5'])assert.equal(f.run(`validQty(${JSON.stringify(v)})`),false);
+ assert.equal(f.run(`JSON.stringify(readCountForm({querySelectorAll:()=>[
+  {value:'0',dataset:{item:'a'}},{value:'1000001',dataset:{item:'b'}}]}))`),'{"a":0}');
+});
+test('Bar: sincronizações do mesmo turno são enviadas na ordem',async()=>{
+ const f=fixture();let release;
+ f.c.hold=new Promise(r=>{release=r});
+ f.run(`var sent=[];syncCountProgress=async(shift,take)=>{sent.push(take);if(!take)await hold;return shift}`);
+ const first=f.run("syncProgress('DIA')");
+ const next=f.run("syncProgress('DIA',true)");
+ assert.equal(f.run('sent.join()'),'false');
+ release();
+ assert.deepEqual(await Promise.all([first,next]),['DIA','DIA']);
+ assert.equal(f.run('sent.join()'),'false,true');
+});
+test('Bar: trocar para o dia preserva os dois rascunhos se já houver contagem começada',async()=>{
+ const f=fixture();f.run(`db.users[0].role='garcom';saveCountDraft('DIA',{copo:25});saveCountDraft('NOITE',{copo:9});`);
+ await f.run("admAction('adm-night-to-day',{dataset:{}})");
+ assert.equal(f.run("countDraft('DIA').copo"),25);
+ assert.equal(f.run("countDraft('NOITE').copo"),9);
+ assert.match(f.run('notices.at(-1)'),/O dia já tem um rascunho/);
+});
 test('garçom é lembrado de contar olhando e a gestão vê contagem copiada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);assert.match(f.run('wHome()'),/Conte olhando cada item/);
  f.run(`db.users[0].role='gestor';var d=today(),y=addDays(d,-1),it=countItems().map(name=>({name,qty:3}));counts[y+':NOITE']={key:y+':NOITE',date:y,shift:'NOITE',waiter_name:'A',items:it};counts[d+':DIA']={key:d+':DIA',date:d,shift:'DIA',waiter_name:'B',items:it};view.cDay=d`);
  assert.match(f.run('gCounts()'),/29 de 29 números iguais aos da contagem anterior/)});
@@ -593,11 +619,11 @@ test('auditoria da reposição: reposto pelas contagens × saída do depósito d
  const mk=(date,k,ph,q)=>{const key=date+':'+k;counts[key]={key,date,shift:k.split(':')[0],phase:ph,waiter_name:'B',items:[{name:'AGUA 500ML',qty:q[0]},{name:'COCA LATA',qty:q[1]}]}};
  mk(y,'NOITE:E','entrada',[48,24]);mk(y,'NOITE','saida',[30,20]);mk(d,'DIA:E','entrada',[48,24]);mk(d,'DIA','saida',[40,22]);mk(d,'NOITE:E','entrada',[46,24]);
  stItems=[{id:'a',stock:'bar',name:'AGUA 500ML'},{id:'c',stock:'bar',name:'COCA LATA'}];stLoadedAt=Date.now();
- stMoves=[{id:1,item_id:'a',type:'saida',qty:18,delta:-18,date:d},{id:2,item_id:'c',type:'saida',qty:4,delta:-4,date:d},{id:3,item_id:'c',type:'ajuste',delta:-3,date:d}]`);
+ stMoves=[{id:1,item_id:'a',type:'saida',qty:18,delta:-18,date:d},{id:2,item_id:'c',type:'saida',qty:4,delta:-4,date:d},{id:3,item_id:'c',type:'ajuste',delta:-3,date:d},{id:4,item_id:'a',type:'ajuste',delta:-42,date:d,count_key:'antiga'},{id:5,item_id:'c',type:'ajuste',delta:5,date:d}]`);
  const a=f.run('JSON.stringify(barAudit(7).list.filter(r=>["AGUA 500ML","COCA LATA"].includes(r.n)).map(r=>[r.n,r.rep,r.gone,r.dep,r.diff]))');
  // ÁGUA: repôs 18 (30→48) e 6 (40→46) = 24; saiu 18 → +6 na geladeira. COCA: repôs 4 + 2 = 6; saiu 4 + balanço 3 = 7 → 1 sumiu.
  assert.equal(a,JSON.stringify([['AGUA 500ML',24,0,18,6],['COCA LATA',6,0,7,-1]]));
- const html=f.run(`view.page='o-bar-audit';oBarAudit()`);assert.match(html,/Auditoria da reposição/);assert.match(html,/\+6 na geladeira/);assert.match(html,/1 sumiram/);assert.match(html,/2 passagens de turno/);});
+ const html=f.run(`view.page='o-bar-audit';oBarAudit()`);assert.match(html,/Auditoria da reposição/);assert.match(html,/\+6 no Bar/);assert.match(html,/1 a menos no Bar/);assert.match(html,/2 passagens de turno/);});
 test('garçom: entrada e saída do turno, a entrada vem primeiro e orienta a saída depois de enviada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);
  let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/conte ao chegar/);
  f.run(`counts[today()+':DIA:E']={key:today()+':DIA:E',date:today(),shift:'DIA',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[{id:authId,name:'B'}],items:countItems().map(name=>({name,qty:2})),created_at:new Date().toISOString()};view.phase=null`);

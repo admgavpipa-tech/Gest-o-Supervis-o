@@ -1072,3 +1072,6 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 .count-table td small{display:block;font-size:11px;color:var(--muted,#5b6577)}
 .audit-kpis.three{grid-template-columns:repeat(3,1fr)}.audit-kpis.three .audit-kpi{padding:10px}.audit-kpis.three .audit-kpi b{font-size:21px}
 .audit-days tr.bad td{background:#fff8f7}.count-table td small.neg{color:var(--red,#b3261e)}
+
+.bar-tutorial-link{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:2px 0 4px;font-size:13px;font-weight:650;color:var(--navy)}
+.bar-tutorial-link svg{width:16px;height:16px}

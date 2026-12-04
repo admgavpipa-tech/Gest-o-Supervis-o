@@ -746,8 +746,24 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-history'&&x)return historyDialog(x);
  if(a==='adm-pay-del'&&x)return confirmDialog(`Cancelar o pagamento de ${brl(x.data.value)}?`,`${x.data.recipient} · ${x.data.action||''}. O valor volta para o saldo e o lançamento fica no histórico como cancelado.`,'Cancelar pagamento',async()=>{if(await admSave('pagamento',withLog(x.data,{...x.data,cancelled:{at:new Date().toISOString(),by:me().name}},'Cancelou o pagamento'),x.id)){closeModal();render();toast('Pagamento cancelado. Ele continua no histórico.')}});
  if(a==='adm-cash-export')return exportCash();
- if(a==='adm-night-to-day'){const fslot=document.getElementById('count-form')?.dataset.shift||'NOITE',sfx=slotPhase(fslot)==='entrada'?':E':'';if(countOf(today(),'DIA'+sfx)){closeModal();toast(`A contagem ${countName('DIA',slotPhase(fslot))} já foi enviada.`);return}const mv=(from,to)=>{try{const v=localStorage.getItem(from);if(v!=null)localStorage.setItem(to,v);localStorage.removeItem(from)}catch(e){}};
-  for(const suf of ['',':obs'])mv(draftKey('NOITE'+sfx)+suf,draftKey('DIA'+sfx)+suf);try{sb.rpc('gav_count_progress_release',sfx?{p_shift:'NOITE',p_phase:'entrada'}:{p_shift:'NOITE'}).then(()=>{delete liveCounts[today()+':NOITE'+sfx]}).catch(()=>{})}catch(e){}closeModal();view.shift='DIA';view.phase=slotPhase(fslot);view.editing=null;render();window.scrollTo({top:0,behavior:'instant'});toast('Números levados para a contagem do dia. Confira e envie.');return}
+ if(a==='adm-night-to-day'){
+  const slot=document.getElementById('count-form')?.dataset.shift||'NOITE',phase=slotPhase(slot),other=slotOf('DIA',phase);
+  if(!canCountShift('DIA')||countOf(today(),other)||(phase==='entrada'&&countOf(today(),'DIA'))){closeModal();toast('A conferência do dia não está disponível.');return}
+  cancelCountProgress(slot);
+  const date=today();
+  const dayHasDraft=()=>progressOf(date,other)||Object.values(countDraft(other)).some(validQty)||notesDraft(other);
+  if(dayHasDraft()){closeModal();toast('O dia já tem um rascunho. Abra esse turno para continuar.');return}
+  b.disabled=true;
+  try{
+   await progressRequests.get(slot);
+   if(today()!==date||dayHasDraft())throw new Error('Edição atualizada em outro aparelho');
+   const {error}=await sb.rpc('gav_count_progress_release',{p_shift:'NOITE',...(phase==='entrada'?{p_phase:'entrada'}:{})});
+   if(error)throw error;
+  }catch(e){b.disabled=false;toast('Não foi possível trocar de turno. Os números continuam no rascunho da noite.');return}
+  saveCountDraft(other,countDraft(slot));saveNotesDraft(other,notesDraft(slot)||'');dropCountDraft(slot);
+  delete liveCounts[date+':'+slot];
+  closeModal();view.shift='DIA';view.phase=phase;view.editing=null;render();window.scrollTo({top:0,behavior:'instant'});toast('Números levados para a contagem do dia. Confira e envie.');return
+ }
  if(a==='adm-count-item'){if(!isManager())return;return countQtyDialog(b.dataset.key,b.dataset.item)}
  if(a==='adm-refill-new'){if(!isManager())return;const c=cashes().find(y=>y.id===view.cash)||cashes()[0];if(c)refillDialog(c);return}
  if(a==='adm-refill-del'&&x&&isManager())return confirmDialog('Desfazer esta reposição?',`${brl(x.data.value)} em ${dateBR(x.data.date)}. O saldo volta a não contar com esse valor.`,'Desfazer',async()=>{if(await admRemove(x.id)){closeModal();render();toast('Reposição desfeita.')}});
@@ -761,7 +777,7 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
 /* ---------- Formulários ---------- */
 async function admSubmit(form,f,err){const kind=form.dataset.kind,id=form.dataset.id||null,x=id&&admById(id),btn=form.querySelector('button[type=submit]'),str=k=>String(f.get(k)??'').trim(),done=msg=>{closeModal();render();if(msg)toast(msg)};
  const lock=on=>{if(btn)btn.disabled=on};
- if(kind==='count-item'){if(!isManager())return err('Só a gestão corrige a contagem.');const v=String(f.get('qty')??'').trim();if(!/^\d{1,7}$/.test(v))return err('Informe a quantidade (número inteiro, 0 ou mais).');
+ if(kind==='count-item'){if(!isManager())return err('Só a gestão corrige a contagem.');const v=String(f.get('qty')??'').trim();if(!validQty(v))return err('Use um número inteiro entre 0 e 1 milhão.');
   lock(true);const orig=(counts[form.dataset.key]?.items||[]).find(x=>x.name===form.dataset.item)?._orig||form.dataset.item,{data,error}=await sb.rpc('gav_count_set_item',{p_key:form.dataset.key,p_item:orig,p_qty:Number(v),p_reason:str('reason')||null});lock(false);
   if(error)return err(/gav_count_set_item|PGRST202/.test(error.message+error.code)?'Falta atualizar o banco: execute supabase/administrativo.sql.':error.message||'Não foi possível salvar.');
   if(data&&data.key)counts[data.key]=canonCount(data);done(`${form.dataset.item}: ${v}.`);return}
