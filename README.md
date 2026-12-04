@@ -179,4 +179,7 @@ Os testes usam um banco PostgreSQL local (PGlite), montado com os mesmos arquivo
 - `tools/versao.cjs`: atualiza a versão dos arquivos no `index.html`.
 - `tests/`: testes automáticos.
 - `tutorial-garcons.mp4`: vídeo curto de como fazer a contagem.
-- `garcons-geladeira-e-armarios.mp4`: aviso da mudança (sem comanda; no fim do turno contam a geladeira e os armários do Bar e depois reabastecem; nada do estoque).
+- `garcons-geladeira-e-armarios.mp4`: tutorial curto anterior da conferência do Bar.
+- `garcons-entrada-e-saida.mp4`: vídeo narrado para os garçons (sem comanda; contagem de entrada e de saída da geladeira e dos armários do Bar; primeiro conta, depois reabastece com o administrativo).
+- `administrativo-baixas.mp4`: vídeo narrado para o administrativo (acompanhar o Bar até o estoque, lançar a baixa na hora de tudo que sai: Bar, Kids, ASGs e o próprio escritório; e por que isso fecha a auditoria).
+- Narração gerada com a voz livre (CC0) pt_BR "faber", "cadu" e "jeff" do Piper.
