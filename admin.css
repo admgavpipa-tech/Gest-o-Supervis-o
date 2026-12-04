@@ -1041,3 +1041,33 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
  .bar-balance-filters:has(button:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
  .bar-balance-source-icon{width:29px;height:29px}
 }
+/* Garçom: entrada e saída do turno */
+.phase-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:640px;margin:0 0 6px;padding:5px;background:#eef1f6;border-radius:16px}
+.phase-tab{display:flex;align-items:center;gap:10px;min-height:56px;padding:9px 12px;border:0;border-radius:12px;background:transparent;color:var(--muted,#5b6577);text-align:left}
+.phase-tab svg{width:20px;height:20px;flex:none}
+.phase-tab strong{display:block;font-size:15px;color:var(--ink,#16233a)}
+.phase-tab small{display:block;font-size:12px;line-height:1.25}
+.phase-tab.sel{background:#fff;box-shadow:0 1px 3px #0b306b26;color:var(--navy,#0b306b)}
+.phase-tab.sent svg{color:var(--green,#237453)}
+.phase-hint{margin:2px 2px 14px;max-width:640px}
+.var.use{background:#e8eef8;color:var(--navy,#0b306b)}
+.var.alert{background:#fbe7e5;color:var(--red,#b3261e)}
+.move-card.alert{border-color:#f1c2bd;background:#fff8f7}
+.move-card.alert h3{color:var(--red,#b3261e)}
+.count-table th small{display:block;font-weight:500;font-size:11px;color:var(--muted,#5b6577);text-transform:none;letter-spacing:0}
+/* Salão: auditoria da reposição */
+.audit-period{display:flex;gap:6px;margin:4px 0 8px}.audit-period button{border:1px solid var(--line,#dfe3ea);background:#fff;border-radius:999px;padding:8px 14px;font-weight:600;color:var(--ink,#16233a)}.audit-period button.on{background:var(--navy,#0b306b);border-color:var(--navy,#0b306b);color:#fff}
+.audit-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0;max-width:720px}
+.audit-kpi{background:#fff;border:1px solid var(--line,#dfe3ea);border-radius:14px;padding:12px}.audit-kpi b{display:block;font-size:24px;line-height:1.1;color:var(--ink,#16233a)}.audit-kpi span{font-size:12.5px;color:var(--muted,#5b6577)}
+.audit-kpi.ok b{color:var(--green,#237453)}.audit-kpi.bad{border-color:#f1c2bd;background:#fff8f7}.audit-kpi.bad b{color:var(--red,#b3261e)}.audit-kpi.warn b{color:#9a6a12}
+.audit-list{display:grid;gap:8px;max-width:720px}
+.audit-row{display:grid;gap:8px;width:100%;text-align:left;background:#fff;border:1px solid var(--line,#dfe3ea);border-radius:14px;padding:12px 14px;color:var(--ink,#16233a)}
+.audit-row.bad{border-color:#f1c2bd}
+.audit-name{display:flex;justify-content:space-between;align-items:center;gap:8px}.audit-name strong{font-size:14.5px}
+.audit-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.audit-nums small{display:block;font-size:11.5px;color:var(--muted,#5b6577)}.audit-nums b{font-size:17px}.audit-nums b.neg{color:var(--red,#b3261e)}
+.audit-gone{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--red,#b3261e)}.audit-gone svg{width:15px;height:15px}
+.audit-how{margin:16px 0;max-width:720px;font-size:13.5px;color:var(--muted,#5b6577)}.audit-how summary{cursor:pointer;font-weight:600;color:var(--ink,#16233a)}.audit-how li{margin:6px 0}
+.audit-sub{font-size:15px;margin:16px 0 6px}
+.count-table td small{display:block;font-size:11px;color:var(--muted,#5b6577)}
+.audit-kpis.three{grid-template-columns:repeat(3,1fr)}.audit-kpis.three .audit-kpi{padding:10px}.audit-kpis.three .audit-kpi b{font-size:21px}
+.audit-days tr.bad td{background:#fff8f7}.count-table td small.neg{color:var(--red,#b3261e)}

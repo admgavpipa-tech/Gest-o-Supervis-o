@@ -75,6 +75,19 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   await actor(w1);await assert.rejects(()=>save('DIA',items),/ainda não tem itens cadastrados/);
   await owner();await db.query("update app_state set data=data-'countItems',version=version+1 where id=1");
  });
+ await t.test('entrada e saída do turno: chaves separadas e entrada só antes da saída',async()=>{
+  const saveP=async(shift,items,phase)=>(await db.query('select gav_save_count($1,$2::jsonb,null,$3) as r',[shift,JSON.stringify(items),phase])).rows[0].r;
+  const progP=async(shift,items,phase)=>(await db.query('select gav_count_progress($1,$2::jsonb,null,false,$3) as r',[shift,JSON.stringify(items),phase])).rows[0].r;
+  const day=(await db.query('select gav_today()::text as d')).rows[0].d;
+  await actor(w1);await assert.rejects(()=>saveP('DIA',items,'entrada'),/saída do dia já foi enviada/);await assert.rejects(()=>saveP('DIA',items,'meio'),/Tipo de contagem inválido/);
+  await owner();await db.query(`delete from counts where key=$1`,[day+':NOITE']);
+  await actor(w1);let r=await progP('NOITE',[{name:'AGUA 500ML',qty:3}],'entrada');assert.equal(r.key,day+':NOITE:E');assert.equal(r.phase,'entrada');
+  r=await saveP('NOITE',items,'entrada');assert.equal(r.key,day+':NOITE:E');assert.equal(r.phase,'entrada');
+  await owner();assert.equal((await db.query('select count(*)::int n from count_progress where key=$1',[day+':NOITE:E'])).rows[0].n,0);
+  await actor(w2);await assert.rejects(()=>saveP('NOITE',items,'entrada'),/contagem de entrada da noite já foi enviada por BRUNO/);
+  r=await save('NOITE',items);assert.equal(r.key,day+':NOITE');assert.equal(r.phase,'saida');
+  await owner();assert.deepEqual((await db.query(`select phase from counts where date=$1::date and shift='NOITE' order by phase`,[day])).rows.map(x=>x.phase),['entrada','saida']);
+  await actor(w1);await db.query(`select gav_count_progress_release('NOITE','entrada')`)});
  await t.test('garçom inativo não registra',async()=>{await actor(manager);await db.query('update profiles set active=false where id=$1',[w2]);await actor(w2);await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/)});
  }finally{await db.close()}
 });

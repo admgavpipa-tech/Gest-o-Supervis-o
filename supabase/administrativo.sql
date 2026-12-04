@@ -354,15 +354,16 @@ end $$;
 revoke all on function public.gav_count_previous(text) from public, anon;
 grant execute on function public.gav_count_previous(text) to authenticated;
 -- O garçom desiste do turno que abriu (ex.: era a contagem do dia, não a da noite): libera o andamento dele naquele turno.
-create or replace function public.gav_count_progress_release(p_shift text)
+drop function if exists public.gav_count_progress_release(text);
+create or replace function public.gav_count_progress_release(p_shift text, p_phase text default 'saida')
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.gav_can_count_shift(p_shift) then
     raise exception 'Você não está liberado para a contagem do Bar.' using errcode = '42501'; end if;
-  delete from count_progress where key = gav_today()::text || ':' || p_shift and waiter_id = auth.uid();
+  delete from count_progress where key = gav_today()::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end and waiter_id = auth.uid();
 end $$;
-revoke all on function public.gav_count_progress_release(text) from public, anon;
-grant execute on function public.gav_count_progress_release(text) to authenticated;
+revoke all on function public.gav_count_progress_release(text, text) from public, anon;
+grant execute on function public.gav_count_progress_release(text, text) to authenticated;
 -- Nenhuma função do app pode ser chamada sem login. Quem tem login continua com o que já tinha.
 do $$ declare f record; logged boolean; begin
   for f in select p.oid, p.oid::regprocedure sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace

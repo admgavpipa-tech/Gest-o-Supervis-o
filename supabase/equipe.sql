@@ -77,6 +77,20 @@ create index if not exists count_progress_date_idx on public.count_progress(date
 alter table public.count_progress enable row level security;
 revoke insert, update, delete on public.count_progress from authenticated, anon;
 grant select on public.count_progress to authenticated;
+
+-- Entrada e saída por turno: o garçom conta a geladeira e os armários ao entrar e ao sair.
+-- Consumo do turno = entrada − saída; a reposição (saída de um turno → entrada do próximo) é conferida
+-- com o depósito do Bar pela gestão. As contagens antigas são de saída e mantêm a chave "data:TURNO".
+alter table public.counts add column if not exists phase text not null default 'saida';
+alter table public.counts drop constraint if exists counts_phase_check;
+alter table public.counts add constraint counts_phase_check check (phase in ('entrada','saida'));
+alter table public.count_progress add column if not exists phase text not null default 'saida';
+alter table public.count_progress drop constraint if exists count_progress_phase_check;
+alter table public.count_progress add constraint count_progress_phase_check check (phase in ('entrada','saida'));
+create or replace function public.gav_count_key(p_date date, p_shift text, p_phase text) returns text language sql immutable as $$
+  select p_date::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end $$;
+create or replace function public.gav_count_name(p_shift text, p_phase text) returns text language sql immutable as $$
+  select case when p_phase = 'entrada' then 'de entrada ' else '' end || case when p_shift = 'NOITE' then 'da noite' else 'do dia' end $$;
 drop policy if exists "contagem em andamento: leitura" on public.count_progress;
 create policy "contagem em andamento: leitura" on public.count_progress for select to authenticated
   using (public.is_manager() or (date = gav_today() and public.is_member() and public.gav_can_count()));
@@ -103,21 +117,25 @@ create or replace function public.gav_shift_name(p_shift text) returns text lang
 
 -- Salva o progresso de quem está contando. Se outra pessoa estiver com a contagem, devolve como está
 -- (o app mostra quem é); com p_take, a pessoa assume a contagem de onde parou.
-create or replace function public.gav_count_progress(p_shift text, p_items jsonb, p_notes text default null, p_take boolean default false)
+drop function if exists public.gav_count_progress(text, jsonb, text, boolean);
+create or replace function public.gav_count_progress(p_shift text, p_items jsonb, p_notes text default null, p_take boolean default false, p_phase text default 'saida')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb;
+declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb; ph text := coalesce(p_phase, 'saida');
 begin
+  if ph not in ('entrada','saida') then raise exception 'Tipo de contagem inválido.'; end if;
   if not public.gav_can_count_shift(p_shift) then raise exception '%', case when public.gav_bar_count_by_shift(p_shift) = 'none' then 'Este turno não tem contagem do Bar (veja Salão → Configurações do Bar).' else 'Você não está liberado para a contagem do Bar.' end using errcode = '42501'; end if;
   select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
   if length(coalesce(p_notes, '')) > 500 then raise exception 'Observação muito longa (máximo de 500 caracteres).'; end if;
   clean := gav_count_items(coalesce(p_items, '[]'), 0);
-  k := d::text || ':' || p_shift;
+  k := gav_count_key(d, p_shift, ph);
   select * into done from counts where key = k;
-  if found then raise exception 'A contagem % já foi enviada por %.', gav_shift_name(p_shift), done.waiter_name; end if;
+  if found then raise exception 'A contagem % já foi enviada por %.', gav_count_name(p_shift, ph), done.waiter_name; end if;
+  if ph = 'entrada' and exists(select 1 from counts where key = gav_count_key(d, p_shift, 'saida')) then
+    raise exception 'A saída % já foi enviada: a entrada deste turno não pode mais ser feita.', gav_shift_name(p_shift); end if;
   me := jsonb_build_object('id', actor, 'name', who);
-  insert into count_progress(key, date, shift, waiter_id, waiter_name, items, notes, team)
-    values (k, d, p_shift, actor, who, clean, nullif(trim(p_notes), ''), jsonb_build_array(me)) on conflict (key) do nothing;
+  insert into count_progress(key, date, shift, phase, waiter_id, waiter_name, items, notes, team)
+    values (k, d, p_shift, ph, actor, who, clean, nullif(trim(p_notes), ''), jsonb_build_array(me)) on conflict (key) do nothing;
   if found then select * into cur from count_progress where key = k; return to_jsonb(cur); end if;
   select * into cur from count_progress where key = k for update;
   if cur.waiter_id <> actor then
@@ -130,17 +148,19 @@ begin
   update count_progress set items = clean, notes = nullif(trim(p_notes), ''), updated_at = now() where key = k returning * into cur;
   return to_jsonb(cur);
 end $$;
-revoke all on function public.gav_count_progress(text, jsonb, text, boolean) from public, anon;
-grant execute on function public.gav_count_progress(text, jsonb, text, boolean) to authenticated;
+revoke all on function public.gav_count_progress(text, jsonb, text, boolean, text) from public, anon;
+grant execute on function public.gav_count_progress(text, jsonb, text, boolean, text) to authenticated;
 
 -- Envio da contagem: só garçom, só hoje, todos os itens da lista contados. Cada turno tem uma contagem só.
 -- Depois de enviada, quem participou pode pedir correção; ela só vale quando a gestão aprovar.
 drop function if exists public.gav_save_count(text, jsonb);
-create or replace function public.gav_save_count(p_shift text, p_items jsonb, p_notes text default null)
+drop function if exists public.gav_save_count(text, jsonb, text);
+create or replace function public.gav_save_count(p_shift text, p_items jsonb, p_notes text default null, p_phase text default 'saida')
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; saved public.counts; done public.counts; cur public.count_progress;
-  clean jsonb; expected jsonb; note text := nullif(trim(p_notes), ''); team jsonb; me jsonb;
+  clean jsonb; expected jsonb; note text := nullif(trim(p_notes), ''); team jsonb; me jsonb; ph text := coalesce(p_phase, 'saida');
 begin
+  if ph not in ('entrada','saida') then raise exception 'Tipo de contagem inválido.'; end if;
   if not public.gav_can_count_shift(p_shift) then raise exception '%', case when public.gav_bar_count_by_shift(p_shift) = 'none' then 'Este turno não tem contagem do Bar (veja Salão → Configurações do Bar).' else 'Você não está liberado para a contagem do Bar.' end using errcode = '42501'; end if;
   select name into who from profiles where id = actor;
   if p_shift is null or p_shift not in ('DIA','NOITE') then raise exception 'Turno inválido.'; end if;
@@ -153,31 +173,33 @@ begin
      where not exists(select 1 from jsonb_array_elements(clean) c where c->>'name' = trim(n))) then
     raise exception 'Contagem incompleta: conte todos os itens da lista antes de enviar.';
   end if;
-  k := d::text || ':' || p_shift;
+  k := gav_count_key(d, p_shift, ph);
   me := jsonb_build_object('id', actor, 'name', who);
   select * into done from counts where key = k for update;
   if found then
     if not (done.waiter_id = actor or done.team @> jsonb_build_array(jsonb_build_object('id', actor))) then
-      raise exception 'A contagem % já foi enviada por %. Só quem participou dela pode pedir correção.', gav_shift_name(p_shift), done.waiter_name;
+      raise exception 'A contagem % já foi enviada por %. Só quem participou dela pode pedir correção.', gav_count_name(p_shift, ph), done.waiter_name;
     end if;
     if done.items = clean and coalesce(done.notes, '') = coalesce(note, '') then raise exception 'Nenhum número mudou.'; end if;
     update counts set correction = jsonb_build_object('items', clean, 'notes', note, 'waiter_id', actor, 'waiter_name', who, 'requested_at', now())
       where key = k returning * into saved;
     return to_jsonb(saved);
   end if;
+  if ph = 'entrada' and exists(select 1 from counts where key = gav_count_key(d, p_shift, 'saida')) then
+    raise exception 'A saída % já foi enviada: a entrada deste turno não pode mais ser feita.', gav_shift_name(p_shift); end if;
   select * into cur from count_progress where key = k for update;
   if found and cur.waiter_id <> actor then
-    raise exception 'A contagem % está com %. Toque em "Continuar daqui" para assumir.', gav_shift_name(p_shift), cur.waiter_name;
+    raise exception 'A contagem % está com %. Toque em "Continuar daqui" para assumir.', gav_count_name(p_shift, ph), cur.waiter_name;
   end if;
   team := coalesce(cur.team, '[]');
   if not team @> jsonb_build_array(jsonb_build_object('id', actor)) then team := team || jsonb_build_array(me); end if;
-  insert into counts(key, date, shift, waiter_id, waiter_name, items, notes, team) values (k, d, p_shift, actor, who, clean, note, team)
+  insert into counts(key, date, shift, phase, waiter_id, waiter_name, items, notes, team) values (k, d, p_shift, ph, actor, who, clean, note, team)
     returning * into saved;
   delete from count_progress where key = k;
   return to_jsonb(saved);
 end $$;
-revoke all on function public.gav_save_count(text, jsonb, text) from public, anon;
-grant execute on function public.gav_save_count(text, jsonb, text) to authenticated;
+revoke all on function public.gav_save_count(text, jsonb, text, text) from public, anon;
+grant execute on function public.gav_save_count(text, jsonb, text, text) to authenticated;
 
 -- A gestão aprova (os números passam a valer) ou recusa (ficam os enviados) a correção pedida.
 create or replace function public.gav_review_correction(p_key text, p_approve boolean)
