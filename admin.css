@@ -950,3 +950,4 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
  .task-editor-footer{flex-wrap:wrap}
  .task-editor-footer .form-error,.task-editor-footer .button{flex:1 0 100%}
 }
+.bar-save{display:flex;gap:8px;flex-wrap:wrap;max-width:640px;margin-top:12px}.bar-save .button{flex:1 1 180px;margin:0}

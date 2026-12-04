@@ -396,9 +396,10 @@ function applyBarShifts(){const want=barShiftsOn();if(SHIFTS.map(x=>x[0]).join()
 function canCount(){return barShiftsOn().some(([k])=>canCountShift(k))}
 const BAR_SHIFT_OPTS=[['both','Dia e noite','Duas contagens por dia: no fim do turno do dia e no da noite.','clock'],['day','Só dia','Uma contagem por dia, no fim do turno do dia. O Bar não abre à noite.','sun'],['night','Só noite','Uma contagem por dia, no fim do turno da noite. O Bar não abre de dia.','moon']];
 
-function oBarCfg(){const c=barCfg(),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`;
- return sectorTabs()+pageHead('Salão','Configurações do Bar','O que vale só para o Bar. A mudança vale na hora para toda a equipe.')+
+function oBarCfg(){const saved=barCfg(),c={...saved,...(view.barDraft||{})},dirty=Object.keys(view.barDraft||{}).some(k=>view.barDraft[k]!==saved[k]),opt=(key,[v,l,d,ic])=>`<button type="button" class="bar-opt${c[key]===v?' on':''}" role="radio" aria-checked="${c[key]===v}" data-action="adm-bar-set" data-key="${key}" data-v="${v}"><span class="bar-opt-ic">${icon(ic)}</span><span class="grow"><strong>${l}</strong><small>${d}</small></span><i class="bar-opt-dot" aria-hidden="true"></i></button>`;
+ return sectorTabs()+pageHead('Salão','Configurações do Bar','O que vale só para o Bar. Escolha e toque em Salvar; a mudança vale para toda a equipe.')+
  `<section class="bar-cfg"><h2>Turnos com contagem dos garçons</h2><div class="bar-opts" role="radiogroup" aria-label="Turnos com contagem dos garçons">${BAR_SHIFT_OPTS.map(o=>opt('shifts',o)).join('')}</div>
+ ${dirty?`<div class="bar-save"><button type="button" class="button" data-action="adm-bar-save">Salvar alteração</button><button type="button" class="button outline" data-action="adm-bar-undo">Cancelar</button></div>`:''}
 
  <p class="micro">A equipe do Salão confere o freezer e os armários. A lista de itens é compartilhada. As quantidades desta conferência e o saldo do estoque são registrados separadamente.</p>
  </section>`}
@@ -415,8 +416,12 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
 {const a0=admAction;admAction=async function(a,b,e){
  if(a==='o-bar'&&isManager()){navigate('o-bar');return}
 
- if(a==='adm-bar-set'){if(!isManager())return;const k=b.dataset.key,v=b.dataset.v,old=db.barCfg;if(barCfg()[k]===v)return;db.barCfg={...barCfg(),[k]:v};render();if(!await persist()){db.barCfg=old;render();return}
-  toast(k==='shifts'?({day:'Agora os garçons contam o Bar só de dia.',night:'Agora os garçons contam o Bar só à noite.',both:'Agora os garçons contam o Bar de dia e de noite.'})[v]:'');return}
+ // Escolher só marca a opção; vale depois de Salvar e confirmar.
+ if(a==='adm-bar-set'){if(!isManager())return;const k=b.dataset.key,v=b.dataset.v,d={...(view.barDraft||{}),[k]:v};if(barCfg()[k]===v)delete d[k];view.barDraft=Object.keys(d).length?d:null;render();return}
+ if(a==='adm-bar-undo'){view.barDraft=null;render();return}
+ if(a==='adm-bar-save'){if(!isManager()||!view.barDraft)return;const k='shifts',v=view.barDraft.shifts,from=BAR_SHIFT_OPTS.find(o=>o[0]===barCfg().shifts)?.[1],to=BAR_SHIFT_OPTS.find(o=>o[0]===v)?.[1];if(!v){view.barDraft=null;render();return}
+  confirmDialog(`Mudar para “${to}”?`,`Hoje está “${from}”. A mudança vale na hora para toda a equipe do Salão.`,'Salvar alteração',async()=>{const old=db.barCfg;db.barCfg={...barCfg(),[k]:v};view.barDraft=null;closeModal();render();if(!await persist()){db.barCfg=old;render();return}
+  toast(k==='shifts'?({day:'Agora os garçons contam o Bar só de dia.',night:'Agora os garçons contam o Bar só à noite.',both:'Agora os garçons contam o Bar de dia e de noite.'})[v]:'')});return}
  return a0.call(this,a,b,e)}}
 
 // Menu do administrativo por área: rotina, as funções do administrativo e o Estoque (nada misturado).
@@ -466,3 +471,5 @@ OFFICE_PAGES['o-stock-out']=oStockOut;
   confirmDialog(`Cancelar ${mode==='saida'?'esta baixa':mode==='entrada'?'esta entrada':'este balanço'}?`,`${plural(n,'item marcado','itens marcados')} em ${stName(k)} não serão lançados.`,'Cancelar lançamento',()=>{clearStockDraft(mode,k);closeModal();stEndSess()});return}
  if(a==='o-stock-out'){view.stSess=false}
  return a0.call(this,a,b,e)}}
+// Configurações do Bar: escolha não salva é descartada ao sair da página.
+{const n0=navigate;navigate=function(page,...x){if(page!=='o-bar')view.barDraft=null;return n0.call(this,page,...x)}}
