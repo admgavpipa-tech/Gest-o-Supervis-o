@@ -201,7 +201,7 @@
 .group-chip.cheer{animation:cheer .5s cubic-bezier(.2,1.4,.4,1)}@keyframes cheer{40%{transform:scale(1.12)}}
 h1,h2{font-weight:500;letter-spacing:-.5px}.dash-big,.mini-stats b,.pick-count b,.count-head strong,.shift-sum-head strong{font-weight:500}
 </style>
-<link rel="stylesheet" href="admin.css?v=ea35cc7966">
+<link rel="stylesheet" href="admin.css?v=8e2dcd9d42">
 </head><body>
 <div class="shell">
 <div id="app" class="phone" aria-live="polite"></div>
@@ -340,14 +340,14 @@ function localIcon(local){const rm=db.rooms.find(x=>x.name===local);if(rm?.icon&
 function priorityChip(){return ''}
 function statusChip(t){const r=rec(t);return `<span class="chip ${r.status}">${r.status==='done'?'Concluída':r.status==='justified'?'Justificada':'Pendente'}</span>`}
 
-const SECTOR_OF={'g-lists':'limpeza','g-list':'limpeza','g-add':'limpeza','g-pick':'limpeza','g-rooms':'limpeza','g-room':'limpeza','g-records':'limpeza','g-salon':'garcom','g-counts':'garcom'};
+const SECTOR_OF={'g-lists':'limpeza','g-list':'limpeza','g-add':'limpeza','g-pick':'limpeza','g-rooms':'limpeza','g-room':'limpeza','g-records':'limpeza','g-salon':'garcom','g-counts':'garcom','g-bar-saldo':'garcom'};
 const scrollMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?'instant':'smooth';
 function navigate(page,more={}){if(SECTOR_OF[page])view.sector=SECTOR_OF[page];view={...view,page,...more};animate=true;closeModal();render();window.scrollTo({top:0,behavior:'instant'})}
-const ROOTS=['home','choose','profile','w-home','g-home','g-rooms','g-lists','g-salon','g-counts','g-asgs','g-records'];
+const ROOTS=['home','choose','profile','w-home','g-home','g-rooms','g-lists','g-salon','g-counts','g-bar-saldo','g-asgs','g-records'];
 function header(){const back=!ROOTS.includes(view.page),m=isManager(),o=isOffice(),w=isWaiter()||o,bell=m?todayJustified().length:w?0:overdue().length;
  const right=w||m?'<span class="head-btn" aria-hidden="true"></span>':`<button class="head-btn" data-action="${m?'justified-today':'overdue'}" aria-label="${m?`Justificativas de hoje, ${bell}`:`Tarefas atrasadas, ${bell} pendentes`}">${icon('bell')}${bell?`<b class="badge-count">${bell}</b>`:''}<small>${m?'Justificadas':'Atrasadas'}</small></button>`;
  return `<header class="app-head"><button class="head-btn" data-action="${back?'back':'profile'}" aria-label="${back?'Voltar':'Meu perfil'}">${back?icon('back'):`<span class="avatar">${esc(me().name.slice(0,1).toUpperCase())}</span>`}</button><div class="brand"><img src="${esc(BRAND.logo)}" alt="${esc(operationName)}"><span>${m?'GESTÃO':o?'ADMINISTRATIVO':w?'CONFERÊNCIA DO BAR':'ROTINAS DE LIMPEZA'}</span></div>${right}</header>`}
-function nav(){if(isManager()){const p=view.page,b=(pages,act,ic,label)=>`<button class="${pages.includes(p)?'active':''}"${pages.includes(p)?' aria-current="page"':''} data-action="${act}">${icon(ic)}${label}</button>`;return `<nav class="bottom-nav manager-nav" aria-label="Navegação principal">${b(['g-home'],'g-home','chart','Controle')}${b(['g-records','g-lists','g-list','g-add','g-pick','g-rooms','g-room'],'g-records','spray','Limpeza')}${b(['g-counts','g-salon'],'g-counts','cloche','Salão')}${b(Object.keys(OFFICE_PAGES),'o-hub','briefcase','Adm.')}${b(['g-asgs','g-asg','g-pick-lists'],'g-asgs','users','Pessoas')}</nav>`}
+function nav(){if(isManager()){const p=view.page,b=(pages,act,ic,label)=>`<button class="${pages.includes(p)?'active':''}"${pages.includes(p)?' aria-current="page"':''} data-action="${act}">${icon(ic)}${label}</button>`;return `<nav class="bottom-nav manager-nav" aria-label="Navegação principal">${b(['g-home'],'g-home','chart','Controle')}${b(['g-records','g-lists','g-list','g-add','g-pick','g-rooms','g-room'],'g-records','spray','Limpeza')}${b(['g-bar-saldo','g-counts','g-salon','o-bar'],'g-bar-saldo','cloche','Salão')}${b(Object.keys(OFFICE_PAGES).filter(p=>SECTOR_OF[p]!=='garcom'),'o-hub','briefcase','Adm.')}${b(['g-asgs','g-asg','g-pick-lists'],'g-asgs','users','Pessoas')}</nav>`}
  if(isOffice())return officeNav();
  const on=x=>x?' class="active" aria-current="page"':'';if(isWaiter())return `<nav class="bottom-nav" aria-label="Navegação principal"><button${on(view.page==='w-home')} data-action="w-home">${icon('checklist')}Contagem</button><button${on(view.page==='profile')} data-action="profile">${icon('user')}Perfil</button></nav>`;return `<nav class="bottom-nav" aria-label="Navegação principal"><button${on(['home','choose','local','detail','review','success','overdue'].includes(view.page))} data-action="home">${icon('list')}Meu dia</button><button${on(view.page==='history')} data-action="history">${icon('history')}Histórico</button><button${on(view.page==='profile')} data-action="profile">${icon('user')}Perfil</button></nav>`}
 function progress(tasks=getTasks(),label=''){const s=stats(tasks),n=s.total-s.pending,pc=s.total?Math.round(n/s.total*100):100,part=x=>s.total?x/s.total*100:0;return `<div class="progress-block"><div class="progress-top"><strong>${n} de ${s.total} resolvidas</strong><span>${pc}%</span></div><div class="track split"><i class="done" style="width:${part(s.done)}%"></i><i class="just" style="width:${part(s.justified)}%"></i></div><div class="micro">${label?esc(label)+' · ':''}${plural(s.done,'concluída','concluídas')} · ${plural(s.justified,'justificada','justificadas')}</div></div>`}
@@ -451,7 +451,7 @@ function homeMetric(action,ic,title,number,caption,details='',value=''){
  </button>`;
 }
 function homeBarMetric(d){
- if(countsError)return homeMetric('g-counts','cloche','Salão','—','Conferências indisponíveis','',d);
+ if(countsError)return homeMetric('g-bar-saldo','cloche','Salão','—','Conferências indisponíveis');
  const sent=SHIFTS.filter(([shift])=>countOf(d,shift)).length;
  const rows=SHIFTS.map(([shift,label])=>{
   const c=countOf(d,shift),p=progressOf(d,shift);
@@ -460,7 +460,7 @@ function homeBarMetric(d){
  const last=countOf(d,'NOITE')||countOf(d,'DIA'),prev=last&&prevCount(last);
  const drops=prev?countItems().map(name=>({name,now:qtyOf(last,name),before:qtyOf(prev,name)})).filter(row=>row.now!=null&&row.before!=null&&row.now<row.before):[];
  const drop=drops.sort((a,b)=>(a.now-a.before)-(b.now-b.before))[0];
- return homeMetric('g-counts','cloche','Salão',`${sent}<small>/${SHIFTS.length}</small>`,'Conferências do freezer e dos armários',rows+(drop?`<span class="control-caption">Maior queda: <b>${esc(drop.name)}</b> ${varPill(drop.now-drop.before)}</span>`:''),d);
+ return homeMetric('g-bar-saldo','cloche','Salão',`${sent}<small>/${SHIFTS.length}</small>`,'Conferências do freezer e dos armários',rows+(drop?`<span class="control-caption">Maior queda: <b>${esc(drop.name)}</b> ${varPill(drop.now-drop.before)}</span>`:''));
 }
 function homeAdminLinks(m){
  const contracts=contractsOf(m),audited=contracts.filter(c=>c.data.audit),grave=audited.filter(c=>contractLevel(c)==='grave').length,medio=audited.filter(c=>contractLevel(c)==='medio').length;
@@ -693,9 +693,9 @@ async function reviewFix(key,ok){const {data,error}=await sb.rpc('gav_review_cor
 /* ---------- Gestão: contagens do salão ---------- */
 function pageHead(eyebrow,title,sub,action=''){return `<div class="page-head"><div><p class="eyebrow">${eyebrow}</p><h1>${title}</h1></div>${action}</div>${sub?`<p class="subtitle page-sub">${sub}</p>`:''}`}
 function headBtn(action,label,ic='plus'){return `<button class="button compact head-action" data-action="${action}">${icon(ic)}${label}</button>`}
-const SECTOR_PAGES={setores:{limpeza:'g-lists',garcom:'g-salon'},registros:{limpeza:'g-records',garcom:'g-counts'}};
+const SECTOR_PAGES={setores:{limpeza:'g-lists',garcom:'g-bar-saldo'},registros:{limpeza:'g-records',garcom:'g-counts'}};
 // Celular da gestão: cada área tem suas telas em abas no topo (no computador, o menu lateral faz isso).
-const AREA_TABS={limpeza:[['g-records','Registros',['g-records']],['g-lists','Listas',['g-lists','g-list','g-add','g-pick']],['g-rooms','Cômodos',['g-rooms','g-room']]],garcom:[['g-counts','Conferências',['g-counts']],['g-salon','Itens do Bar',['g-salon']]],adm:[['o-hub','Visão geral',['o-hub']],['o-tasks','Cronograma',['o-tasks']],['o-contracts','Contratos',['o-contracts']],['o-tickets','Chamados',['o-tickets']],['o-notes','Notas',['o-notes','o-partners']],['o-orders','Pedidos',['o-orders','o-order']],['o-cash','Caixas',['o-cash','o-cash-config']]]};
+const AREA_TABS={limpeza:[['g-records','Registros',['g-records']],['g-lists','Listas',['g-lists','g-list','g-add','g-pick']],['g-rooms','Cômodos',['g-rooms','g-room']]],garcom:[['g-bar-saldo','Freezer e armários',['g-bar-saldo']],['g-counts','Conferências',['g-counts']],['g-salon','Itens do Bar',['g-salon']]],adm:[['o-hub','Visão geral',['o-hub']],['o-tasks','Cronograma',['o-tasks']],['o-contracts','Contratos',['o-contracts']],['o-tickets','Chamados',['o-tickets']],['o-notes','Notas',['o-notes','o-partners']],['o-orders','Pedidos',['o-orders','o-order']],['o-cash','Caixas',['o-cash','o-cash-config']]]};
 function sectorTabs(){const area=SECTOR_OF[view.page],tabs=AREA_TABS[area];if(!tabs)return '';return `<nav class="area-nav nav-tabs" aria-label="Telas da área">${tabs.map(([act,label,pages])=>{const on=pages.includes(view.page);return `<button class="${on?'active':''}"${on?' aria-current="page"':''} data-action="${act}">${label}</button>`}).join('')}</nav>`}
 function areaTabs(items,active){return `<div class="area-tabs nav-tabs" role="tablist">${items.map(([page,label])=>`<button role="tab" aria-selected="${page===active}" class="${page===active?'active':''}" data-action="${page}">${label}</button>`).join('')}</div>`}
 const CLEAN_TABS=[['g-lists','Listas'],['g-rooms','Cômodos']],RECORD_TABS=[];
@@ -726,6 +726,45 @@ function prevCount(c){const order=x=>x.date+(x.shift==='NOITE'?'2':'1'),me=order
 function varPill(v,label){if(v==null)return '';if(!v)return `<i class="var zero">${label||'='}</i>`;return `<i class="var ${v<0?'down':'up'}">${label||(v<0?'▼ '+Math.abs(v):'▲ '+v)}</i>`}
 // Visibilidade da conferência física, independente do pedido do estoque.
 function latestCount(){const order=x=>x.date+(x.shift==='NOITE'?'2':'1');return Object.values(counts).sort((a,b)=>order(b).localeCompare(order(a)))[0]||null}
+function barBalanceGroups(count){
+ const quantities=itemsObj(count.items);
+ return groupedItems().map(group=>({...group,items:group.items.map(name=>{
+  const value=quantities[name];
+  const qty=(typeof value==='number'||typeof value==='string')&&validQty(value)?Number(value):null;
+  return {name,qty,status:qty===null?'missing':qty===0?'zero':'available'};
+ })}));
+}
+function barBalanceResults(groups,filter,query){
+ const q=norm(query).trim();
+ const visible=groups.map(group=>({...group,items:group.items.filter(it=>(filter==='all'||it.status===filter)&&(!q||norm(it.name).includes(q)))})).filter(group=>group.items.length);
+ const total=visible.reduce((n,group)=>n+group.items.length,0);
+ const row=it=>`<li class="bar-balance-item ${it.status}"><strong>${esc(it.name)}</strong><span>${it.qty===null?'Não conferido':`<b>${it.qty.toLocaleString('pt-BR')}</b><span class="sr-only"> ${it.qty===1?'unidade':'unidades'}</span>${it.status==='zero'?'<small>Zerado</small>':''}`}</span></li>`;
+ return `<p class="micro bar-balance-result" role="status">${plural(total,'item exibido','itens exibidos')}</p>
+ ${total?`<div class="bar-balance-grid">${visible.map(group=>`<section class="bar-balance-group"><h2>${icon(group.ic)}${esc(group.g)}<small>${group.items.length}</small></h2><ul>${group.items.map(row).join('')}</ul></section>`).join('')}</div>`:`<div class="empty">${icon('search')}Nenhum item encontrado com este filtro.</div>`}`;
+}
+function gBarBalance(){
+ const title=sectorTabs()+pageHead('Salão','Freezer e armários','Consulte o saldo contado pelo Salão.');
+ if(countsError)return title+`<div class="notice warn" role="status">${icon('info')}<div><strong>Conferência indisponível</strong><br>${esc(countsError)}</div></div>`;
+ const count=latestCount();
+ if(!count)return title+`<div class="empty">${icon('cloche')}Nenhuma conferência enviada ainda.</div>`;
+ const groups=barBalanceGroups(count),items=groups.flatMap(group=>group.items);
+ const options=[['all','Todos',items.length],['available','Com saldo',0],['zero','Zerados',0],['missing','Não conferidos',0]];
+ for(const it of items)options.find(([key])=>key===it.status)[2]++;
+ const filter=options.some(([key])=>key===view.barBalanceFilter)?view.barBalanceFilter:'all';
+ const filters=options.filter(([key,,n])=>key!=='missing'||n||filter==='missing');
+ const query=view.barBalanceQuery||'',day=count.date===today()?'Hoje':dateBR(count.date),who=teamNames(count),time=countTime(count);
+ return title+`<div class="bar-balance-source">
+  <span class="bar-balance-source-icon">${icon('clipboard')}</span>
+  <div><strong>Última conferência</strong><span>${esc([day,shiftLabel(count.shift),time,who].filter(Boolean).join(' · '))}</span>${count.date<today()?'<small>Sem conferência enviada hoje</small>':''}</div>
+  <button class="text-btn" data-action="g-counts" data-v="${esc(count.date)}" data-shift="${esc(count.shift)}">Ver registro ${icon('chevron')}</button>
+ </div>
+ ${!items.length?`<div class="empty">${icon('box')}Nenhum item no catálogo do Bar.</div>`:`
+  <div class="bar-balance-tools">
+   <label class="search bar-balance-search">${icon('search')}<input id="bar-balance-query" type="search" value="${esc(query)}" placeholder="Buscar item" aria-label="Buscar item no freezer e nos armários"></label>
+   <div class="bar-balance-filters" role="group" aria-label="Filtrar por quantidade">${filters.map(([key,label,n])=>`<button class="${filter===key?'on':''}" data-action="bar-balance-filter" data-v="${key}" aria-pressed="${filter===key}">${label} <b>${n}</b></button>`).join('')}</div>
+  </div>
+  <div id="bar-balance-results">${barBalanceResults(groups,filter,query)}</div>`}`;
+}
 function zeroItems(){const c=latestCount();if(!c||c.date<addDays(today(),-3))return {c:null,items:[]};return {c,items:countItems().filter(n=>qtyOf(c,n)===0)}}
 const zeroText=z=>[`*Itens zerados no freezer e nos armários — ${shiftLabel(z.c.shift)} de ${z.c.date===today()?'hoje':shortDate(z.c.date)}*`,'',...z.items.map(n=>`• ${n}`)].join('\n');
 function zeroCard(){const z=zeroItems();if(!z.items.length)return '';return `<div class="charge-card zero-card"><div class="charge-head"><strong>${icon('info')}Zerados no freezer e nos armários <small>${z.items.length}</small></strong><button class="button compact outline" data-action="c-zero-copy">${icon('download')}Copiar lista</button></div><p class="charge-label">Contagem ${shiftLabel(z.c.shift).toLowerCase()==='dia'?'do dia':'da noite'} de ${z.c.date===today()?'hoje':shortDate(z.c.date)} · ${esc(z.c.waiter_name)}</p><p>${z.items.map(n=>`<b>${esc(n)}</b>`).join(' · ')}</p></div>`}
@@ -752,8 +791,8 @@ function exportCounts(){const month=view.cMonth||today().slice(0,7),filt=view.cS
  const csv=[['Data','Turno','Garçom','Hora',...names,'Observação'].map(cell).join(';'),...rows.map(c=>[br(c.date),shiftLabel(c.shift).toUpperCase(),c.waiter_name,countTime(c),...names.map(n=>c.items.find(x=>x.name===n)?.qty??''),c.notes||''].map(cell).join(';'))].join('\r\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'}));a.download=`contagem-estoque-${month}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Planilha do mês exportada.')}
 /* ---------- Computador: menu lateral por área e barra do topo ---------- */
-const PAGE_META={'g-home':['Visão geral','Controle'],'g-lists':['Limpeza','Listas'],'g-list':['Limpeza','Lista'],'g-add':['Limpeza','Adicionar tarefas'],'g-pick':['Limpeza','Liberar ASG'],'g-rooms':['Limpeza','Cômodos'],'g-room':['Limpeza','Cômodo'],'g-records':['Limpeza','Registros'],'g-salon':['Salão','Itens do Bar'],'g-counts':['Salão','Conferências do Bar'],'g-asgs':['Pessoas','Usuários'],'g-asg':['Pessoas','ASG'],'g-pick-lists':['Pessoas','Listas da ASG'],profile:['Conta','Perfil'],home:['Limpeza','Meu dia'],choose:['Limpeza','Escolher lista'],local:['Limpeza','Cômodo'],detail:['Limpeza','Tarefa'],history:['Limpeza','Histórico'],overdue:['Limpeza','Atrasadas'],review:['Limpeza','Finalizar o dia'],success:['Limpeza','Dia finalizado'],'w-home':['Salão','Conferência do Bar']};
-function sideGroups(){if(isManager())return [['',[['g-home','chart','Controle',['g-home']]]],['Limpeza',[['g-lists','clipboard','Listas',['g-lists','g-list','g-add','g-pick']],['g-rooms','door','Cômodos',['g-rooms','g-room']],['g-records','history','Registros',['g-records']]]],['Salão',[['g-counts','checklist','Conferências do Bar',['g-counts'],pendingFixes().length],['g-salon','cloche','Itens do Bar',['g-salon']]]],officeSideGroups(),['Pessoas',[['g-asgs','users','Usuários',['g-asgs','g-asg','g-pick-lists'],pendingPeople().length]]]];
+const PAGE_META={'g-home':['Visão geral','Controle'],'g-lists':['Limpeza','Listas'],'g-list':['Limpeza','Lista'],'g-add':['Limpeza','Adicionar tarefas'],'g-pick':['Limpeza','Liberar ASG'],'g-rooms':['Limpeza','Cômodos'],'g-room':['Limpeza','Cômodo'],'g-records':['Limpeza','Registros'],'g-bar-saldo':['Salão','Freezer e armários'],'g-salon':['Salão','Itens do Bar'],'g-counts':['Salão','Conferências do Bar'],'g-asgs':['Pessoas','Usuários'],'g-asg':['Pessoas','ASG'],'g-pick-lists':['Pessoas','Listas da ASG'],profile:['Conta','Perfil'],home:['Limpeza','Meu dia'],choose:['Limpeza','Escolher lista'],local:['Limpeza','Cômodo'],detail:['Limpeza','Tarefa'],history:['Limpeza','Histórico'],overdue:['Limpeza','Atrasadas'],review:['Limpeza','Finalizar o dia'],success:['Limpeza','Dia finalizado'],'w-home':['Salão','Conferência do Bar']};
+function sideGroups(){if(isManager())return [['',[['g-home','chart','Controle',['g-home']]]],['Limpeza',[['g-lists','clipboard','Listas',['g-lists','g-list','g-add','g-pick']],['g-rooms','door','Cômodos',['g-rooms','g-room']],['g-records','history','Registros',['g-records']]]],['Salão',[['g-bar-saldo','box','Freezer e armários',['g-bar-saldo']],['g-counts','checklist','Conferências do Bar',['g-counts'],pendingFixes().length],['g-salon','cloche','Itens do Bar',['g-salon']]]],officeSideGroups(),['Pessoas',[['g-asgs','users','Usuários',['g-asgs','g-asg','g-pick-lists'],pendingPeople().length]]]];
  if(isOffice())return officeSideGroups();
  if(isWaiter())return [['',[['w-home','checklist','Contagem',['w-home']]]]];
  return [['',[['home','list','Meu dia',['home','choose','local','detail','review','success','overdue']],['history','history','Histórico',['history']]]]]}
@@ -814,7 +853,7 @@ function render(){const app=document.getElementById('app');if(['loading','offlin
  if(w&&!view.page.startsWith('w-')&&view.page!=='profile')view.page='w-home';
  if(o&&!op[view.page]&&view.page!=='profile')view.page=startPage();
  if(!m&&!w&&!o&&!autoPick(me())&&!closed()&&!['profile','choose','history'].includes(view.page))view.page='choose';
- const pages=m?{'g-home':gHome,'g-rooms':gRooms,'g-room':gRoom,'g-lists':gLists,'g-list':gList,'g-add':gAdd,'g-pick':gPick,'g-pick-lists':gPickLists,'g-asgs':gAsgs,'g-asg':gAsg,'g-records':gRecords,'g-counts':gCounts,'g-salon':gSalon,...op,profile}:w?{'w-home':wHome,profile}:o?{...op,profile}:{home,choose,local:localPage,detail,overdue:overduePage,review,success,history,profile};
+ const pages=m?{'g-home':gHome,'g-rooms':gRooms,'g-room':gRoom,'g-lists':gLists,'g-list':gList,'g-add':gAdd,'g-pick':gPick,'g-pick-lists':gPickLists,'g-asgs':gAsgs,'g-asg':gAsg,'g-records':gRecords,'g-counts':gCounts,'g-bar-saldo':gBarBalance,'g-salon':gSalon,...op,profile}:w?{'w-home':wHome,profile}:o?{...op,profile}:{home,choose,local:localPage,detail,overdue:overduePage,review,success,history,profile};
  app.innerHTML=header()+topBar()+`<main class="main${animate?' enter':''}" id="main-content">${(pages[view.page]||pages[startPage()])()}</main>`+nav()+sideNav()+(w&&view.page==='w-home'?waiterMark(me()):'');animate=false;renderSyncNotice();hydratePhotos();const tab=document.querySelector?.('.area-nav .active');if(tab){const bar=tab.parentElement;bar.scrollLeft=Math.max(0,tab.offsetLeft-bar.clientWidth/2+tab.offsetWidth/2)}}
 function toast(text){const root=document.getElementById('toast-root');root.innerHTML=`<div class="toast">${esc(text)}</div>`;clearTimeout(toast.timer);toast.timer=setTimeout(()=>root.innerHTML='',3500)}
 let previousFocus=null;
@@ -909,7 +948,12 @@ document.addEventListener('click',async e=>{if(saving)return;const b=e.target.cl
  else if(a==='w-home')navigate('w-home');else if(a==='tour-go')showTour(Number(b.dataset.i));else if(a==='tour-end')endTour();else if(a==='tour-start')showTour(0);else if(a==='w-shift'){const go=()=>{view.shift=b.dataset.shift;view.editing=null;render();window.scrollTo({top:0,behavior:'instant'})},d0=today();if(b.dataset.shift==='NOITE'&&(isWaiter()||isOffice())&&!countOf(d0,'DIA')&&!countOf(d0,'NOITE')&&!progressOf(d0,'NOITE')&&view.shift!=='NOITE'){confirmDialog('A contagem do dia ainda não foi feita','Você vai fazer a contagem da NOITE mesmo? Se for a contagem do turno do dia, volte e escolha Dia.','Sim, é a da noite',async()=>{view.nightOk=d0;closeModal();go()});return}go()}else if(a==='w-edit'){view.editing=view.shift||defaultShift();render()}else if(a==='c-shift'){view.cShift=b.dataset.shift;render()}else if(a==='w-take')takeCount(b.dataset.shift);else if(a==='fix-ok')reviewFix(b.dataset.key,true);else if(a==='fix-no')confirmDialog('Recusar a correção?','Os números enviados continuam valendo. O garçom vê que a correção foi recusada.','Recusar correção',()=>reviewFix(b.dataset.key,false));else if(a==='g-fixes'){const f=pendingFixes()[0];navigate('g-counts',f?{cDay:f.date,cMonth:f.date.slice(0,7),cShift:'all'}:{})}else if(a==='w-next-empty')focusFirstEmpty();
  else if(a==='count-step'){const el=b.parentElement.querySelector('input[data-item]'),v=validQty(el.value)?Number(el.value):0;el.value=String(Math.max(0,v+Number(b.dataset.step)));el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');onCountInput(el.form)}
  else if(a==='count-jump'){document.getElementById('cg-'+b.dataset.group)?.scrollIntoView({behavior:scrollMotion(),block:'start'})}
- else if(a==='g-counts'){const d=b.dataset.v;navigate('g-counts',d?{cDay:d,cMonth:d.slice(0,7),cShift:'all'}:{})}else if(a==='c-zero-copy'){const z=zeroItems();if(z.items.length){const t=zeroText(z);try{await navigator.clipboard.writeText(t);toast('Lista de itens do Bar copiada.')}catch(x){toast('Não foi possível copiar neste aparelho.')}}}else if(a==='c-move'){const [y,m]=(view.cMonth||today().slice(0,7)).split('-').map(Number);view.cMonth=iso(new Date(y,m-1+Number(b.dataset.step),1)).slice(0,7);render()}else if(a==='c-day'){view.cDay=b.dataset.date;view.cMonth=b.dataset.date.slice(0,7);render();document.getElementById('count-day')?.scrollIntoView({behavior:scrollMotion(),block:'start'})}else if(a==='c-export')exportCounts();else if(a==='g-salon')navigate('g-salon');else if(a==='nav-setores')navigate(view.sector==='garcom'?'g-salon':view.sector==='adm'?'o-hub':'g-lists',{query:'',from:null});else if(a==='nav-registros'){if(view.sector==='garcom')navigate('g-counts');else if(view.sector==='adm')navigate('o-hub');else navigate('g-records',{date:today(),status:'all'})}
+ else if(a==='g-bar-saldo'&&isManager())navigate('g-bar-saldo',{barBalanceFilter:'all',barBalanceQuery:''});
+ else if(a==='bar-balance-filter'&&isManager()){
+  view.barBalanceFilter=b.dataset.v;render();
+  document.querySelector(`[data-action="bar-balance-filter"][aria-pressed="true"]`)?.focus({preventScroll:true});
+ }
+ else if(a==='g-counts'){const d=b.dataset.v;navigate('g-counts',d?{cDay:d,cMonth:d.slice(0,7),cShift:b.dataset.shift==='DIA'||b.dataset.shift==='NOITE'?b.dataset.shift:'all'}:{})}else if(a==='c-zero-copy'){const z=zeroItems();if(z.items.length){const t=zeroText(z);try{await navigator.clipboard.writeText(t);toast('Lista de itens do Bar copiada.')}catch(x){toast('Não foi possível copiar neste aparelho.')}}}else if(a==='c-move'){const [y,m]=(view.cMonth||today().slice(0,7)).split('-').map(Number);view.cMonth=iso(new Date(y,m-1+Number(b.dataset.step),1)).slice(0,7);render()}else if(a==='c-day'){view.cDay=b.dataset.date;view.cMonth=b.dataset.date.slice(0,7);render();document.getElementById('count-day')?.scrollIntoView({behavior:scrollMotion(),block:'start'})}else if(a==='c-export')exportCounts();else if(a==='g-salon')navigate('g-salon');else if(a==='nav-setores')navigate(view.sector==='garcom'?'g-bar-saldo':view.sector==='adm'?'o-hub':'g-lists',{query:'',from:null});else if(a==='nav-registros'){if(view.sector==='garcom')navigate('g-counts');else if(view.sector==='adm')navigate('o-hub');else navigate('g-records',{date:today(),status:'all'})}
  else if(a==='ci-new')countItemDialog(null);else if(a==='ci-edit')countItemDialog(Number(b.dataset.i));else if(a==='ci-del'){const i=Number(b.dataset.i),n=countItems()[i];if(!n)return;confirmDialog(`Remover ${n}?`,'O item deixa de aparecer na contagem dos garçons. As contagens já enviadas continuam com ele.','Remover item',()=>{const g={...(db.countGroups||{})};delete g[n];return saveCountItems(countItems().filter((x,k)=>k!==i),'Item removido.',g)})}
  else if(a==='ci-move'){const i=Number(b.dataset.i),step=Number(b.dataset.step),list=[...countItems()],g=groupOf(list[i]);let j=i+step;while(j>=0&&j<list.length&&groupOf(list[j])!==g)j+=step;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];await saveCountItems(list)}
  else if(a==='c-changed'){view.cChanged=!view.cChanged;render()}
@@ -978,6 +1022,12 @@ document.addEventListener('submit',async e=>{if(saving){e.preventDefault();retur
   catch(x){btn.disabled=false;err('Não foi possível salvar: '+x.message)}})()}
  if(id==='password-form'){const u=me(),next=String(f.get('next')),btn=e.target.querySelector('button[type=submit]');if(pwProblem(next)){err(pwProblem(next));return}btn.disabled=true;(async()=>{const check=await sb.auth.signInWithPassword({email:u.email,password:String(f.get('current'))});if(check.error){btn.disabled=false;err('A senha atual não confere.');return}const {error}=await sb.auth.updateUser({password:next});if(error){btn.disabled=false;err('Não foi possível trocar: '+error.message);return}closeModal();toast('Senha alterada.')})()}
 });
+document.addEventListener('input',e=>{
+ if(e.target.id!=='bar-balance-query')return;
+ view.barBalanceQuery=e.target.value;
+ const count=latestCount(),results=document.getElementById('bar-balance-results');
+ if(count&&results)results.innerHTML=barBalanceResults(barBalanceGroups(count),view.barBalanceFilter||'all',view.barBalanceQuery);
+});
 document.addEventListener('change',async e=>{if(e.target.id==='count-shift'){view.cShift=e.target.value;render();return}if(saving)return;const id=e.target.id,box=e.target.closest('.repeat-box');
  if(box){const x=readRepeat(box);if(e.target.classList.contains('repeat-type')){if(x.repeat.type==='weekly')x.repeat.weekdays=[parseDate(x.start).getDay()];if(x.repeat.type==='monthly')x.repeat.day=parseDate(x.start).getDate();box.innerHTML=repeatBox(x.repeat,x.start,x.end,box.dataset.dates==='1')}else box.querySelector('.repeat-preview').innerHTML=repeatPreview(x,box.dataset.dates==='1');return}
  if(e.target.name==='mode'){const c=e.target.value==='custom';document.getElementById('custom-wrap').hidden=!c;document.getElementById('suggested-wrap').hidden=c}
@@ -1012,7 +1062,7 @@ document.addEventListener('keydown',e=>{
 </script>
 <script src="reliability.js?v=54bc882990"></script>
 <script src="admin.js?v=11ceebc6d1"></script>
-<script src="estoque.js?v=374678ba3e"></script>
+<script src="estoque.js?v=40a177fc60"></script>
 <script src="avisos.js?v=5fb034e788"></script>
 <script>document.title=operationName;render();boot();if('serviceWorker' in navigator&&location.protocol==='https:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body></html>

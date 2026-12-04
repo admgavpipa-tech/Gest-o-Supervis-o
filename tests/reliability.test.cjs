@@ -377,6 +377,29 @@ test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{
  const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-counts'));
  const group=[...html.matchAll(/\[([^\]]*)\]\.includes\(a\)\)navigate\(a/g)].flatMap(m=>m[1].split(',').map(x=>x.trim().replace(/'/g,'')));
  for(const k of keys)assert.ok(html.includes(`a==='${k}'`)||group.includes(k),`botão ${k} sem ação de abrir`)});
+test('consulta do Bar usa só a última conferência enviada e distingue zerado de não conferido',()=>{
+ const f=fixture();f.run(`db.users[0].role='gestor';view.page='g-bar-saldo';db.countItems=['ÁGUA','COPO','CAFÉ'];var d=addDays(today(),-1),ts=d+'T18:00:00Z';
+  counts={
+   [d+':DIA']:{date:d,shift:'DIA',waiter_name:'Bruno',created_at:ts,items:[{name:'ÁGUA',qty:99},{name:'CAFÉ',qty:4}]},
+   [d+':NOITE']:{date:d,shift:'NOITE',waiter_name:'Camila',created_at:ts,items:[{name:'ÁGUA',qty:5},{name:'COPO',qty:'0'}],correction:{items:[{name:'ÁGUA',qty:80}]}}
+  };
+  stItems=[{stock:'bar',name:'ÁGUA',qty:12345}];liveCounts={[today()+':DIA']:{items:[{name:'ÁGUA',qty:300}]}};
+ `);
+ const h=f.run('gBarBalance()');
+ assert.match(h,/Freezer e armários/);
+ assert.match(h,/Sem conferência enviada hoje/);
+ assert.match(h,/data-shift="NOITE"/);
+ assert.match(h,/class="bar-balance-item available"><strong>ÁGUA<\/strong><span><b>5<\/b>/);
+ assert.match(h,/class="bar-balance-item zero"><strong>COPO<\/strong><span><b>0<\/b>/);
+ assert.match(h,/class="bar-balance-item missing"><strong>CAFÉ<\/strong><span>Não conferido/);
+ assert.doesNotMatch(h,/<b>(99|80|300|12345)<\/b>/);
+ f.run("view.barBalanceQuery='agua'");assert.doesNotMatch(f.run('gBarBalance()'),/<strong>(CAFÉ|COPO)<\/strong>/);
+ f.run("view.barBalanceFilter='zero'");assert.match(f.run('gBarBalance()'),/Nenhum item encontrado/);
+ f.run("view.barBalanceQuery='';countsError='offline'");assert.match(f.run('gBarBalance()'),/Conferência indisponível/);
+ f.run("countsError='';counts={}");
+ assert.match(f.run('gBarBalance()'),/Nenhuma conferência enviada ainda/);
+ assert.match(f.run('nav()'),/aria-current="page" data-action="g-bar-saldo"/);
+});
 test('contagem: a gestão corrige item a item; o item ajustado fica marcado',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today();counts={};counts[t+':DIA']={key:t+':DIA',date:t,shift:'DIA',waiter_name:'Bruno',items:[{name:'AGUA',qty:10},{name:'COCA',qty:5}],history:[{status:'gestao',item:'AGUA',from:10,to:12,by:'Carlos',at:t+'T12:00:00Z'}]};view.cDay=t;globalThis.__m='';openModal=x=>{__m=x}`);
  const h=f.run('gCounts()');assert.match(h,/data-action="adm-count-item"[^>]*data-item="AGUA"/);assert.match(h,/class="qty-btn edited"[^>]*data-item="AGUA"/);assert.match(h,/1 item ajustado pela gestão/);
  f.run(`countQtyDialog(today()+':DIA','AGUA')`);assert.match(f.run('__m'),/Corrigir item[\s\S]*name="qty"[\s\S]*Ajustes deste item[\s\S]*10 → <b>12<\/b>/)});

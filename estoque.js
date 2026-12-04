@@ -419,8 +419,6 @@ SECTOR_OF['o-bar']='garcom';
 AREA_TABS.garcom.push(['o-bar','Configurações',['o-bar']]);
 Object.assign(PAGE_META,{'o-bar':['Salão','Configurações do Bar']});
 {const s0=sideGroups;sideGroups=function(){const g=s0();if(!isManager())return g;const s=g.find(x=>x[0]==='Salão');if(s)s[1].push(['o-bar','settings','Configurações do Bar',['o-bar']]);return g}}
-// Celular da gestão: o botão Salão fica aceso também nas configurações.
-{const n0=nav;nav=function(...x){const h=n0.apply(this,x);if(!isManager()||view.page!=='o-bar')return h;return h.replace(/<button class="active"( aria-current="page")? data-action="o-hub">/,'<button class="" data-action="o-hub">').replace(/<button class="[^"]*"( aria-current="page")? data-action="g-counts">/,'<button class="active" aria-current="page" data-action="g-counts">')}}
 {const r0=render;render=function(...x){applyBarShifts();return r0.apply(this,x)}}
 
 OFFICE_PAGES['o-stock-out']=oStockOut;
