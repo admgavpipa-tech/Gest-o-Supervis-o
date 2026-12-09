@@ -7,7 +7,7 @@ function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new M
  const document={head:element(),body:element(),addEventListener(){},createElement:element,getElementById:()=>element(),querySelector:()=>null,querySelectorAll:()=>[]};
  const c=vm.createContext({window:{supabase:{createClient:()=>sb},GAV_OPERATION:{supabaseUrl:'https://example.test',supabaseKey:'public-test',useGavCatalog}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
  vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);vm.runInContext(avisosJs,c);
- vm.runInContext(`render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
+ vm.runInContext(`view.shiftOk=today();render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
 }
 test('nomes dos perfis são exibidos com capitalização uniforme',async()=>{
@@ -647,9 +647,28 @@ test('auditoria do Bar não trata passagem sem saída anterior como reposição 
  assert.equal(f.run("slotFlow(countOf(d,'DIA:E'),'ÁGUA').v"),15,'usa a saída do turno que operou naquele dia, mesmo após mudar a escala');
 });
 test('garçom: entrada e saída do turno, a entrada vem primeiro e orienta a saída depois de enviada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);
- let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/conte ao chegar/);
+ let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/Primeiro reponha, depois conte/);
  f.run(`counts[today()+':DIA:E']={key:today()+':DIA:E',date:today(),shift:'DIA',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[{id:authId,name:'B'}],items:countItems().map(name=>({name,qty:2})),created_at:new Date().toISOString()};view.phase=null`);
  html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="saida"/);assert.match(html,/Faltam 29 itens/);
  f.run(`view.phase='entrada'`);html=f.run('wHome()');assert.match(html,/Contagem de entrada do dia enviada/);assert.match(html,/Ir para a saída/);
  f.run(`counts[today()+':NOITE']={key:today()+':NOITE',date:today(),shift:'NOITE',phase:'saida',waiter_id:'x',waiter_name:'Pedro',items:[],created_at:new Date().toISOString()};view.shift='NOITE';view.phase='entrada'`);
  assert.match(f.run('wHome()'),/A entrada da noite ficou sem contagem/)});
+
+test('garçom escolhe o turno numa tela própria e confirma antes de contar',()=>{
+ const f=fixture();f.run(`db.users[0].role='garcom';view.shiftOk=null;view.shiftPick=null;spHour=()=>9;var cd=[];confirmDialog=(t,b,l,cb)=>{cd.push([t,b,l]);globalThis.cdOk=cb}`);
+ let html=f.run('wHome()');
+ assert.match(html,/Qual é o seu turno\?/);assert.doesNotMatch(html,/count-form/);
+ assert.match(html,/data-action="w-pick-ok" disabled/);assert.match(html,/Turno do dia[\s\S]*Pelo horário de agora/);
+ // escolher não basta: precisa confirmar
+ f.run(`view.shiftPick='DIA'`);html=f.run('wHome()');assert.match(html,/Confirmar: turno do dia/);assert.doesNotMatch(html,/count-form/);
+ // confirmar o turno do horário entra direto na contagem, com o turno à vista e o botão de trocar
+ f.run(`view.shiftOk=today();view.shift=view.shiftPick;view.shiftPick=null`);html=f.run('wHome()');
+ assert.match(html,/Você está contando o[\s\S]*Turno do dia/);assert.match(html,/data-action="w-change-shift"/);assert.match(html,/count-form/);
+ // na entrada, o aviso de repor antes de contar
+ assert.match(html,/Primeiro reponha, depois conte/);
+ // turno diferente do horário pede confirmação extra
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+ assert.match(src,/if\(k!==sug\)\{confirmDialog\(`Agora são/);
+ // depois do dia virar, pede o turno de novo
+ f.run(`view.shiftOk='2000-01-01'`);assert.match(f.run('wHome()'),/Qual é o seu turno\?/);
+});

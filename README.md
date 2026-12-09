@@ -45,7 +45,7 @@ A gestão acompanha o andamento, as justificativas e as fotos. As fotos são apa
 
 ### Salão e Bar
 
-Os garçons contam a geladeira (freezer) e os armários do Bar **na entrada e na saída de cada turno**, no lugar da comanda com baixa item por item. Cada item recebe um número, inclusive zero, e a equipe pode continuar uma contagem iniciada por outra pessoa. A entrada só pode ser feita antes da saída do mesmo turno. Depois da saída, o turno reabastece para o próximo.
+Os garçons contam a geladeira (freezer) e os armários do Bar **na entrada e na saída de cada turno**, no lugar da comanda com baixa item por item. Cada item recebe um número, inclusive zero, e a equipe pode continuar uma contagem iniciada por outra pessoa. A entrada só pode ser feita antes da saída do mesmo turno. Ao abrir a conferência, o garçom escolhe o turno numa tela própria e confirma; se o turno não bate com o horário, o app pergunta de novo. A reposição acontece no começo do turno: o administrativo acompanha até o estoque e dá a baixa, o garçom repõe a geladeira e os armários e só então conta a entrada (o app avisa isso na tela da entrada e na hora de enviar).
 
 Em **Salão → Conferências do Bar**, a gestão vê as quatro contagens do dia (dia entrada, dia saída, noite entrada, noite saída): **usou** = entrada − saída do turno; **repôs** = entrada − saída anterior. O que diminuiu na passagem de turno ou aumentou durante o turno aparece em "Diferenças a conferir". A gestão corrige números pelo calendário.
 

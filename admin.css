@@ -1127,3 +1127,28 @@ select[data-gsel-open]{outline:2px solid var(--bronze);outline-offset:2px}
 @media(max-width:760px){
  .main:has(.waiter-count){padding-top:15px}
 }
+
+/* Garçom: escolha do turno em tela própria e aviso de repor antes da entrada */
+.shift-pick .bar-workhead h1{font-size:30px}
+.pick-lead{color:var(--muted);font-size:15px;line-height:1.45;margin:4px 2px 16px;max-width:560px}
+.pick-cards{display:grid;gap:12px;margin-bottom:18px;max-width:560px}
+.pick-card{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:18px;padding:18px 16px;color:var(--ink);min-height:92px;transition:border-color .2s,background .2s,box-shadow .2s,transform .15s}
+.pick-card:active{transform:scale(.98)}
+.pick-card .shift-ic{grid-row:auto;flex:none;width:52px;height:52px}
+.pick-card strong{display:block;font-family:'Fraunces',Georgia,serif;font-weight:400;font-size:24px;line-height:1.1}
+.pick-card small{display:block;font-size:13px;color:var(--muted);margin-top:4px}
+.pick-card em{display:inline-block;margin-top:6px;font-style:normal;font-size:12px;font-weight:700;color:#8a5a12;background:#fff2d1;border-radius:99px;padding:3px 9px}
+.pick-card.sel{border-color:var(--navy);background:#f4f7fc;box-shadow:0 0 0 3px #0b306b1a}
+.pick-radio{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;color:#fff}
+.pick-card.sel .pick-radio{background:var(--navy);border-color:var(--navy)}
+.pick-radio svg{width:16px;height:16px}
+.pick-ok{width:100%;max-width:560px}
+.pick-ok:disabled{opacity:.45}
+.shift-now{display:flex;align-items:center;gap:10px;background:#f4f7fc;border:1px solid #cfd9ea;border-radius:14px;padding:8px 10px;margin:0 0 10px}
+.shift-now .shift-ic{grid-row:auto;flex:none;width:36px;height:36px}.shift-now .shift-ic svg{width:20px;height:20px}
+.shift-now small{display:block;font-size:11px;color:var(--muted)}
+.shift-now strong{display:block;font-size:16px;line-height:1.15}
+.shift-now .button{width:auto;flex:none;margin:0}
+.restock-first{display:flex;gap:12px;align-items:flex-start;background:#fff6dd;border:1px solid #efd58c;border-left:5px solid #c9971f;color:#4a3608;border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:14px;line-height:1.4}
+.restock-first svg{flex:none;width:24px;height:24px;color:#a5700f;margin-top:1px}
+.restock-first strong{display:block;font-size:15px;margin-bottom:2px;color:#3a2a05}
