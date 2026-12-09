@@ -690,3 +690,5 @@ test('política de segurança da página cobre todos os scripts embutidos e bloq
  for(const f of ['index.html','admin.js','estoque.js','avisos.js','reliability.js'])
   assert.doesNotMatch(fs.readFileSync(path.join(root,f),'utf8'),/<[a-z][^>]*\son(click|load|error|input|change|submit)=/i,f);
 });
+test('foto é convertida sem fetch de data: (a política de segurança bloqueia e a foto não salvava)',()=>{const src=require('fs').readFileSync(require('path').join(__dirname,'..','reliability.js'),'utf8');
+ assert.doesNotMatch(src,/fetch\(dataUrl/);assert.match(src,/function dataUrlBlob\(u\)/);assert.match(src,/const blob=dataUrlBlob\(dataUrl\)/)});
