@@ -91,7 +91,7 @@ test('banco: área administrativa',async t=>{
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists(select 1 from unnest(coalesce(proconfig,'{}'::text[])) c where c like 'search_path=%')`),[],'função sem search_path');
   assert.deepEqual(await q(`select proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and prorettype='trigger'::regtype and has_function_privilege('authenticated',p.oid,'execute')`),[],'função de gatilho chamável')});
  await t.test('senha definida pela gestão também precisa ser forte',async()=>{await actor(ids.gestor);
-  for(const w of ['abc123','abcdefgh','12345678'])await assert.rejects(()=>db.query('select admin_set_login($1,null,$2)',[ids.analista,w]),/8 caracteres, com letras e números/,w)});
+  for(const w of ['abc123','abcdefgh','12345678','senha2026'])await assert.rejects(()=>db.query('select admin_set_login($1,null,$2)',[ids.analista,w]),/10 caracteres, com letras e números/,w)});
  await t.test('contagem: só a gestão corrige um item, e fica no histórico',async()=>{await owner();
   await db.query(`insert into counts(key,date,shift,waiter_id,waiter_name,items) values('2026-11-30:DIA','2026-11-30','DIA',$1,'G','[{"name":"AGUA","qty":10},{"name":"COCA","qty":5}]')`,[ids.garcom]);
   await actor(ids.garcom);await assert.rejects(()=>db.query(`select gav_count_set_item('2026-11-30:DIA','AGUA',99,null)`),/Somente a gestão/);

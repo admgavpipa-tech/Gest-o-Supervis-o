@@ -263,13 +263,13 @@ drop policy if exists "caixas: envio" on storage.objects;
 create policy "caixas: envio" on storage.objects for insert to authenticated with check (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
 drop policy if exists "caixas: exclusão" on storage.objects;
 create policy "caixas: exclusão" on storage.objects for delete to authenticated using (bucket_id = 'caixas' and public.gav_adm_can('pagamento', true));
--- Senha definida pela gestão segue a mesma regra do login: pelo menos 8 caracteres, com letras e números.
+-- Senha definida pela gestão segue a mesma regra do login: pelo menos 10 caracteres, com letras e números.
 create or replace function public.admin_set_login(target uuid, new_email text default null, new_password text default null)
 returns void language plpgsql security definer set search_path = public, auth, extensions as $$
 begin
   if not public.is_manager() then raise exception 'Somente a gestão pode alterar acessos.'; end if;
-  if new_password is not null and new_password <> '' and (length(new_password) < 8 or new_password !~ '[A-Za-z]' or new_password !~ '[0-9]') then
-    raise exception 'A senha precisa ter pelo menos 8 caracteres, com letras e números.' using errcode = '22023';
+  if new_password is not null and new_password <> '' and (length(new_password) < 10 or new_password !~ '[A-Za-z]' or new_password !~ '[0-9]') then
+    raise exception 'A senha precisa ter pelo menos 10 caracteres, com letras e números.' using errcode = '22023';
   end if;
   if new_email is not null and new_email <> '' then
     update auth.users set email = lower(new_email), updated_at = now() where id = target;

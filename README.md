@@ -90,7 +90,7 @@ Os dados ficam no **Supabase**, e o próprio banco decide quem pode ver o quê. 
   - no administrativo, cada pessoa vê só as áreas liberadas para ela.
 - **Notificações:** a mensagem vai cifrada para cada aparelho; a fila e os aparelhos cadastrados não são lidos por ninguém do app, e cada um só cadastra ou remove o próprio aparelho.
 - **Arquivos privados:** fotos, PDFs, notas e recibos ficam em área privada e abrem por um link que expira em poucos minutos.
-- **Senhas:** pelo menos 8 caracteres, com letras e números, inclusive quando a gestão define a senha de alguém. Cadastro feito pelo site só entra depois que a gestão aprova.
+- **Senhas:** pelo menos 10 caracteres, com letras e números, inclusive quando a gestão define a senha de alguém. Cadastro feito pelo site só entra depois que a gestão aprova.
 - **Texto digitado é só texto:** nunca vira código na tela, e planilhas exportadas não carregam fórmulas escondidas.
 - **Repositório público:** não tem e-mail, senha nem chave secreta. A chave que aparece no site é a "publishable", feita para ficar à vista; sozinha, ela não abre nada.
 - **Testes automáticos** conferem tudo isso a cada mudança.

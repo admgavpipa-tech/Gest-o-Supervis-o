@@ -399,9 +399,9 @@ test('atrasada de tarefa com várias pessoas aparece uma vez só na visão da ge
  f.run(`view.taskPerson='f'`);const h=f.run('oTasksManager()'),late=h.split('<p class="crono-sub">Atrasadas</p>')[1].split('crono-sub')[0];
  const rows=late.split('class="adm-task').slice(1);assert.equal(rows.length,2,'duas tarefas, uma linha cada');assert.equal(rows.filter(r=>/<strong>Nota Lava-Jato/.test(r)).length,1);assert.equal(rows.filter(r=>/<strong>Pontual vencida/.test(r)).length,1);
  assert.match(h,/2 atrasadas/)});
-test('senha: pelo menos 8 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
- assert.match(p('abc123'),/8 caracteres/);assert.match(p('abcdefgh'),/letras e números/);assert.match(p('12345678'),/letras e números/);assert.equal(p('senha2026'),'');
- const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="6"/,'nenhum campo de senha aceita 6')});
+test('senha: pelo menos 10 caracteres, com letras e números, em todos os formulários',()=>{const f=fixture();const p=s=>f.run(`pwProblem(${JSON.stringify(s)})`);
+ assert.match(p('abc123'),/10 caracteres/);assert.match(p('senha2026'),/10 caracteres/);assert.match(p('abcdefghij'),/letras e números/);assert.match(p('1234567890'),/letras e números/);assert.equal(p('senhagav2026'),'');
+ const html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');assert.doesNotMatch(html,/minlength="[6-9]"/,"nenhum campo de senha aceita menos de 10")});
 test('todo botão das abas e do menu do gestor abre a tela correspondente',()=>{const f=fixture(),html=require('fs').readFileSync(require('path').join(__dirname,'..','index.html'),'utf8');
  const keys=JSON.parse(f.run(`JSON.stringify(Object.values(AREA_TABS).flat().map(x=>x[0]))`)).filter(k=>k.startsWith('g-'));assert.ok(keys.includes('g-counts'));
  const group=[...html.matchAll(/\[([^\]]*)\]\.includes\(a\)\)navigate\(a/g)].flatMap(m=>m[1].split(',').map(x=>x.trim().replace(/'/g,'')));
