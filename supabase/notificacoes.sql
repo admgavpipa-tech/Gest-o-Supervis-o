@@ -54,6 +54,15 @@ create table if not exists public.push_keys(
   created_at timestamptz not null default now()
 );
 
+-- Segredo do agendador: só o banco (pg_cron) e a função gav-push leem. Sem ele, ninguém de fora dispara a fila.
+create table if not exists public.push_cron(
+  id int primary key default 1 check (id = 1),
+  secret text not null default (replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''))
+);
+insert into public.push_cron(id) values (1) on conflict (id) do nothing;
+alter table public.push_cron enable row level security;
+revoke all on public.push_cron from public, anon, authenticated;
+
 alter table public.push_subs enable row level security;
 alter table public.push_queue enable row level security;
 alter table public.push_daily enable row level security;
@@ -62,6 +71,7 @@ revoke all on public.push_subs, public.push_queue, public.push_daily, public.pus
 revoke all on sequence public.push_queue_id_seq from public, anon, authenticated;
 do $$ begin
   execute 'grant all on public.push_subs, public.push_queue, public.push_daily, public.push_keys to service_role';
+  execute 'grant select on public.push_cron to service_role';
   execute 'grant usage, select on sequence public.push_queue_id_seq to service_role';
 exception when undefined_object then null; end $$;
 

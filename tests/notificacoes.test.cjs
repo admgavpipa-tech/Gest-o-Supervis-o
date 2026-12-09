@@ -274,6 +274,9 @@ test('Edge Function confirma o aparelho aceito e mantém o que teve erro transit
    const pathname=new URL(url).pathname;
    const result=data=>new Response(JSON.stringify(data),{status:200});
    if(url.startsWith('https://push.example/'))return new Response(null,{status:url.endsWith('/retry')?503:201});
+   if(pathname.endsWith('/push_cron'))return result([{secret:'segredo-do-agendador'}]);
+   if(pathname.endsWith('/auth/v1/user'))return options.headers.Authorization==='Bearer a.b.membro'?result({id:mockUser}):new Response('{}',{status:401});
+   if(pathname.endsWith('/profiles'))return result(url.includes(mockUser)?[{id:mockUser}]:[]);
    if(pathname.endsWith('/push_keys'))return result([keys]);
    if(pathname.endsWith('/gav_push_enqueue_daily'))return result(null);
    if(pathname.endsWith('/gav_push_take'))return result([{id:1,user_id:mockUser,title:'Aviso',body:'Teste',delivered_endpoints:[targets[2]]}]);
@@ -282,11 +285,26 @@ test('Edge Function confirma o aparelho aceito e mantém o que teve erro transit
    throw Error('Destino inesperado: '+url);
   };
   await import('data:text/javascript;base64,'+Buffer.from(src+'\n// teste da função').toString('base64'));
-  const response=await handled(new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"run"}'}));
+  const req=(headers={})=>new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"run"}',headers});
+  // Sem login e sem o segredo do agendador: recusa antes de tocar na fila.
+  for(const h of [{},{'x-gav-cron':'chute'},{authorization:'Bearer a.b.estranho'}]){
+   const r=await handled(req(h));assert.equal(r.status,401);
+  }
+  assert.equal(calls.some(u=>u.includes('gav_push_take')||u.includes('gav_push_enqueue_daily')||u.includes('push_keys')),false);
+  // A chave pública continua aberta (o app precisa dela para ativar as notificações).
+  assert.equal((await handled(new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"key"}'}))).status,200);
+  const response=await handled(req({'x-gav-cron':'segredo-do-agendador'}));
   assert.equal(response.status,200);
   assert.deepEqual(await response.json(),{sent:1});
   assert.deepEqual(finish.p_delivered,[targets[0]]);assert.equal(finish.p_retry,true);
   assert.equal(calls.includes(targets[2]),false);
+  // CORS: só o endereço do app recebe permissão do navegador.
+  const pre=o=>handled(new Request('https://db.example/functions/v1/gav-push',{method:'OPTIONS',headers:o?{origin:o}:{}}));
+  const okPre=await pre('https://admgavpipa-tech.github.io');assert.equal(okPre.status,204);assert.equal(okPre.headers.get('access-control-allow-origin'),'https://admgavpipa-tech.github.io');
+  const badPre=await pre('https://site-estranho.example');assert.equal(badPre.status,403);assert.equal(badPre.headers.get('access-control-allow-origin'),null);
+  // Alguém da equipe logado pode pedir o envio; pedidos em sequência viram um só.
+  const m1=await handled(req({authorization:'Bearer a.b.membro'}));assert.equal(m1.status,200);
+  const m2=await handled(req({authorization:'Bearer a.b.membro'}));assert.deepEqual(await m2.json(),{sent:0,waiting:true});
  }finally{
   globalThis.fetch=origFetch;
   if(origDeno===undefined)delete globalThis.Deno;else globalThis.Deno=origDeno;

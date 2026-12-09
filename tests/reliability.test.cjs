@@ -672,3 +672,21 @@ test('garçom escolhe o turno numa tela própria e confirma antes de contar',()=
  // depois do dia virar, pede o turno de novo
  f.run(`view.shiftOk='2000-01-01'`);assert.match(f.run('wHome()'),/Qual é o seu turno\?/);
 });
+test('política de segurança da página cobre todos os scripts embutidos e bloqueia o resto',()=>{
+ const crypto=require('node:crypto'),fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'..');
+ const page=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ const meta=page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/);
+ assert.ok(meta,'falta a política de segurança no index.html');
+ const policy=meta[1];
+ assert.ok(page.indexOf(meta[0])<page.indexOf('<script'),'a política precisa vir antes do primeiro script');
+ for(const m of page.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)){
+  const h=crypto.createHash('sha256').update(m[1],'utf8').digest('base64');
+  assert.ok(policy.includes(`'sha256-${h}'`),'script embutido mudou: rode node tools/versao.cjs');
+ }
+ assert.match(policy,/object-src 'none'/);assert.match(policy,/base-uri 'self'/);assert.doesNotMatch(policy,/script-src[^;]*'unsafe-inline'/);
+ assert.match(page,/<meta name="referrer" content="no-referrer">/);
+ assert.match(page,/supabase\.js" integrity="sha384-[^"]+" crossorigin="anonymous"/);
+ // Atributos como onclick= seriam bloqueados pela política.
+ for(const f of ['index.html','admin.js','estoque.js','avisos.js','reliability.js'])
+  assert.doesNotMatch(fs.readFileSync(path.join(root,f),'utf8'),/<[a-z][^>]*\son(click|load|error|input|change|submit)=/i,f);
+});

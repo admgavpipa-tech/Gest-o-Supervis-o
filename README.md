@@ -125,11 +125,11 @@ A estrutura atual usa os módulos de Limpeza, Salão, Administrativo e Estoque. 
 
 ### Notificações (uma vez)
 1. **SQL Editor:** rode `supabase/notificacoes.sql`.
-2. **Edge Functions → Deploy a new function → Via Editor:** dê o nome `gav-push`, apague o exemplo, cole o conteúdo de `supabase/functions/gav-push/index.ts` e clique em **Deploy**. Nos detalhes da função, desligue **Verify JWT** (o agendador do banco chama a função sem login; a função não revela dados e só entrega o que o banco pôs na fila).
+2. **Edge Functions → Deploy a new function → Via Editor:** dê o nome `gav-push`, apague o exemplo, cole o conteúdo de `supabase/functions/gav-push/index.ts` e clique em **Deploy**. Nos detalhes da função, desligue **Verify JWT**. A própria função confere quem chama: só aceita o agendador do banco (com o segredo guardado em `public.push_cron`, que ninguém do app consegue ler) ou alguém da equipe logado e ativo; qualquer outro pedido recebe 401 antes de tocar na fila. O navegador só deixa o endereço do app chamar a função (CORS); se o app tiver outro endereço além de `https://admgavpipa-tech.github.io`, cadastre-o em **Edge Functions → Secrets** como `GAV_ORIGINS` (vários separados por vírgula).
 3. **SQL Editor:** substitua o endereço de exemplo em `supabase/notificacoes-agenda.sql` pelo endpoint HTTPS da função `gav-push` deste projeto e rode o script (liga o envio a cada minuto e o resumo do dia).
 4. Em cada aparelho: **Perfil → Ativar notificações**, depois **Enviar um teste**. No mesmo lugar cada pessoa escolhe o **horário do resumo do dia** (a saudação acompanha: bom dia, boa tarde ou boa noite).
 
-Quando o `notificacoes.sql` ou o `index.ts` mudarem, aplique primeiro o SQL e depois publique o arquivo novo em **Edge Functions → gav-push → Code → Deploy updates**. Mantenha o agendamento atual. A fila confirma o envio depois da resposta do provedor e tenta novamente em falhas transitórias, sem voltar a enviar aos aparelhos já confirmados. O botão **Enviar um teste** solicita o envio para o aparelho que está aberto.
+Quando o `notificacoes.sql` ou o `index.ts` mudarem, aplique primeiro o SQL (e, se o agendamento mudou, o `notificacoes-agenda.sql`) e depois publique o arquivo novo em **Edge Functions → gav-push → Code → Deploy updates**. Mantenha o agendamento atual. A fila confirma o envio depois da resposta do provedor e tenta novamente em falhas transitórias, sem voltar a enviar aos aparelhos já confirmados. O botão **Enviar um teste** solicita o envio para o aparelho que está aberto.
 
 ### Avisos (uma vez, depois das notificações)
 **SQL Editor:** rode `supabase/avisos.sql`.
@@ -147,6 +147,8 @@ Aplique os scripts de banco indicados na atualização antes de publicar o códi
 Antes de publicar uma mudança no código, rode `npm run versao`. Isso atualiza a versão dos arquivos no `index.html`, para o navegador de todo mundo baixar a versão nova em vez de usar a guardada.
 
 ## Publicar (GitHub Pages)
+
+O GitHub Pages não deixa configurar cabeçalhos HTTP, então a proteção vai na própria página: política de segurança (CSP) no `index.html`, que só deixa rodar scripts do site, do CDN das bibliotecas (com verificação de integridade) e os scripts embutidos identificados por hash; `no-referrer`; e bloqueio de exibição dentro de outro site. Sempre que mudar um script embutido do `index.html`, rode `node tools/versao.cjs` (o teste avisa se esquecer).
 
 Em **Settings → Pages**, escolha **Deploy from a branch**, branch `main`, pasta `/ (root)`. O endereço aparece ali mesmo depois de alguns minutos. O `index.html` é a porta de entrada.
 

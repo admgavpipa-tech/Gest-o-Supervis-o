@@ -594,8 +594,10 @@ function receiptHtml(p){const c=admById(p.data.caixa),cd={...RECEIPT_DEFAULTS,..
  <p class="pago">Pagamento recebido <b>${esc(String(d.recipient||'').toUpperCase())}</b>${d.recipientDoc?` - CPF/CNPJ: ${esc(docMask(d.recipientDoc))}`:''}</p>
  <p class="data">${cd.city?esc(cd.city):'_______________'}, ${Number(dd)} de ${mes} de ${y}</p>
  <div class="sign">${esc(d.recipient||'')}</div></div>
- <div class="no-print"><button onclick="window.print()">Imprimir</button></div><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`}
-function printReceipt(p){const w=window.open('','_blank');if(!w){toast('Libere as janelas do navegador para imprimir o recibo.');return}w.document.write(receiptHtml(p));w.document.close();const c=admById(p.data.caixa);if(!c?.data.payer||!c?.data.payerDoc||!c?.data.city)toast('O recibo saiu com campos em branco: configure quem paga, o CPF/CNPJ e a cidade em Caixas → Configurar.')}
+ <div class="no-print"><button type="button">Imprimir</button></div></body></html>`}
+// Janela de impressão: o botão e a impressão automática são ligados daqui (a janela não roda script próprio).
+function printWin(w){try{w.document.querySelector('.no-print button')?.addEventListener('click',()=>w.print());setTimeout(()=>{try{w.focus();w.print()}catch(e){}},400)}catch(e){}}
+function printReceipt(p){const w=window.open('','_blank');if(!w){toast('Libere as janelas do navegador para imprimir o recibo.');return}w.document.write(receiptHtml(p));w.document.close();printWin(w);const c=admById(p.data.caixa);if(!c?.data.payer||!c?.data.payerDoc||!c?.data.city)toast('O recibo saiu com campos em branco: configure quem paga, o CPF/CNPJ e a cidade em Caixas → Configurar.')}
 // Relatório do caixa (ou de uma equipe) no mês, com a logo, pronto para imprimir ou salvar em PDF.
 function printCashReport(){const c=cashes().find(x=>x.id===view.cash)||cashes().filter(x=>x.data.active!==false||isManager())[0];if(!c)return;const m=view.cashMonth||today().slice(0,7),s=cashSummary(c,m),multi=s.teams.length>1,tf=multi&&s.teams.some(t=>t.id===view.cashTeam)?view.cashTeam:'',teams=tf?s.teams.filter(t=>t.id===tf):s.teams,w=window.open('','_blank');if(!w){toast('Libere as janelas do navegador para baixar o relatório.');return}
  const row=p=>`<tr><td>${dateBR(p.data.date)}</td><td><b>${esc(p.data.recipient)}</b>${p.data.recipientDoc?`<br><small>${esc(docMask(p.data.recipientDoc))}</small>`:''}</td><td>${esc(p.data.action||'')}</td><td>${payLaunched(p)?(payLaunched(p).date?dateBR(payLaunched(p).date):'Sim'):'—'}</td><td>${payPaid(p)?(payPaid(p).date?dateBR(payPaid(p).date):'Sim'):'—'}</td><td>${esc(shortName(p.created_by_name||''))}</td><td class="r">${brl(p.data.value)}</td></tr>`;
@@ -612,11 +614,11 @@ function printCashReport(){const c=cashes().find(x=>x.id===view.cash)||cashes().
  ${teams.map(block).join('')}
  ${multi&&!tf?`<div class="total"><span>Total do caixa: recebido ${brl(s.budget)} · usado ${brl(s.spent)}</span><b>Saldo ${brl(s.left)}</b></div>`:''}
  <footer><span>Gerado por ${esc(me().name)} em ${dateBR(today())} às ${timeOf(new Date().toISOString())}</span><span>Pagamentos cancelados não entram no relatório.</span></footer>
- <div class="no-print"><button onclick="window.print()">Imprimir ou salvar em PDF</button></div><script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);w.document.close()}
+ <div class="no-print"><button type="button">Imprimir ou salvar em PDF</button></div></body></html>`);w.document.close();printWin(w)}
 // Planilha do caixa (.xlsx) no modelo "SPIFF - BASE": moldura azul-marinho, título, equipe, SALA · VALOR LIBERADO ·
 // (coluna EQUIPE no lugar de SALA) VALOR UTILIZADO · SOBRA EM CAIXA (saldo corrido, com fórmula) · DATA · FORMA DE USO. Uma aba por equipe quando o caixa é dividido.
 let excelLib=null;
-function loadExcel(){if(window.ExcelJS)return Promise.resolve(window.ExcelJS);if(!excelLib)excelLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.onload=()=>window.ExcelJS?ok(window.ExcelJS):no(new Error('ExcelJS'));sc.onerror=()=>{excelLib=null;no(new Error('ExcelJS'))};document.head.appendChild(sc)});return excelLib}
+function loadExcel(){if(window.ExcelJS)return Promise.resolve(window.ExcelJS);if(!excelLib)excelLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';sc.integrity='sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';sc.crossOrigin='anonymous';sc.onload=()=>window.ExcelJS?ok(window.ExcelJS):no(new Error('ExcelJS'));sc.onerror=()=>{excelLib=null;no(new Error('ExcelJS'))};document.head.appendChild(sc)});return excelLib}
 function cashSheet(wb,name,title,section,start,events,team){const ws=wb.addWorksheet(name,{views:[{state:'frozen',xSplit:3,ySplit:5,showGridLines:false}]});
  ws.columns=[3.9,1.88,25.69,23.95,25.96,23.27,23.27,124.84,1.88,3.9].map(width=>({width}));
  const navy={type:'pattern',pattern:'solid',fgColor:{argb:'FF160678'}},gray={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}},white={argb:'FFFFFFFF'},line={style:'thin',color:{argb:'FF595959'}};

@@ -85,11 +85,20 @@ export async function sendPush(sub, message, keys, subject, fetcher = fetch, ttl
 
 // ---------- Servidor (Supabase) ----------
 const env = (k) => (globalThis.Deno ? Deno.env.get(k) : undefined) || '';
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-region',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+// CORS: o navegador só deixa o próprio app chamar a função. Outro endereço do app? Defina GAV_ORIGINS
+// (separados por vírgula) nos segredos da função. O agendador do banco não usa navegador e não passa por aqui.
+const DEFAULT_ORIGINS = 'https://admgavpipa-tech.github.io';
+export function corsFor(origin) {
+  const allowed = (env('GAV_ORIGINS') || DEFAULT_ORIGINS).split(',').map((x) => x.trim().replace(/\/+$/, '')).filter(Boolean);
+  const headers = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version, x-region',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+  if (origin && allowed.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
+}
+let cors = corsFor('');
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 function db(path, init = {}) {
@@ -117,6 +126,40 @@ async function vapidKeys() {
 }
 
 const rpc = (name, args = {}) => db(`rpc/${name}`, { method: 'POST', body: JSON.stringify(args) });
+
+// ---------- Quem pode disparar a fila ----------
+// Só o agendador do banco (com o segredo de public.push_cron) ou alguém da equipe logado e ativo.
+// Sem isso, a chamada é recusada antes de tocar na fila.
+function sameText(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+async function fromScheduler(req) {
+  const given = req.headers.get('x-gav-cron') || '';
+  if (!given) return false;
+  try {
+    const rows = await db('push_cron?id=eq.1&select=secret');
+    return sameText(given, rows?.[0]?.secret || '');
+  } catch (_) { return false; }
+}
+async function fromMember(req) {
+  const auth = req.headers.get('authorization') || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (token.split('.').length !== 3) return false;
+  const key = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
+  try {
+    const r = await fetch(`${env('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: key, Authorization: `Bearer ${token}` } });
+    if (!r.ok) return false;
+    const user = await r.json();
+    if (!user?.id || !/^[0-9a-f-]{36}$/i.test(user.id)) return false;
+    const rows = await db(`profiles?id=eq.${user.id}&active=is.true&archived=is.false&pending=not.is.true&select=id`);
+    return rows?.length > 0;
+  } catch (_) { return false; }
+}
+// Pedidos do app (equipe) em sequência viram um só: a fila já é processada a cada minuto pelo agendador.
+let lastMemberRun = 0;
 
 export function pushDeliveryStatus(status) {
   if (status >= 200 && status < 300) return 'sent';
@@ -189,12 +232,21 @@ async function runQueue(keys) {
 
 if (globalThis.Deno) {
   Deno.serve(async (req) => {
-    if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
+    cors = corsFor(req.headers.get('origin') || '');
+    if (req.method === 'OPTIONS') return new Response(null, { status: cors['Access-Control-Allow-Origin'] ? 204 : 403, headers: cors });
     if (req.method !== 'POST') return json({ error: 'Método inválido.' }, 405);
     let op = 'run';
     try { op = (await req.json()).op || 'run'; } catch (_) { /* sem corpo: run */ }
     try {
       if (op !== 'key' && op !== 'run') return json({ error: 'Operação inválida.' }, 400);
+      if (op === 'run') {
+        const scheduler = await fromScheduler(req);
+        if (!scheduler && !(await fromMember(req))) return json({ error: 'Não autorizado.' }, 401);
+        if (!scheduler) {
+          if (Date.now() - lastMemberRun < 3000) return json({ sent: 0, waiting: true });
+          lastMemberRun = Date.now();
+        }
+      }
       const keys = await vapidKeys();
       if (op === 'key') return json({ key: keys.public_key });
       return json({ sent: await runQueue(keys) });

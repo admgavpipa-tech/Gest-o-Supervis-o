@@ -1,4 +1,5 @@
--- Rode depois de publicar gav-push. Informe o endpoint deste projeto antes de executar.
+-- Rode depois de publicar gav-push e do notificacoes.sql. Informe o endpoint deste projeto antes de executar.
+-- O agendador manda o segredo de public.push_cron; a função recusa quem chama sem ele (ou sem login da equipe).
 begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
@@ -19,7 +20,8 @@ begin
     select net.http_post(
       url := %L,
       body := '{"op":"run"}'::jsonb,
-      headers := '{"Content-Type":"application/json"}'::jsonb,
+      headers := jsonb_build_object('Content-Type', 'application/json',
+        'x-gav-cron', coalesce((select secret from public.push_cron where id = 1), '')),
       timeout_milliseconds := 20000
     );
   $job$, endpoint));
