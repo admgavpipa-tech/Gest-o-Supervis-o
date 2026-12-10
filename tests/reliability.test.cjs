@@ -692,3 +692,6 @@ test('política de segurança da página cobre todos os scripts embutidos e bloq
 });
 test('foto é convertida sem fetch de data: (a política de segurança bloqueia e a foto não salvava)',()=>{const src=require('fs').readFileSync(require('path').join(__dirname,'..','reliability.js'),'utf8');
  assert.doesNotMatch(src,/fetch\(dataUrl/);assert.match(src,/function dataUrlBlob\(u\)/);assert.match(src,/const blob=dataUrlBlob\(dataUrl\)/)});
+test('nenhuma função do app tem nome de função do navegador (window.open quebrava impressão e anexos)',()=>{const fs=require('fs'),path=require('path');
+ for(const f of ['index.html','admin.js','estoque.js','avisos.js','reliability.js','operation.js']){const src=fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+  assert.doesNotMatch(src,/function (open|close|print|alert|confirm|prompt|fetch|find|stop|focus|blur|scroll|postMessage|setTimeout|getSelection)\s*\(/,f)}});

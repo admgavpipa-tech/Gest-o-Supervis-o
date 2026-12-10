@@ -98,8 +98,8 @@ export function corsFor(origin) {
   if (origin && allowed.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
   return headers;
 }
-let cors = corsFor('');
-const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+// Cabeçalhos CORS de cada chamada (nada compartilhado entre chamadas simultâneas).
+const json = (data, status = 200, cors = {}) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 function db(path, init = {}) {
   const key = env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
@@ -232,27 +232,28 @@ async function runQueue(keys) {
 
 if (globalThis.Deno) {
   Deno.serve(async (req) => {
-    cors = corsFor(req.headers.get('origin') || '');
+    const cors = corsFor(req.headers.get('origin') || '');
+    const reply = (data, status = 200) => json(data, status, cors);
     if (req.method === 'OPTIONS') return new Response(null, { status: cors['Access-Control-Allow-Origin'] ? 204 : 403, headers: cors });
-    if (req.method !== 'POST') return json({ error: 'Método inválido.' }, 405);
+    if (req.method !== 'POST') return reply({ error: 'Método inválido.' }, 405);
     let op = 'run';
     try { op = (await req.json()).op || 'run'; } catch (_) { /* sem corpo: run */ }
     try {
-      if (op !== 'key' && op !== 'run') return json({ error: 'Operação inválida.' }, 400);
+      if (op !== 'key' && op !== 'run') return reply({ error: 'Operação inválida.' }, 400);
       if (op === 'run') {
         const scheduler = await fromScheduler(req);
-        if (!scheduler && !(await fromMember(req))) return json({ error: 'Não autorizado.' }, 401);
+        if (!scheduler && !(await fromMember(req))) return reply({ error: 'Não autorizado.' }, 401);
         if (!scheduler) {
-          if (Date.now() - lastMemberRun < 3000) return json({ sent: 0, waiting: true });
+          if (Date.now() - lastMemberRun < 3000) return reply({ sent: 0, waiting: true });
           lastMemberRun = Date.now();
         }
       }
       const keys = await vapidKeys();
-      if (op === 'key') return json({ key: keys.public_key });
-      return json({ sent: await runQueue(keys) });
+      if (op === 'key') return reply({ key: keys.public_key });
+      return reply({ sent: await runQueue(keys) });
     } catch (e) {
       console.error(e);
-      return json({ error: 'Falha ao enviar as notificações.' }, 500);
+      return reply({ error: 'Falha ao enviar as notificações.' }, 500);
     }
   });
 }

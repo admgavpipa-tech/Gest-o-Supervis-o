@@ -208,10 +208,15 @@ revoke all on function public.gav_expected(jsonb,date) from public,anon,authenti
 
 -- Comprovantes privados. Links antigos passam a exigir sessão/URL assinada.
 update storage.buckets set public=false where id='fotos';
-drop policy if exists "fotos: leitura" on storage.objects;
-create policy "fotos: leitura" on storage.objects for select to authenticated using(bucket_id='fotos' and public.is_member());
-drop policy if exists "fotos: envio pela equipe" on storage.objects;
-create policy "fotos: envio pela equipe" on storage.objects for insert to authenticated with check(bucket_id='fotos' and public.is_member() and split_part(name,'/',1)=auth.uid()::text);
+-- Rodar este script de novo não afrouxa as fotos: se o administrativo.sql já criou gav_cleaning(), a regra mais rígida continua.
+do $fotos$
+declare who text := case when to_regprocedure('public.gav_cleaning()') is null then 'public.is_member()' else 'public.gav_cleaning()' end;
+begin
+  drop policy if exists "fotos: leitura" on storage.objects;
+  execute format('create policy "fotos: leitura" on storage.objects for select to authenticated using(bucket_id=''fotos'' and %s)', who);
+  drop policy if exists "fotos: envio pela equipe" on storage.objects;
+  execute format('create policy "fotos: envio pela equipe" on storage.objects for insert to authenticated with check(bucket_id=''fotos'' and %s and split_part(name,''/'',1)=auth.uid()::text)', who);
+end $fotos$;
 
 -- Índices para consultas paginadas e escolha de programação histórica.
 create index if not exists config_history_time_idx on public.config_history(recorded_at,version);

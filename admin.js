@@ -1141,7 +1141,8 @@ document.addEventListener('change',async e=>{const i=e.target;if(!(i instanceof 
  const close=(focus)=>{if(!pop)return;pop.remove();pop=null;const s=cur;cur=null;s?.removeAttribute('data-gsel-open');if(focus&&s)try{s.focus({preventScroll:true})}catch(e){}};
  const pick=(s,v)=>{close(true);if(s.value!==v){s.value=v;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}};
  const ok=s=>s instanceof HTMLSelectElement&&!s.multiple&&!(s.size>1)&&!s.disabled&&!s.closest('[data-native]');
- function open(s){close();cur=s;s.setAttribute('data-gsel-open','');pop=document.createElement('div');pop.className='gsel-pop';pop.setAttribute('role','listbox');pop.setAttribute('aria-label',s.labels?.[0]?.querySelector('span')?.textContent||s.getAttribute('aria-label')||'Opções');
+ // const (e não function): declaração de função dentro do bloco vazaria para window.open e quebraria impressão e anexos.
+ const open=s=>{close();cur=s;s.setAttribute('data-gsel-open','');pop=document.createElement('div');pop.className='gsel-pop';pop.setAttribute('role','listbox');pop.setAttribute('aria-label',s.labels?.[0]?.querySelector('span')?.textContent||s.getAttribute('aria-label')||'Opções');
   const row=o=>`<button type="button" role="option" class="gsel-opt${o.selected?' on':''}" data-i="${o.index}" aria-selected="${o.selected}"${(o.disabled||o.parentElement.disabled)?' disabled':''}><span>${esc(o.textContent)}</span>${o.selected?icon('check'):''}</button>`;
   pop.innerHTML=[...s.children].map(c=>c.tagName==='OPTGROUP'?`<div class="gsel-grp">${esc(c.label)}</div>${[...c.children].map(row).join('')}`:row(c)).join('');
   (s.closest('.dialog')?document.getElementById('modal-root'):document.body).appendChild(pop);const r=s.getBoundingClientRect(),vh=innerHeight,vw=innerWidth,w=Math.min(Math.max(r.width,200),vw-16),below=vh-r.bottom-12,above=r.top-12,up=below<220&&above>below;

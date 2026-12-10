@@ -841,6 +841,10 @@ create policy "fotos: leitura" on storage.objects for select to authenticated us
 drop policy if exists "fotos: envio pela equipe" on storage.objects;
 create policy "fotos: envio pela equipe" on storage.objects for insert to authenticated
   with check (bucket_id = 'fotos' and public.gav_cleaning() and split_part(name, '/', 1) = auth.uid()::text);
+-- Fotos das limpezas: só JPEG (o app sempre envia JPEG de até 900 px, ~100 KB) e no máximo 3 MB.
+do $$ begin
+  update storage.buckets set file_size_limit = 3145728, allowed_mime_types = array['image/jpeg'] where id = 'fotos';
+exception when undefined_column then null; end $$;
 -- Arquivo da baixa dos vouchers (PDF ou foto), privado: só quem tem acesso às notas (e a gestão) vê e envia.
 insert into storage.buckets(id, name, public) values ('vouchers', 'vouchers', false) on conflict (id) do update set public = false;
 do $$ begin

@@ -125,5 +125,9 @@ test('banco: área administrativa',async t=>{
   await owner();const intruso='a7777777-7777-4777-8777-777777777777';await db.query(`insert into auth.users(id,email) values($1,'qualquer@empresa.com.br')`,[intruso]);
   assert.equal((await db.query('select count(*)::int n from profiles where id=$1',[intruso])).rows[0].n,0,'login novo não vira perfil sozinho');
   assert.equal((await db.query(`select count(*)::int n from pg_trigger where tgname='gav_first_manager'`)).rows[0].n,0,'regra do primeiro gestor removida')});
+ await t.test('rodar o reliability.sql de novo não afrouxa a leitura das fotos',async()=>{await owner();await db.exec(fs.readFileSync(path.join(root,'supabase','reliability.sql'),'utf8'));
+  const pol=(await db.query(`select policyname,coalesce(qual,with_check) q from pg_policies where schemaname='storage' and tablename='objects' and policyname like 'fotos:%' order by 1`)).rows;
+  for(const r of pol.filter(r=>/leitura|envio/.test(r.policyname)))assert.match(r.q,/gav_cleaning/,r.policyname);
+  await db.exec(fs.readFileSync(path.join(root,'supabase','administrativo.sql'),'utf8'))});
  }finally{await db.close()}
 });

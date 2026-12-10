@@ -302,6 +302,9 @@ test('Edge Function confirma o aparelho aceito e mantém o que teve erro transit
   const pre=o=>handled(new Request('https://db.example/functions/v1/gav-push',{method:'OPTIONS',headers:o?{origin:o}:{}}));
   const okPre=await pre('https://admgavpipa-tech.github.io');assert.equal(okPre.status,204);assert.equal(okPre.headers.get('access-control-allow-origin'),'https://admgavpipa-tech.github.io');
   const badPre=await pre('https://site-estranho.example');assert.equal(badPre.status,403);assert.equal(badPre.headers.get('access-control-allow-origin'),null);
+  // Chamadas ao mesmo tempo não trocam o CORS uma da outra (sem variável compartilhada).
+  const both=await Promise.all([handled(new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"key"}',headers:{origin:'https://admgavpipa-tech.github.io'}})),handled(new Request('https://db.example/functions/v1/gav-push',{method:'POST',body:'{"op":"key"}',headers:{origin:'https://site-estranho.example'}}))]);
+  assert.equal(both[0].headers.get('access-control-allow-origin'),'https://admgavpipa-tech.github.io');assert.equal(both[1].headers.get('access-control-allow-origin'),null);
   // Alguém da equipe logado pode pedir o envio; pedidos em sequência viram um só.
   const m1=await handled(req({authorization:'Bearer a.b.membro'}));assert.equal(m1.status,200);
   const m2=await handled(req({authorization:'Bearer a.b.membro'}));assert.deepEqual(await m2.json(),{sent:0,waiting:true});
