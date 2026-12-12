@@ -695,3 +695,7 @@ test('foto é convertida sem fetch de data: (a política de segurança bloqueia 
 test('nenhuma função do app tem nome de função do navegador (window.open quebrava impressão e anexos)',()=>{const fs=require('fs'),path=require('path');
  for(const f of ['index.html','admin.js','estoque.js','avisos.js','reliability.js','operation.js']){const src=fs.readFileSync(path.join(__dirname,'..',f),'utf8');
   assert.doesNotMatch(src,/function (open|close|print|alert|confirm|prompt|fetch|find|stop|focus|blur|scroll|postMessage|setTimeout|getSelection)\s*\(/,f)}});
+test('cópia opaca guardada não derruba o app (SRI): service worker ignora e a página tenta a biblioteca de novo',()=>{const fs=require('fs'),path=require('path'),sw=fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ assert.match(sw,/saved\.type==='opaque'&&req\.mode!=='no-cors'/);assert.doesNotMatch(sw,/APP_CACHE='gav-app-v1'/);
+ assert.match(html,/function loadSupabaseAgain\(\)/);assert.match(html,/async function boot\(\)\{if\(!sb&&SUPABASE_URL&&SUPABASE_KEY&&await loadSupabaseAgain\(\)\)/);
+ const tag=html.match(/<script src="(https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/[^"]+)" integrity="([^"]+)"/);assert.ok(html.includes(`sc.src='${tag[1]}?r='`)&&html.includes(`sc.integrity='${tag[2]}'`),'mesma versão e integridade')});

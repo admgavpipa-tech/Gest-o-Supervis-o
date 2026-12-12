@@ -1,6 +1,7 @@
 // O service worker recebe Web Push e encaminha o clique ao app.
 // Também guarda o app no aparelho: abre rápido e só baixa de novo o que mudou.
-const APP_CACHE='gav-app-v1';
+// v2: apaga cópias antigas das bibliotecas guardadas sem CORS, que a verificação de integridade (SRI) recusa.
+const APP_CACHE='gav-app-v2';
 const CDN=['cdn.jsdelivr.net','fonts.googleapis.com','fonts.gstatic.com'];
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
@@ -22,8 +23,10 @@ async function pageFirst(req){
 // Arquivos com versão no endereço (js, css), imagens e bibliotecas: usa o guardado e atualiza por trás.
 async function savedFirst(req){
  const cache=await caches.open(APP_CACHE);
- const saved=await cache.match(req);
- const net=fetch(req).then(r=>{if(r.ok||r.type==='opaque')cache.put(req,r.clone());return r}).catch(()=>saved);
+ let saved=await cache.match(req);
+ // Pedido com CORS (scripts com integridade) não pode receber cópia opaca: o navegador recusa e o app não abre.
+ if(saved&&saved.type==='opaque'&&req.mode!=='no-cors')saved=null;
+ const net=fetch(req).then(r=>{if(r.ok||(r.type==='opaque'&&req.mode==='no-cors'))cache.put(req,r.clone());return r}).catch(()=>saved);
  return saved||net;
 }
 self.addEventListener('fetch',e=>{
