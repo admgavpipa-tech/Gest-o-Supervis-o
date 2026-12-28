@@ -8,7 +8,7 @@ const sectorOfRole=r=>({asg:'limpeza',garcom:'salao',analista:'adm',contratos:'a
 let ntcList=[],noticeReads=[],noticesErr='',noticesAt=0,srvSeen=null;
 
 /* ---------- Visto (no banco, por pessoa) ---------- */
-async function loadSeen(){const actor=me()?.id;if(!actor)return;try{const {data,error}=await sb.from('gav_seen').select('key').gte('seen_at',new Date(Date.now()-60*864e5).toISOString()).limit(3000);if(error)throw error;if(me()?.id===actor)srvSeen=new Set((data||[]).map(x=>x.key))}catch(e){if(me()?.id===actor)srvSeen=null}}
+async function loadSeen(){const actor=me()?.id;if(!actor)return;try{const since=new Date(Date.now()-60*864e5).toISOString(),data=await fetchAll('gav_seen','key',q=>q.gte('seen_at',since));if(me()?.id===actor)srvSeen=new Set((data||[]).map(x=>x.key))}catch(e){if(me()?.id===actor)srvSeen=null}}
 function seenPush(keys){if(!srvSeen)return;const add=[...new Set(keys)].filter(k=>k&&!srvSeen.has(k)).slice(-200);if(!add.length)return;add.forEach(k=>srvSeen.add(k));try{sb.from('gav_seen').upsert(add.map(key=>({key})),{onConflict:'user_id,key',ignoreDuplicates:true}).then(()=>{},()=>{})}catch(e){}}
 {const r0=readSeen;readSeen=function(){const l=r0();if(!srvSeen)return l;if(!l&&!srvSeen.size)return null;return new Set([...(l||[]),...srvSeen])}}
 {const w0=writeSeen;writeSeen=function(set){w0(set);seenPush([...set])}}
@@ -30,7 +30,7 @@ const noticeTargets=n=>db.users.filter(u=>u.active!==false&&!u.archived&&!u.pend
 function noticeTo(n){if(n.audience==='all')return 'Todos';if(n.audience==='sectors')return (n.sectors||[]).map(s=>NOTICE_SECTORS.find(x=>x[0]===s)?.[1]||s).join(', ');const ps=(n.people||[]).map(id=>userById(id)?.name).filter(Boolean);return ps.length<=3?ps.map(shortName).join(', '):`${ps.slice(0,2).map(shortName).join(', ')} e mais ${ps.length-2}`}
 async function loadNotices(){const actor=me()?.id;if(!actor)return;try{const since=new Date(Date.now()-120*864e5).toISOString();
  const n=await sb.from('gav_notices').select('*').gte('created_at',since).order('created_at',{ascending:false}).limit(300);if(n.error)throw n.error;
- const ids=(n.data||[]).map(x=>x.id);let reads=[];if(ids.length){const r=await sb.from('gav_notice_reads').select('*').in('notice_id',ids).limit(10000);if(r.error)throw r.error;reads=r.data||[]}
+ const ids=(n.data||[]).map(x=>x.id);let reads=[];if(ids.length){reads=await fetchAll('gav_notice_reads','*',q=>q.in('notice_id',ids).order('notice_id'),'user_id')}
  if(me()?.id!==actor)return;
  ntcList=n.data||[];noticeReads=reads;noticesErr='';noticesAt=Date.now()}catch(e){if(me()?.id!==actor)return;noticesErr=/gav_notice|relation|schema cache|PGRST20[05]/i.test(`${e?.message} ${e?.code}`)?'Falta atualizar o banco: execute supabase/avisos.sql no Supabase.':''}}
 const myUnread=()=>ntcList.filter(n=>n.created_by!==authId&&noticeFor(n)&&!noticeRead(n)).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at)));
@@ -47,13 +47,13 @@ function showNotices(after,force=false){const list=myUnread();if(!list.length||!
  // Internet lenta: se o aviso chegar depois, mostra assim que der.
  got.then(()=>{if(!document.querySelector('.dialog'))liveNotices()});return s0.apply(this,a)}}
 // Voltou para o app (outra aba, celular desbloqueado): confere se chegou aviso novo.
-// Aviso novo com o app aberto: aparece na hora (tempo real) e, se o tempo real cair, na conferência a cada 30 s.
+// Aviso novo com o app aberto: aparece na hora (tempo real) e, se o tempo real cair, na conferência a cada minuto.
 let noticeLive=false;
 async function liveNotices(){if(!me()||noticeLive)return;noticeLive=true;try{await loadNotices()}finally{noticeLive=false}
  const busy=document.querySelector('.dialog')||document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')||document.querySelector('#count-form[data-dirty="1"]')||document.querySelector('#login-form');
  if(!busy&&ntcFresh())showNotices(null,true);else if(view.page==='o-notices'||view.page==='profile')render()}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&me()&&Date.now()-noticesAt>10000)liveNotices()});
-if(typeof setInterval==='function')setInterval(()=>{if(document.visibilityState==='visible'&&me()&&Date.now()-noticesAt>=30000)liveNotices()},10000);
+if(typeof setInterval==='function')setInterval(()=>{if(document.visibilityState==='visible'&&me()&&Date.now()-noticesAt>=60000)liveNotices()},10000);
 let noticeChannel=null;
 {const s0=subscribe;subscribe=function(...a){const r=s0.apply(this,a);try{if(noticeChannel)sb.removeChannel(noticeChannel);noticeChannel=sb.channel('gav-avisos').on('postgres_changes',{event:'INSERT',schema:'public',table:'gav_notices'},()=>setTimeout(liveNotices,400)).subscribe()}catch(e){}return r}}
 // Ao fechar outra janela (resumo do dia, passo a passo), mostra o aviso que ficou esperando.
@@ -62,7 +62,7 @@ let noticeChannel=null;
 /* ---------- Gestão: enviar e acompanhar ---------- */
 const ntcDraft=()=>view.ntc||(view.ntc={title:'',body:'',aud:'all',sectors:[],people:[],q:''});
 function ntcCount(d=ntcDraft()){return noticeTargets({audience:d.aud,sectors:d.sectors,people:d.people}).filter(u=>u.id!==authId).length}
-function oNotices(){if(!isManager())return '';const d=ntcDraft(),people=db.users.filter(u=>u.active!==false&&!u.archived&&!u.pending&&u.id!==authId).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),n=ntcCount(),q=d.q.trim().toLowerCase();
+function oNotices(){if(!isManager())return '';const d=ntcDraft(),people=db.users.filter(u=>u.active!==false&&!u.archived&&!u.pending&&u.id!==authId).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')),n=ntcCount(),q=norm(d.q).trim();
  const audBtn=(v,l)=>`<button type="button" class="${d.aud===v?'on':''}" data-action="adm-ntc-aud" data-v="${v}" aria-pressed="${d.aud===v}">${l}</button>`;
  const pick=(on,act,v,label,sub)=>`<button type="button" class="ntc-pick${on?' on':''}" data-action="${act}" data-v="${esc(v)}" aria-pressed="${on}"><span class="ntc-box">${on?icon('check'):''}</span><span class="grow"><b>${esc(label)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span></button>`;
  const roleName=u=>({asg:'Limpeza',garcom:'Salão',analista:'Administrativo',contratos:'Administrativo',gestor:'Gestão'})[u.role]||'';
@@ -72,7 +72,7 @@ function oNotices(){if(!isManager())return '';const d=ntcDraft(),people=db.users
  <label class="field"><span>Mensagem (opcional)</span><textarea name="body" data-ntc="body" maxlength="2000" rows="4" placeholder="Escreva o recado">${esc(d.body)}</textarea></label>
  <div class="field"><span>Para quem</span><div class="seg ntc-aud" role="group" aria-label="Para quem">${audBtn('all','Todos')}${audBtn('sectors','Setores')}${audBtn('people','Pessoas')}</div></div>
  ${d.aud==='sectors'?`<div class="ntc-picks two">${NOTICE_SECTORS.map(([k,l])=>{const c=people.filter(u=>sectorOfRole(u.role)===k).length;return pick(d.sectors.includes(k),'adm-ntc-sector',k,l,plural(c,'pessoa','pessoas'))}).join('')}</div>`:''}
- ${d.aud==='people'?`<label class="st-search">${icon('search')}<input type="search" data-ntc="q" value="${esc(d.q)}" placeholder="Buscar pessoa" aria-label="Buscar pessoa"></label><div class="ntc-picks">${people.filter(u=>!q||u.name.toLowerCase().includes(q)).map(u=>pick(d.people.includes(u.id),'adm-ntc-person',u.id,u.name,roleName(u))).join('')||'<p class="micro">Ninguém com esse nome.</p>'}</div>`:''}
+ ${d.aud==='people'?`<label class="st-search">${icon('search')}<input type="search" data-ntc="q" value="${esc(d.q)}" placeholder="Buscar pessoa" aria-label="Buscar pessoa"></label><div class="ntc-picks">${people.filter(u=>!q||norm(u.name).includes(q)).map(u=>pick(d.people.includes(u.id),'adm-ntc-person',u.id,u.name,roleName(u))).join('')||'<p class="micro">Ninguém com esse nome.</p>'}</div>`:''}
  <div class="ntc-send"><span>${n?`Vai para <b>${plural(n,'pessoa','pessoas')}</b>`:'<span class="muted">Escolha para quem</span>'}</span><button class="button" type="submit" ${n?'':'disabled'}>${icon('megaphone')}Enviar aviso</button></div></form>
  <div class="section-title"><h2>Enviados</h2><small>${sent.length}</small></div>
  ${sent.length?`<div class="ntc-sent">${sent.map(x=>{const t=noticeTargets(x).filter(u=>u.id!==x.created_by),read=t.filter(u=>noticeRead(x,u.id)),unread=t.filter(u=>!noticeRead(x,u.id));
@@ -93,7 +93,7 @@ function noticesMine(){const list=ntcList.filter(n=>noticeFor(n)&&n.created_by!=
  if(a==='adm-ntc-aud'){d.aud=b.dataset.v;render();return}
  if(a==='adm-ntc-sector'){const v=b.dataset.v;d.sectors=d.sectors.includes(v)?d.sectors.filter(x=>x!==v):[...d.sectors,v];render();return}
  if(a==='adm-ntc-person'){const v=b.dataset.v;d.people=d.people.includes(v)?d.people.filter(x=>x!==v):[...d.people,v];render();return}
- if(a==='adm-ntc-del'){const n=ntcList.find(x=>x.id===b.dataset.id);if(!n)return;confirmDialog(`Apagar o aviso "${n.title}"?`,'Ele some para todo mundo. Notificações que já chegaram nos aparelhos continuam lá.','Apagar',async()=>{const {error}=await sb.from('gav_notices').delete().eq('id',n.id);if(error){toast('Não foi possível apagar.');return}ntcList=ntcList.filter(x=>x.id!==n.id);render();toast('Aviso apagado.')});return}}}
+ if(a==='adm-ntc-del'){const n=ntcList.find(x=>x.id===b.dataset.id);if(!n)return;confirmDialog(`Apagar o aviso "${n.title}"?`,'Ele some para todo mundo. Notificações que já chegaram nos aparelhos continuam lá.','Apagar',async()=>{const {error}=await sb.from('gav_notices').delete().eq('id',n.id);if(error){toast('Não foi possível apagar.');return}ntcList=ntcList.filter(x=>x.id!==n.id);closeModal();render();toast('Aviso apagado.')});return}}}
 document.addEventListener('input',e=>{const i=e.target;if(!(i instanceof HTMLInputElement||i instanceof HTMLTextAreaElement)||!i.dataset.ntc)return;const d=ntcDraft(),k=i.dataset.ntc;d[k]=i.value;
  if(k==='q'){const pos=i.selectionStart;render();const n=document.querySelector('[data-ntc="q"]');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}});
 document.addEventListener('submit',async e=>{if(e.target?.id!=='ntc-form')return;e.preventDefault();const d=ntcDraft(),btn=e.target.querySelector('[type=submit]');const title=d.title.trim();

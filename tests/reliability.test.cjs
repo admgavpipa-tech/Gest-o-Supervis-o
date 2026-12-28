@@ -699,3 +699,24 @@ test('cópia opaca guardada não derruba o app (SRI): service worker ignora e a 
  assert.match(sw,/saved\.type==='opaque'&&req\.mode!=='no-cors'/);assert.doesNotMatch(sw,/APP_CACHE='gav-app-v1'/);
  assert.match(html,/function loadSupabaseAgain\(\)/);assert.match(html,/async function boot\(\)\{if\(!sb&&SUPABASE_URL&&SUPABASE_KEY&&await loadSupabaseAgain\(\)\)/);
  const tag=html.match(/<script src="(https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase\/[^"]+)" integrity="([^"]+)"/);assert.ok(html.includes(`sc.src='${tag[1]}?r='`)&&html.includes(`sc.integrity='${tag[2]}'`),'mesma versão e integridade')});
+
+test('tempo real: contagem que muda não recarrega o resto; falha mantém o que faltou',async()=>{const f=fixture();
+ f.run(`var calls=[];busy=()=>false;loadAll=async()=>{calls.push('tudo')};loadCounts=async()=>{calls.push('contagem:'+needsTable('adm_items'));if(globalThis.boom)throw new Error('offline')}`);
+ f.run(`dirtyTables=new Set()`);await f.run('refresh()');assert.equal(f.run('calls.length'),0,'nada mudou, nada recarrega');
+ f.run(`markDirty('gav_seen');markDirty('count_progress')`);await f.run('refresh()');assert.equal(f.run('calls.join()'),'contagem:false');
+ f.run(`calls=[];markDirty('records')`);await f.run('refresh()');assert.equal(f.run('calls.join()'),'tudo,contagem:false');
+ f.run(`calls=[];boom=true;markDirty('counts')`);await f.run('refresh()');f.run('calls=[];boom=false');await f.run('refresh()');assert.equal(f.run('calls.join()'),'tudo,contagem:true','depois da falha recarrega tudo')});
+test('duas pessoas editando o mesmo registro: cada uma só leva o que mudou',()=>{const f=fixture();
+ const r=JSON.parse(f.run(`JSON.stringify(mergeChanges({a:1,b:1,c:null},{a:2,b:1},{a:1,b:9,c:7,d:4}))`));assert.deepEqual(r,{a:2,b:9,c:7,d:4})});
+test('caixa: mudar o valor fixo não altera o que já passou',()=>{const f=fixture();
+ f.run(`view.month='2026-11';adm=[{id:'cx',kind:'caixa',data:{name:'C',teams:[{id:'e',name:'E',amount:500,opening:300}]}}]`);
+ const src=adminJs.match(/teams\.map\(t=>\[t\.id,Number\(t\.opening\?\?t\.amount\?\?0\)\]\)/);assert.ok(src)});
+test('estoque: o lápis acha lançamento de mês antigo',()=>{const f=fixture();f.run(`stMonthCache={'2026-01':{rows:[{id:'velho'}]}}`);assert.equal(f.run(`stFindMove('velho')?.id`),'velho')});
+test('contagem de entrada nunca é reenviada como saída',()=>{assert.match(main,/ph!=='entrada'&&\/PGRST202/);assert.doesNotMatch(main,/`\\\$\{error/)});
+
+test('tempo real: uma limpeza marcada busca só aquela linha; linha apagada some; edição em andamento não é tocada',async()=>{
+ const asked=[];const f=fixture({from:t=>({select(){return this},in(_,ks){asked.push([t,...ks]);return Promise.resolve({data:ks.filter(k=>k!=='some').map(k=>({key:k,data:{date:'2026-12-01',status:'done'}})),error:null})}})});
+ f.run(`var full=0;busy=()=>false;loadAll=async()=>{full++};loadCounts=async()=>{};db.records={some:{status:'done'},fica:{status:'done'}};synced=snapshot();dirtyTables=new Set();markDirty('records','nova');markDirty('records','some')`);
+ await f.run('refresh()');assert.deepEqual(asked,[['records','nova','some']]);assert.equal(f.run('full'),0);assert.equal(f.run(`Object.keys(db.records).sort().join()`),'fica,nova');assert.equal(f.run('hasChanges(changesBetween(snapshot(),synced))'),false,'nada fica pendente');
+ f.run(`markDirty('records','x');markDirty('app_state')`);await f.run('refresh()');assert.equal(f.run('full'),1,'programação mudou: recarrega tudo');
+ f.run(`markDirty('records')`);await f.run('refresh()');assert.equal(f.run('full'),2,'sem a chave: recarrega tudo')});

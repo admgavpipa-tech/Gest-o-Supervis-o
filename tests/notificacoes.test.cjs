@@ -30,9 +30,9 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  for(const [k,id] of Object.entries(ids)){const role=k.replace(/2$/,'')==='semaparelho'?'analista':k.replace(/2$/,'');await db.query('insert into auth.users(id,email) values($1,$2)',[id,k+'@x']);await db.query('insert into profiles(id,name,email,role) values($1,$2,$3,$4)',[id,names[k],k+'@x',role])}
 
  await t.test('cada pessoa cadastra o próprio aparelho; sem login não; dados inválidos não',async()=>{
-  for(const k of ['gestor','gestor2','analista','contratos','garcom']){await actor(ids[k]);const r=await device('subscribe',{endpoint:'https://push.example/'+k,p256dh:P256DH,auth:AUTH});assert.equal(r.here,true)}
+  for(const k of ['gestor','gestor2','analista','contratos','garcom']){await actor(ids[k]);const r=await device('subscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/'+k,p256dh:P256DH,auth:AUTH});assert.equal(r.here,true)}
   await actor(ids.analista);await assert.rejects(()=>device('subscribe',{endpoint:'http://inseguro/x',p256dh:P256DH,auth:AUTH}),/inválido/);
-  await assert.rejects(()=>device('subscribe',{endpoint:'https://push.example/z',p256dh:'<script>',auth:AUTH}),/inválido/);
+  await assert.rejects(()=>device('subscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/z',p256dh:'<script>',auth:AUTH}),/inválido/);
   await db.query(`select set_config('request.jwt.claim.sub','',false)`);await assert.rejects(()=>device('status'),/Entre com o seu login/);
   await db.exec('reset role');await db.exec('set role anon');await assert.rejects(()=>device('status'),/permission denied/);await owner()});
 
@@ -43,11 +43,11 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   await owner();await db.exec('set role service_role');assert.ok(Array.isArray((await db.query('select * from gav_push_claim()')).rows));await owner()});
 
  await t.test('o aparelho passa a ser de quem logou nele; desativar só tira o próprio',async()=>{
-  await actor(ids.contratos);await device('subscribe',{endpoint:'https://push.example/compartilhado',p256dh:P256DH,auth:AUTH});
-  await actor(ids.analista);await device('subscribe',{endpoint:'https://push.example/compartilhado',p256dh:P256DH,auth:AUTH});
-  await owner();assert.equal((await db.query(`select user_id from push_subs where endpoint='https://push.example/compartilhado'`)).rows[0].user_id,ids.analista);
-  await actor(ids.contratos);await device('unsubscribe',{endpoint:'https://push.example/compartilhado'});await owner();assert.equal((await db.query(`select count(*)::int n from push_subs where endpoint='https://push.example/compartilhado'`)).rows[0].n,1,'não apaga o aparelho da colega');
-  await actor(ids.analista);await device('unsubscribe',{endpoint:'https://push.example/compartilhado'});await owner();assert.equal((await db.query(`select count(*)::int n from push_subs where endpoint='https://push.example/compartilhado'`)).rows[0].n,0)});
+  await actor(ids.contratos);await device('subscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/compartilhado',p256dh:P256DH,auth:AUTH});
+  await actor(ids.analista);await device('subscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/compartilhado',p256dh:P256DH,auth:AUTH});
+  await owner();assert.equal((await db.query(`select user_id from push_subs where endpoint='https://fcm.googleapis.com/fcm/send/compartilhado'`)).rows[0].user_id,ids.analista);
+  await actor(ids.contratos);await device('unsubscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/compartilhado'});await owner();assert.equal((await db.query(`select count(*)::int n from push_subs where endpoint='https://fcm.googleapis.com/fcm/send/compartilhado'`)).rows[0].n,1,'não apaga o aparelho da colega');
+  await actor(ids.analista);await device('unsubscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/compartilhado'});await owner();assert.equal((await db.query(`select count(*)::int n from push_subs where endpoint='https://fcm.googleapis.com/fcm/send/compartilhado'`)).rows[0].n,0)});
 
  await t.test('tarefa nova avisa quem recebeu, não quem criou; tarefa para aceitar e a resposta também',async()=>{await queue();
   await actor(ids.gestor);const tk=await add('tarefa',{title:'Conferir malote',assignees:[ids.analista,ids.gestor]});
@@ -60,6 +60,9 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   await actor(ids.contratos);await db.query('select gav_adm_task_answer($1,true)',[pt.id]);
   q=await queue();assert.deepEqual(q.map(x=>[who(x.user_id),x.title]),[['analista','Cris aceitou a tarefa']])});
 
+ await t.test('aparelho só é aceito nos serviços de notificação dos navegadores',async()=>{await actor(ids.gestor);
+  const sub=u=>db.query(`select gav_push_device('subscribe',$1,$2,$3)`,[u,'B'.repeat(87),'a'.repeat(22)]);
+  for(const u of ['https://interno.example/x','https://fcm.googleapis.com.malicioso.example/x','https://malicioso.example/fcm.googleapis.com/','http://fcm.googleapis.com/x','https://x@malicioso.example/'])await assert.rejects(()=>sub(u),/inválido/,u)});
  await t.test('transferência: quem recebe é avisado e quem pediu sabe a resposta',async()=>{await queue();
   await actor(ids.gestor);const tk=await add('tarefa',{title:'Relatório',assignees:[ids.contratos]});await queue();
   await actor(ids.contratos);const tr=await add('tarefa_transf',{task:tk.id,title:'Relatório',date:'2026-12-01',from:ids.contratos,to:ids.analista,status:'pendente'});
@@ -86,16 +89,16 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
  await t.test('quem não tem aparelho não acumula aviso; teste só para si',async()=>{await queue();
   await actor(ids.gestor);await add('tarefa',{title:'Para quem não tem aparelho',assignees:[ids.semaparelho]});assert.equal((await queue()).length,0);
   await actor(ids.semaparelho);await assert.rejects(()=>device('test'),/primeiro/);
-  await actor(ids.analista);await assert.rejects(()=>device('test'),/primeiro/);await device('test',{endpoint:'https://push.example/analista'});const q=await queue();assert.deepEqual(q.map(x=>who(x.user_id)),['analista'])});
+  await actor(ids.analista);await assert.rejects(()=>device('test'),/primeiro/);await device('test',{endpoint:'https://fcm.googleapis.com/fcm/send/analista'});const q=await queue();assert.deepEqual(q.map(x=>who(x.user_id)),['analista'])});
 
  await t.test('teste: só no aparelho que pediu e sem empilhar (ativar + testar = um aviso pendente)',async()=>{await queue();
-  await actor(ids.analista);await device('subscribe',{endpoint:'https://push.example/analista-pc',p256dh:P256DH,auth:AUTH});
-  await device('test',{endpoint:'https://push.example/analista'});await device('test',{endpoint:'https://push.example/analista'});await device('test',{endpoint:'https://push.example/analista'});
+  await actor(ids.analista);await device('subscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/analista-pc',p256dh:P256DH,auth:AUTH});
+  await device('test',{endpoint:'https://fcm.googleapis.com/fcm/send/analista'});await device('test',{endpoint:'https://fcm.googleapis.com/fcm/send/analista'});await device('test',{endpoint:'https://fcm.googleapis.com/fcm/send/analista'});
   await owner();const pend=(await db.query("select user_id,endpoint,tag from push_queue where sent_at is null")).rows;
-  assert.equal(pend.length,1,'três toques seguidos: um aviso só');assert.equal(pend[0].endpoint,'https://push.example/analista');assert.equal(pend[0].tag,'teste');
-  await db.exec('set role service_role');const c=(await db.query('select * from gav_push_claim()')).rows;assert.equal(c[0].endpoint,'https://push.example/analista','a função entrega só nesse aparelho');await owner();
-  await actor(ids.analista);await assert.rejects(()=>device('test',{endpoint:'https://push.example/de-outro'}),/primeiro/);
-  await device('unsubscribe',{endpoint:'https://push.example/analista-pc'});await queue()});
+  assert.equal(pend.length,1,'três toques seguidos: um aviso só');assert.equal(pend[0].endpoint,'https://fcm.googleapis.com/fcm/send/analista');assert.equal(pend[0].tag,'teste');
+  await db.exec('set role service_role');const c=(await db.query('select * from gav_push_claim()')).rows;assert.equal(c[0].endpoint,'https://fcm.googleapis.com/fcm/send/analista','a função entrega só nesse aparelho');await owner();
+  await actor(ids.analista);await assert.rejects(()=>device('test',{endpoint:'https://fcm.googleapis.com/fcm/send/de-outro'}),/primeiro/);
+  await device('unsubscribe',{endpoint:'https://fcm.googleapis.com/fcm/send/analista-pc'});await queue()});
 
  await t.test('fila: cada aviso sai uma vez',async()=>{await queue();await actor(ids.gestor);await add('tarefa',{title:'Uma vez',assignees:[ids.analista]});
   await owner();await db.exec('set role service_role');const a=(await db.query('select * from gav_push_claim()')).rows,b=(await db.query('select * from gav_push_claim()')).rows;
@@ -110,7 +113,7 @@ test('banco: notificações (aparelhos, fila, bom dia e permissões)',async t=>{
   const [message]=await take(first);
   assert.ok(message.id);
   assert.equal((await take(second)).length,0);
-  const endpoint='https://push.example/analista';
+  const endpoint='https://fcm.googleapis.com/fcm/send/analista';
   await finish(message.id,first,[endpoint],true);
   assert.equal((await take(second)).length,0,'aguarda o intervalo');
   await owner();
@@ -180,7 +183,7 @@ test('banco: bom dia do administrativo conta as tarefas de hoje (mesma repetiç�
  const ana='c2222222-2222-4222-8222-222222222222',cris='c3333333-3333-4333-8333-333333333333',chefe='c1111111-1111-4111-8111-111111111111';
  for(const [id,name,role] of [[chefe,'Carlos','gestor'],[ana,'Ana Souza','analista'],[cris,'Cris Melo','contratos']]){await db.query('insert into auth.users(id,email) values($1,$2)',[id,id+'@x']);await db.query('insert into profiles(id,name,email,role) values($1,$2,$3,$4)',[id,name,id+'@x',role])}
  const as=async id=>{await db.query(`select set_config('request.jwt.claim.sub',$1,false)`,[id]);await db.exec('set role authenticated')};
- for(const id of [ana,cris]){await as(id);await db.query('select gav_push_device($1,$2,$3,$4)',['subscribe','https://push.example/'+id,P256DH,AUTH])}
+ for(const id of [ana,cris]){await as(id);await db.query('select gav_push_device($1,$2,$3,$4)',['subscribe','https://fcm.googleapis.com/fcm/send/'+id,P256DH,AUTH])}
  await db.exec('reset role');await db.query(`select set_config('request.jwt.claim.sub','',false)`);
  const ins=(kind,data,by=chefe,at='2026-11-01T12:00:00Z')=>db.query('insert into adm_items(kind,data,created_by,created_at) values($1,$2,$3,$4)',[kind,JSON.stringify(data),by,at]);
  await ins('tarefa',{title:'Diária',assignees:[ana],repeat:{type:'daily',every:1},start:'2026-11-01'});
@@ -262,7 +265,7 @@ test('Edge Function confirma o aparelho aceito e mantém o que teve erro transit
  const {makeVapidKeys}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
  const keys=await makeVapidKeys();
  const mockUser='77777777-7777-4777-8777-777777777777';
- const targets=['https://push.example/sent','https://push.example/retry','https://push.example/done'];
+ const targets=['https://fcm.googleapis.com/fcm/send/sent','https://fcm.googleapis.com/fcm/send/retry','https://fcm.googleapis.com/fcm/send/done'];
  const p256dh=webKey.getPublicKey().toString('base64url');
  let handled, finish;
  const calls=[];
@@ -273,7 +276,7 @@ test('Edge Function confirma o aparelho aceito e mantém o que teve erro transit
    calls.push(url);
    const pathname=new URL(url).pathname;
    const result=data=>new Response(JSON.stringify(data),{status:200});
-   if(url.startsWith('https://push.example/'))return new Response(null,{status:url.endsWith('/retry')?503:201});
+   if(url.startsWith('https://fcm.googleapis.com/fcm/send/'))return new Response(null,{status:url.endsWith('/retry')?503:201});
    if(pathname.endsWith('/push_cron'))return result([{secret:'segredo-do-agendador'}]);
    if(pathname.endsWith('/auth/v1/user'))return options.headers.Authorization==='Bearer a.b.membro'?result({id:mockUser}):new Response('{}',{status:401});
    if(pathname.endsWith('/profiles'))return result(url.includes(mockUser)?[{id:mockUser}]:[]);

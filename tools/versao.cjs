@@ -14,4 +14,5 @@ let html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 for(const f of ['operation.js','admin.css','reliability.js','admin.js','estoque.js','avisos.js']){const v=crypto.createHash('sha1').update(fs.readFileSync(path.join(root,f))).digest('hex').slice(0,10);
  html=html.replace(new RegExp(`(href|src)="${f.replace('.','\\.')}(\\?v=[0-9a-f]+)?"`),`$1="${f}?v=${v}"`)}
 html=html.replace(/<meta http-equiv="Content-Security-Policy" content="[^"]*">/,`<meta http-equiv="Content-Security-Policy" content="${csp(html)}">`);
+{const op=fs.readFileSync(path.join(root,'operation.js'),'utf8').match(/supabaseUrl:\s*'([^']+)'/);if(op)html=html.replace(/(<link id="db-conn" rel="preconnect" href=")[^"]*/,`$1${new URL(op[1]).origin}`)}
 fs.writeFileSync(path.join(root,'index.html'),html);console.log('versões e política de segurança atualizadas');

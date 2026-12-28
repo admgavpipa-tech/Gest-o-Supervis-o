@@ -713,6 +713,22 @@ language sql stable security definer set search_path = public as $$
 revoke all on function public.gav_adm_task_office(text) from public, anon;
 grant execute on function public.gav_adm_task_office(text) to authenticated;
 
+-- As duas listas abaixo são calculadas uma vez por consulta (antes a regra procurava tarefa por tarefa, linha por linha):
+-- os tipos que a pessoa pode ver ou alterar, e as tarefas que aparecem para o administrativo (as próprias e as da equipe).
+create or replace function public.gav_adm_kinds(p_write boolean) returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(k), '{}') from unnest(array['tarefa','tarefa_feita','tarefa_transf','chamado','contrato','parceiro','nota','pedido','caixa','pagamento','reposicao']) k
+  where public.gav_adm_can(k, p_write) $$;
+revoke all on function public.gav_adm_kinds(boolean) from public, anon;
+grant execute on function public.gav_adm_kinds(boolean) to authenticated;
+create or replace function public.gav_adm_tasks_visible() returns text[]
+language sql stable security definer set search_path = public as $$
+  select case when public.gav_adm_office() then (select coalesce(array_agg(id::text), '{}') from adm_items where kind = 'tarefa' and (created_by = auth.uid()
+    or data->'assignees' ? auth.uid()::text
+    or (jsonb_typeof(data->'assignees') = 'array' and data->'assignees' ?| (select coalesce(array_agg(p.id::text), '{}') from profiles p where p.role in ('contratos','analista'))))) else '{}' end $$;
+revoke all on function public.gav_adm_tasks_visible() from public, anon;
+grant execute on function public.gav_adm_tasks_visible() to authenticated;
+
 -- Autoria e horário gravados pelo servidor.
 create or replace function public.gav_adm_stamp() returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -736,7 +752,21 @@ create or replace function public.gav_adm_task_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare uid text := auth.uid()::text; a text; olda jsonb := '[]'; oldp jsonb := '[]'; newa jsonb; newp jsonb;
 begin
-  if new.kind <> 'tarefa' or auth.uid() is null or public.is_manager() or current_setting('gav.answering', true) = 'on' then return new; end if;
+  if auth.uid() is null or public.is_manager() or current_setting('gav.answering', true) = 'on' then return new; end if;
+  -- Histórico e comentários só crescem: quem não é da gestão não apaga nem reescreve o que já foi registrado.
+  if tg_op = 'UPDATE' then
+    foreach a in array array['log','comments'] loop
+      if jsonb_typeof(old.data->a) = 'array' and not coalesce(jsonb_typeof(new.data->a) = 'array' and (new.data->a) @> (old.data->a), false) then
+        raise exception 'O histórico não pode ser apagado.' using errcode = '42501'; end if;
+    end loop;
+  end if;
+  -- Transferência: só quem recebe responde, uma vez, e só muda a resposta (nem quem enviou aceita pela colega).
+  if new.kind = 'tarefa_transf' and tg_op = 'UPDATE' then
+    if new.data - 'status' - 'answeredAt' - 'answeredBy' is distinct from old.data - 'status' - 'answeredAt' - 'answeredBy'
+      or old.data->>'to' is distinct from uid or old.data->>'status' is distinct from 'pendente' or coalesce(new.data->>'status', '') not in ('aceita','recusada') then
+      raise exception 'Só quem recebe a tarefa pode aceitar ou recusar.' using errcode = '42501'; end if;
+  end if;
+  if new.kind <> 'tarefa' then return new; end if;
   newa := case when jsonb_typeof(new.data->'assignees') = 'array' then new.data->'assignees' else '[]'::jsonb end;
   newp := case when jsonb_typeof(new.data->'pending') = 'array' then new.data->'pending' else '[]'::jsonb end;
   if tg_op = 'UPDATE' then
@@ -779,9 +809,9 @@ revoke all on public.adm_items from anon;
 grant select, insert, update, delete on public.adm_items to authenticated;
 drop policy if exists "adm: leitura" on public.adm_items;
 create policy "adm: leitura" on public.adm_items for select to authenticated using (
-  public.gav_adm_can(kind, false) and (public.is_manager() or kind not in ('tarefa','tarefa_feita')
-    or (kind = 'tarefa' and (data->'assignees' ? auth.uid()::text or created_by = auth.uid() or (public.gav_adm_office() and public.gav_adm_office_assigned(data))))
-    or (kind = 'tarefa_feita' and (created_by = auth.uid() or public.gav_adm_task_mine(data->>'task') or (public.gav_adm_office() and public.gav_adm_task_office(data->>'task'))))));
+  kind in (select unnest(public.gav_adm_kinds(false))) and ((select public.is_manager()) or kind not in ('tarefa','tarefa_feita') or created_by = (select auth.uid())
+    or (kind = 'tarefa' and (data->'assignees' ? (select auth.uid())::text or id::text in (select unnest(public.gav_adm_tasks_visible()))))
+    or (kind = 'tarefa_feita' and data->>'task' in (select unnest(public.gav_adm_tasks_visible())))));
 drop policy if exists "adm: inclusão" on public.adm_items;
 create policy "adm: inclusão" on public.adm_items for insert to authenticated with check (
   (public.gav_adm_can(kind, true)
@@ -892,6 +922,11 @@ begin
   end if;
   if new_password is not null and new_password <> '' then
     update auth.users set encrypted_password = extensions.crypt(new_password, extensions.gen_salt('bf')), updated_at = now() where id = target;
+    -- Senha nova encerra os acessos abertos da pessoa (celular perdido, troca de equipe). Quem troca a própria continua.
+    if target is distinct from auth.uid() then
+      begin execute 'delete from auth.sessions where user_id = $1' using target;
+      exception when others then raise notice 'Sessões não encerradas: %', sqlerrm; end;
+    end if;
   end if;
   update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = target;
 end $$;
@@ -1014,7 +1049,7 @@ create schema if not exists private;
 revoke all on schema private from public, anon;
 grant usage on schema private to authenticated;
 do $$ declare h text; o oid; def text; args text; params text; rt text; begin
-  foreach h in array array['is_member','is_manager','gav_cleaning','gav_adm_modules','gav_adm_office','gav_adm_office_assigned','gav_adm_can','gav_adm_task_mine','gav_adm_task_office'] loop
+  foreach h in array array['is_member','is_manager','gav_cleaning','gav_adm_modules','gav_adm_office','gav_adm_office_assigned','gav_adm_can','gav_adm_task_mine','gav_adm_task_office','gav_adm_kinds','gav_adm_tasks_visible'] loop
     select p.oid into o from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = h;
     if o is null then continue; end if;
     if (select prosecdef from pg_proc where oid = o) then
@@ -1035,4 +1070,20 @@ end $$;
 -- Primeiro gestor: sem e-mail fixo no código (o repositório é público). A gestão já existe; remove a regra antiga.
 drop trigger if exists gav_first_manager on auth.users;
 drop function if exists public.gav_first_manager();
+-- Desempenho: nas regras de acesso, "quem é a pessoa" e "é da gestão?" são calculados uma vez por consulta, não a cada linha.
+-- O resultado é o mesmo (recomendação da Supabase para RLS). Pode rodar de novo sem problema; os outros arquivos .sql chamam no fim.
+create or replace function private.gav_fast_policies() returns void
+language plpgsql set search_path = public as $$
+declare p record; q text; w text;
+  re constant text := '(?<!SELECT )(?<!SELECT public\.)(auth\.uid\(\)|(public\.)?(is_manager|is_member|gav_cleaning|gav_adm_office|gav_stock_member|gav_can_count|gav_today)\(\))';
+begin
+  for p in select * from pg_policies where schemaname = 'public' loop
+    q := regexp_replace(p.qual, re, '(SELECT \1)', 'g'); w := regexp_replace(p.with_check, re, '(SELECT \1)', 'g');
+    if q is distinct from p.qual or w is distinct from p.with_check then
+      execute format('alter policy %I on public.%I', p.policyname, p.tablename) || coalesce(' using (' || q || ')', '') || coalesce(' with check (' || w || ')', '');
+    end if;
+  end loop;
+end $$;
+revoke all on function private.gav_fast_policies() from public, anon, authenticated;
+select private.gav_fast_policies();
 commit;

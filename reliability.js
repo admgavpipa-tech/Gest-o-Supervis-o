@@ -107,12 +107,38 @@ async function persist(){
   return false;
  }finally{saving--;renderSyncNotice()}
 }
+// O tempo real diz qual tabela (e qual linha) mudou: busca só aquilo, em vez de baixar tudo de novo em cada aparelho.
+// Sem essa informação (null), recarrega tudo.
+const CORE_TABLES=['profiles','app_state','records','picks','closed','config_history'],OWN_TABLES=['gav_notices','gav_notice_reads','gav_seen'],KEYED_TABLES=['records','picks','closed'];
+let dirtyTables=new Set(),dirtyKeys={},onlyTables=null;
+function markDirty(table,key){if(!table){dirtyTables=null;dirtyKeys={};return}if(!dirtyTables||OWN_TABLES.includes(table))return;dirtyTables.add(table);
+ if(KEYED_TABLES.includes(table))(dirtyKeys[table]||=new Set()).add(key||null)}
+// Só linhas conhecidas e poucas: busca essas linhas. Devolve false quando é melhor recarregar tudo.
+async function loadChanged(tables,keys){
+ const core=[...tables].filter(t=>CORE_TABLES.includes(t));if(!synced||!core.length||core.some(t=>!KEYED_TABLES.includes(t)||!keys[t]||keys[t].has(null)||keys[t].size>60))return false;
+ const epoch=dataEpoch,actor=authId;
+ const got=await Promise.all(core.map(async t=>{const ks=[...keys[t]],r=await sb.from(t).select(t==='records'?'key,data':'*').in('key',ks);if(r.error)throw r.error;return [t,ks,new Map((r.data||[]).map(x=>[x.key,x]))]}));
+ if(actor!==authId||epoch!==dataEpoch||saving||pendingSave)return false;
+ for(const [t,ks,rows] of got)for(const k of ks){const x=rows.get(k);
+  if(!x){delete db[t][k];delete synced[t][k];continue}
+  db[t][k]=t==='records'?x.data:t==='picks'?{lists:x.lists,at:x.at}:{time:x.time};synced[t][k]=JSON.stringify(db[t][k])}
+ return true;
+}
+const needsTable=(...names)=>!onlyTables||names.some(n=>onlyTables.has(n));
+// Abre o app: com o próprio perfil em mãos, pede os dados e as contagens ao mesmo tempo (menos idas ao servidor em fila).
+async function openData(){
+ const own=await sb.from('profiles').select(PROFILE_COLS).eq('id',authId).maybeSingle();if(own.error)throw own.error;
+ if(!own.data?.active||own.data.archived){await loadAll();if(me())await loadCounts();return}
+ db.users=[{...own.data,name:personName(own.data.name),email:'',created:own.data.created_at}];dirtyTables=new Set();dirtyKeys={};
+ await Promise.all([loadAll(),loadCounts()]);
+}
 async function refresh(){
- if(!authId)return;if(saving||pendingSave)return;
+ if(!authId)return;if(dirtyTables&&!dirtyTables.size)return;if(saving){clearTimeout(refresh.t);refresh.t=setTimeout(refresh,2000);return}if(pendingSave)return;
  // Contagem em edição: não redesenha a tela no meio dela (o andamento vai ao servidor por conta própria).
  const busy=document.querySelector('.dialog')||view.page==='g-add'||document.activeElement?.matches?.('input,textarea,select')||document.querySelector('#count-form[data-dirty="1"]');
  if(busy){clearTimeout(refresh.t);refresh.t=setTimeout(refresh,2000);return}
- try{await loadAll();await loadCounts()}catch(e){console.error(e.message);return}
+ const changed=dirtyTables,keys=dirtyKeys;dirtyTables=new Set();dirtyKeys={};onlyTables=changed;
+ try{if(needsTable(...CORE_TABLES)&&!(changed&&await loadChanged(changed,keys)))await loadAll();await loadCounts()}catch(e){markDirty(null);console.error(e.message);return}finally{onlyTables=null}
  if(!me()){signOutLocal('Seu acesso foi desativado.');return}
  render();
 }

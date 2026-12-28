@@ -23,7 +23,7 @@ test('banco: avisos da gestão e o que cada um já viu',async t=>{
  const ids={gestor:'e1111111-1111-4111-8111-111111111111',asg:'e2222222-2222-4222-8222-222222222222',asg2:'e3333333-3333-4333-8333-333333333333',garcom:'e4444444-4444-4444-8444-444444444444',analista:'e5555555-5555-4555-8555-555555555555'};
  const roles={gestor:'gestor',asg:'asg',asg2:'asg',garcom:'garcom',analista:'analista'};
  for(const [k,id] of Object.entries(ids)){await db.query('insert into auth.users(id,email) values($1,$2)',[id,k+'@x']);await db.query('insert into profiles(id,name,email,role) values($1,$2,$3,$4)',[id,k.toUpperCase()+' Silva',k+'@x',roles[k]])}
- for(const k of ['asg','garcom','analista']){await actor(ids[k]);await db.query('select gav_push_device($1,$2,$3,$4)',['subscribe','https://push.example/'+k,P256DH,AUTH])}
+ for(const k of ['asg','garcom','analista']){await actor(ids[k]);await db.query('select gav_push_device($1,$2,$3,$4)',['subscribe','https://fcm.googleapis.com/fcm/send/'+k,P256DH,AUTH])}
  const q=async(s,p)=>(await db.query(s,p)).rows;
  const send=async(data)=>{await actor(ids.gestor);return (await q(`insert into gav_notices(title,body,audience,sectors,people) values($1,$2,$3,$4,$5) returning *`,[data.title,data.body||'',data.audience,data.sectors||[],data.people||[]]))[0]};
  const queue=async()=>{await owner();const r=await q('select user_id,title,body from push_queue where sent_at is null order by id');await q('update push_queue set sent_at=now() where sent_at is null');return r};

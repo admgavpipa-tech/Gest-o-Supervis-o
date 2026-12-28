@@ -112,4 +112,6 @@ grant execute on function public.gav_notice_for(text, text[], uuid[], uuid) to a
 -- Aviso novo aparece na hora em quem está com o app aberto (cada um só recebe o que pode ler).
 do $$ begin alter publication supabase_realtime add table public.gav_notices; exception when duplicate_object then null; end $$;
 
+-- Regras de acesso rápidas (ver private.gav_fast_policies em administrativo.sql).
+do $$ begin perform private.gav_fast_policies(); exception when undefined_function or invalid_schema_name then null; end $$;
 commit;

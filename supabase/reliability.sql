@@ -249,4 +249,6 @@ update records r set data=r.data||jsonb_build_object('snapshot',jsonb_build_obje
  'materials','','photoRequired',false,'repeat',jsonb_build_object('type','once'),'start',r.date,'end',r.date,
  'overdue',left(r.key,7)='atraso:','previousDate',case when left(r.key,7)='atraso:' then split_part(r.key,':',3) else null end))
 where not(r.data ? 'snapshot') and r.data ? 'by' and r.data->>'status' in ('done','justified');
+-- Regras de acesso rápidas (ver private.gav_fast_policies em administrativo.sql).
+do $$ begin perform private.gav_fast_policies(); exception when undefined_function or invalid_schema_name then null; end $$;
 commit;

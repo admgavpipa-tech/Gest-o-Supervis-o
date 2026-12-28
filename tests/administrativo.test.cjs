@@ -125,6 +125,27 @@ test('banco: área administrativa',async t=>{
   await owner();const intruso='a7777777-7777-4777-8777-777777777777';await db.query(`insert into auth.users(id,email) values($1,'qualquer@empresa.com.br')`,[intruso]);
   assert.equal((await db.query('select count(*)::int n from profiles where id=$1',[intruso])).rows[0].n,0,'login novo não vira perfil sozinho');
   assert.equal((await db.query(`select count(*)::int n from pg_trigger where tgname='gav_first_manager'`)).rows[0].n,0,'regra do primeiro gestor removida')});
+ await t.test('transferência: só quem recebe responde, uma vez, e não muda mais nada; histórico não é apagado',async()=>{
+  await owner();await db.query('update profiles set active=true where id=any($1)',[[ids.contratos,ids.analista]]);
+  await actor(ids.gestor);const tk=await add('tarefa',{title:'Malote',assignees:[ids.contratos]});
+  await actor(ids.contratos);const tr=await add('tarefa_transf',{task:tk.id,date:'2026-12-02',from:ids.contratos,to:ids.analista,status:'pendente'});
+  const put=(id,d)=>db.query('update adm_items set data=data||$2::jsonb where id=$1',[id,JSON.stringify(d)]);const st=async()=>(await db.query('select data from adm_items where id=$1',[tr.id])).rows[0].data;
+  await put(tr.id,{status:'aceita'}).catch(()=>{});await owner();assert.equal((await st()).status,'pendente','quem enviou não aceita pela colega');
+  await actor(ids.analista);await put(tr.id,{status:'aceita',date:'2026-12-09'}).catch(()=>{});await owner();assert.equal((await st()).status,'pendente','não troca a data ao aceitar');
+  await actor(ids.analista);await put(tr.id,{status:'aceita',answeredBy:'Ana'});await put(tr.id,{status:'recusada'}).catch(()=>{});await owner();assert.equal((await st()).status,'aceita','responde uma vez só');
+  await actor(ids.analista);const pg=await add('pagamento',{value:10,log:[{at:'1',by:'Ana',text:'lançou'}]});
+  await assert.rejects(()=>put(pg.id,{value:20,log:[]}),/histórico não pode/);
+  await put(pg.id,{value:20,log:[{at:'1',by:'Ana',text:'lançou'},{at:'2',by:'Ana',text:'corrigiu'}]});
+  await actor(ids.gestor);assert.equal((await db.query('select data from adm_items where id=$1',[pg.id])).rows[0].data.value,20)});
+ await t.test('senha nova dada pela gestão encerra os acessos da pessoa',async()=>{await owner();
+  await db.exec(`create table if not exists auth.sessions(id uuid default gen_random_uuid(),user_id uuid);create or replace function extensions.gen_salt(text) returns text language sql as 'select $1';create or replace function extensions.crypt(text,text) returns text language sql as 'select md5($1)'`);
+  await db.query('insert into auth.sessions(user_id) values($1),($2)',[ids.analista,ids.gestor]);
+  await actor(ids.gestor);await db.query(`select admin_set_login($1,null,'senha-nova-123')`,[ids.analista]);await db.query(`select admin_set_login($1,null,'senha-nova-123')`,[ids.gestor]);
+  await owner();assert.deepEqual((await db.query('select user_id from auth.sessions')).rows.map(r=>r.user_id),[ids.gestor])});
+ await t.test('regras de acesso calculam a permissão uma vez por consulta e não mudam ao rodar de novo',async()=>{await owner();
+  const pols=async()=>(await db.query(`select tablename,policyname,qual,with_check from pg_policies where schemaname='public' order by 1,2`)).rows;const one=await pols();
+  for(const p of one)for(const q of [p.qual,p.with_check])if(q)assert.doesNotMatch(q,/(?<!SELECT )(auth\.uid\(\)|is_manager\(\))/,p.policyname);
+  await db.exec(fs.readFileSync(path.join(root,'supabase','administrativo.sql'),'utf8'));assert.deepEqual(await pols(),one)});
  await t.test('rodar o reliability.sql de novo não afrouxa a leitura das fotos',async()=>{await owner();await db.exec(fs.readFileSync(path.join(root,'supabase','reliability.sql'),'utf8'));
   const pol=(await db.query(`select policyname,coalesce(qual,with_check) q from pg_policies where schemaname='storage' and tablename='objects' and policyname like 'fotos:%' order by 1`)).rows;
   for(const r of pol.filter(r=>/leitura|envio/.test(r.policyname)))assert.match(r.q,/gav_cleaning/,r.policyname);

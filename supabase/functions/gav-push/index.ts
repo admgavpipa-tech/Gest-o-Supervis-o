@@ -161,6 +161,14 @@ async function fromMember(req) {
 // Pedidos do app (equipe) em sequência viram um só: a fila já é processada a cada minuto pelo agendador.
 let lastMemberRun = 0;
 
+// Só entrega nos serviços de notificação dos navegadores: um endereço forjado não faz o servidor chamar outro lugar.
+export function pushHostAllowed(endpoint) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === 'https:' && !u.port && /^(([a-z0-9-]+\.)*(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)|android\.googleapis\.com)$/.test(u.hostname);
+  } catch (_) { return false; }
+}
+
 export function pushDeliveryStatus(status) {
   if (status >= 200 && status < 300) return 'sent';
   if (status === 404 || status === 410) return 'expired';
@@ -186,6 +194,7 @@ async function deliver(messages, keys, token = null) {
     let retry = false, failed = devices.length === 0 && done.size === 0;
     await Promise.all(devices.map(async (sub) => {
       try {
+        if (!pushHostAllowed(sub.endpoint)) { failed = true; return; }
         const tag = message.tag || (message.id ? `gav-${message.id}` : undefined);
         const status = await sendPush(sub, { title: message.title, body: message.body, go: message.go || '', tag }, keys, subject, timedFetch, message.daily ? 36000 : 86400);
         const outcome = pushDeliveryStatus(status);

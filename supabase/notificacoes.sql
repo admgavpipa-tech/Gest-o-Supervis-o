@@ -185,7 +185,8 @@ begin
   if me is null or not exists(select 1 from profiles where id = me and active and not archived and not coalesce(pending, false)) then
     raise exception 'Entre com o seu login para ativar as notificações.' using errcode = '42501'; end if;
   if p_op = 'subscribe' then
-    if coalesce(p_endpoint, '') !~ '^https://' or length(p_endpoint) > 1000 or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{80,100}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{16,30}$' then
+    -- Só os serviços de notificação dos navegadores (Google, Mozilla, Apple e Microsoft): o servidor não envia para outro endereço.
+    if coalesce(p_endpoint, '') !~ '^https://(([a-z0-9-]+\.)*(fcm\.googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)|android\.googleapis\.com)/' or length(p_endpoint) > 1000 or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{80,100}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{16,30}$' then
       raise exception 'Aparelho inválido para notificações.' using errcode = '22023'; end if;
     -- Um aparelho é de quem está logado nele agora.
     insert into push_subs(endpoint, user_id, p256dh, auth, daily, daily_at)

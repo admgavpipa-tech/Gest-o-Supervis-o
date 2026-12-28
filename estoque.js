@@ -100,25 +100,26 @@ function stMoveRow(m,undo){const it=stById(m.item_id),T={saida:['Baixa','out'],e
 // Quem deu a baixa corrige ou desfaz a própria por até 3 dias; a gestão, qualquer lançamento.
 const stCanEdit=m=>!m.count_key&&(isManager()||(m.created_by===authId&&spDay(m.created_at)>=addDays(today(),-3)));
 const stCanUndo=stCanEdit;
-const stFindMove=id=>stMoves.find(x=>x.id===id)||Object.values(stMonthCache).flat().find(x=>x.id===id);
+const stFindMove=id=>stMoves.find(x=>x.id===id)||Object.values(stMonthCache).flatMap(x=>x.rows||[]).find(x=>x.id===id);
 function stEditDialog(m){const it=stById(m.item_id),T={saida:'baixa',entrada:'entrada',ajuste:'balanço'}[m.type];
  openModal(modalHead('Corrigir '+T)+`<form id="st-edit-form"><p class="subtitle"><b>${esc(it?.name||'Item')}</b> · ${esc(stName(it?.stock))} · ${dateBR(m.date)}${m.created_at?' às '+timeOf(m.created_at):''} · lançado por ${esc(shortName(m.created_by_name||'—'))}</p>
  ${m.type==='ajuste'?`<p class="micro">${icon('info')}A quantidade de um balanço não se corrige: desfaça e faça o balanço de novo em Lançar → Balanço.</p>`:`<label class="field"><span>Quantidade (${esc(it?.unit||'')})</span><input type="number" name="qty" min="0.01" step="any" inputmode="decimal" required value="${esc(stNum(m.qty))}"></label>`}
  ${m.type==='saida'?`<label class="field"><span>Para quem / onde (opcional)</span><input name="to" maxlength="80" value="${esc(m.to_whom||'')}"></label>`:''}
+ ${m.type==='entrada'?moneyInput('price',m.price,`Preço por ${esc((it?.unit||'unidade').toLowerCase())} <em>(opcional)</em>`,false):''}
  <label class="field"><span>Observação (opcional)</span><input name="note" maxlength="300" value="${esc(m.note||'')}"></label>
  <div class="dialog-actions"><button type="button" class="button outline danger" data-action="adm-st-undo" data-id="${m.id}">${icon('trash')}Desfazer ${T}</button><button class="button" type="submit">${icon('check')}Salvar correção</button></div></form>`);
  document.getElementById('st-edit-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),patch={note:String(f.get('note')||'').trim()||null};
   if(m.type!=='ajuste'){const q=Number(String(f.get('qty')||'').replace(',','.'));if(!(q>0)){toast('Informe a quantidade.');return}patch.qty=q}
   if(m.type==='saida')patch.to_whom=String(f.get('to')||'').trim()||null;
-  if(m.type==='entrada'){const raw=String(f.get('price')||'').trim();if(raw){const pr=parseMoney(raw);if(!(pr>=0)){toast('Confira o preço.');return}patch.price=pr}else patch.price=null}
+  if(m.type==='entrada'){const raw=String(f.get('price')||'').trim();if(raw===moneyText(m.price)){/* preço não mudou */}else if(raw){const pr=parseMoney(raw);if(!(pr>=0)){toast('Confira o preço.');return}patch.price=pr}else patch.price=null}
   const btn=e.target.querySelector('[type=submit]');btn.disabled=true;const {data,error}=await sb.from('stock_moves').update(patch).eq('id',m.id).select();btn.disabled=false;
   if(error||!data?.length){toast(error?stErrText(error):'Não foi possível corrigir: a baixa só pode ser corrigida por quem lançou, em até 3 dias.');return}
   for(const k of Object.keys(stMonthCache))delete stMonthCache[k];closeModal();await loadStock(true);render();toast('Lançamento corrigido. O saldo foi ajustado.')})}
 
 /* ---------- Histórico de baixas ---------- */
 // Administrativo: os próprios lançamentos (baixas e entradas; corrige ou desfaz os dos últimos 3 dias).
-function oStockHist(){if(isManager())return oStockMoves();const mine=!isManager(),days=30,from=addDays(today(),-days+1),q=String(view.stHistQ||'').trim().toLowerCase(),k=stCur(true);
- const all=stMoves.filter(m=>!m.count_key&&m.date>=from&&(!mine||m.created_by===authId)&&(k==='all'||stById(m.item_id)?.stock===k)),list=all.filter(m=>!q||String(stById(m.item_id)?.name||'').toLowerCase().includes(q)||String(m.to_whom||'').toLowerCase().includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.created_at).localeCompare(String(a.created_at))),dates=[...new Set(list.map(m=>m.date))];
+function oStockHist(){if(isManager())return oStockMoves();const mine=!isManager(),days=30,from=addDays(today(),-days+1),q=norm(view.stHistQ).trim(),k=stCur(true);
+ const all=stMoves.filter(m=>!m.count_key&&m.date>=from&&(!mine||m.created_by===authId)&&(k==='all'||stById(m.item_id)?.stock===k)),list=all.filter(m=>!q||norm(stById(m.item_id)?.name).includes(q)||norm(m.to_whom).includes(q)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.created_at).localeCompare(String(a.created_at))),dates=[...new Set(list.map(m=>m.date))];
  return sectorTabs()+pageHead('Estoque',mine?'Meus lançamentos':'Histórico de baixas',mine?`Seus lançamentos dos últimos ${days} dias. Toque no lápis para corrigir ou desfazer um lançamento em até 3 dias.`:`Todas as baixas dos últimos ${days} dias, com quem lançou. Toque no lápis para corrigir ou desfazer.`)+stNotice()+stChips(k,true,'adm-st-hist-stock')+
  `<label class="st-search">${icon('search')}<input type="search" data-st-hist value="${esc(view.stHistQ||'')}" placeholder="Buscar item ou para quem" aria-label="Buscar no histórico"></label>
  <p class="micro">${plural(list.length,'lançamento','lançamentos')}${list.length?' · '+plural(new Set(list.map(m=>m.item_id)).size,'item diferente','itens diferentes'):''}</p>
@@ -126,9 +127,9 @@ function oStockHist(){if(isManager())return oStockMoves();const mine=!isManager(
 
 /* ---------- Saldo (gestão) ---------- */
 // Saldo: o que tem agora em cada estoque. O que comprar (sugestão, o que mais sai) fica só no Pedido do mês.
-function oStock(){if(!isManager())return oStockOut();const k=view.stStock&&view.stStock!=='all'?stCur(false):(STOCKS.find(([x])=>stCount(x)>0)||['adm'])[0],calc=stCalcs(k,10),q=String(view.stSalQ||'').trim().toLowerCase();
+function oStock(){if(!isManager())return oStockOut();const k=view.stStock&&view.stStock!=='all'?stCur(false):(STOCKS.find(([x])=>stCount(x)>0)||['adm'])[0],calc=stCalcs(k,10),q=norm(view.stSalQ).trim();
  const need=calc.filter(c=>['zero','acaba','pedir'].includes(c.status)),zero=calc.filter(c=>c.status==='zero').length,qtyOf=c=>c.qty;
- const list=calc.filter(c=>!q||c.it.name.toLowerCase().includes(q)).sort((a,b)=>String(a.it.grp||'').localeCompare(String(b.it.grp||''),'pt-BR')||a.it.name.localeCompare(b.it.name,'pt-BR')),gs=[];
+ const list=calc.filter(c=>!q||norm(c.it.name).includes(q)).sort((a,b)=>String(a.it.grp||'').localeCompare(String(b.it.grp||''),'pt-BR')||a.it.name.localeCompare(b.it.name,'pt-BR')),gs=[];
  for(const c of list){let x=gs.find(y=>y.g===(c.it.grp||''));if(!x)gs.push(x={g:c.it.grp||'',l:[]});x.l.push(c)}
  const tag=c=>c.status==='conferir'?stStatusTag('conferir'):c.status==='zero'?'<span class="st-tag crit">Zerado</span>':c.status==='acaba'?`<span class="st-tag crit">Dura ${st1(c.days)} dias</span>`:'';
  const row=c=>`<div class="st-sal-row${c.status==='zero'?' zero':''}" data-n="${esc(c.it.name.toLowerCase())}"><span class="grow"><strong>${esc(c.it.name)}</strong>${c.rate>0?`<small>sai ${st1(c.rate)}/dia</small>`:''}</span>${tag(c)}<span class="st-bal${qtyOf(c)<0?' neg':''}"><b>${stQ(qtyOf(c))}</b><small>${esc(c.it.unit)}</small></span></div>`;
@@ -329,7 +330,7 @@ function stItemDialog(it,stock){
  if(a==='adm-st-edit'){const m=stFindMove(id);if(m&&stCanEdit(m))stEditDialog(m);return}
  if(a==='adm-st-hist-stock'){view.stStock=v;render();return}
  if(a==='adm-st-undo'){const m=stFindMove(id),it=m&&stById(m.item_id);if(!m)return;closeModal();
-  confirmDialog(`Desfazer ${m.type==='saida'?'a baixa':m.type==='entrada'?'a entrada':'o balanço'} de ${stQ(m.type==='ajuste'?m.delta:m.qty)} ${it?.unit||''} de ${it?.name||'item'}?`,'O saldo volta ao que era antes deste lançamento.','Desfazer',async()=>{const {error,count}=await sb.from('stock_moves').delete({count:'exact'}).eq('id',id);if(error||!count){toast(error?stErrText(error):'Não foi possível desfazer: só quem lançou, em até 3 dias, ou a gestão.');return}for(const k of Object.keys(stMonthCache))delete stMonthCache[k];await loadStock(true);render();toast('Lançamento desfeito.')});return}
+  confirmDialog(`Desfazer ${m.type==='saida'?'a baixa':m.type==='entrada'?'a entrada':'o balanço'} de ${stQ(m.type==='ajuste'?m.delta:m.qty)} ${it?.unit||''} de ${it?.name||'item'}?`,'O saldo volta ao que era antes deste lançamento.','Desfazer',async()=>{const {error,count}=await sb.from('stock_moves').delete({count:'exact'}).eq('id',id);if(error||!count){toast(error?stErrText(error):'Não foi possível desfazer: só quem lançou, em até 3 dias, ou a gestão.');return}for(const k of Object.keys(stMonthCache))delete stMonthCache[k];closeModal();await loadStock(true);render();toast('Lançamento desfeito.')});return}
  if(a==='adm-st-margin'){view.stMargin=Number(v);render();return}
  if(a==='adm-st-copy'){const txt=stBuyText();if(!txt){toast('Nada para comprar.');return}try{await navigator.clipboard.writeText(txt);toast('Pedido copiado.')}catch(err){toast('Não foi possível copiar.')}return}
  if(a==='adm-st-export'){await stExportBuy();return}

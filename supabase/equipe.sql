@@ -246,4 +246,6 @@ grant execute on function public.gav_request_access(text, text) to authenticated
 
 do $$ begin alter publication supabase_realtime add table public.counts; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.count_progress; exception when duplicate_object then null; end $$;
+-- Regras de acesso rápidas (ver private.gav_fast_policies em administrativo.sql).
+do $$ begin perform private.gav_fast_policies(); exception when undefined_function or invalid_schema_name then null; end $$;
 commit;

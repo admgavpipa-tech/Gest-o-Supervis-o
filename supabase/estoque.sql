@@ -327,4 +327,6 @@ end $$;
 revoke all on function public.gav_count_previous(text) from public, anon;
 grant execute on function public.gav_count_previous(text) to authenticated;
 
+-- Regras de acesso rápidas (ver private.gav_fast_policies em administrativo.sql).
+do $$ begin perform private.gav_fast_policies(); exception when undefined_function or invalid_schema_name then null; end $$;
 commit;
