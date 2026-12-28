@@ -142,6 +142,8 @@ Para separar as quantidades do Bar e compartilhar o catálogo, aplique `supabase
 
 Para a contagem de entrada e saída por turno, execute de novo `supabase/equipe.sql` e `supabase/administrativo.sql` (nessa ordem). As contagens antigas continuam valendo como saída.
 
+O turno da noite passa da meia-noite: até as 2h, a contagem do Bar ainda vale para o dia anterior (`countDay` no app, `gav_count_day` no banco). Limpeza, estoque e caixas viram à meia-noite.
+
 Aplique os scripts de banco indicados na atualização antes de publicar o código. Quando vários mudarem juntos, rode nesta ordem: `notificacoes.sql` → `equipe.sql` → `administrativo.sql` → `estoque.sql` → `avisos.sql`. O agendamento de notificações existente pode continuar em uso. Os scripts podem ser repetidos à vontade e **não apagam dados**. Se der erro, nada é aplicado, e o banco continua como estava.
 
 Antes de publicar uma mudança no código, rode `npm run versao`. Isso atualiza a versão dos arquivos no `index.html`, para o navegador de todo mundo baixar a versão nova em vez de usar a guardada.

@@ -7,7 +7,7 @@ function fixture(sb={rpc:async()=>({data:{version:1,records:[]}})},storage=new M
  const document={head:element(),body:element(),addEventListener(){},createElement:element,getElementById:()=>element(),querySelector:()=>null,querySelectorAll:()=>[]};
  const c=vm.createContext({window:{supabase:{createClient:()=>sb},GAV_OPERATION:{supabaseUrl:'https://example.test',supabaseKey:'public-test',useGavCatalog}},navigator:{userAgent:'Node',platform:'Node'},document,console:{error(){}},crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},setTimeout:()=>0,clearTimeout(){},requestAnimationFrame(){},URL,Blob,Intl,Date});
  vm.runInContext(main,c);vm.runInContext(reliable,c);vm.runInContext(adminJs,c);vm.runInContext(estoqueJs,c);vm.runInContext(avisosJs,c);
- vm.runInContext(`view.shiftOk=today();render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
+ vm.runInContext(`view.shiftOk=countDay();render=()=>{};renderSyncNotice=()=>{};closeModal=()=>{};var notices=[];toast=x=>notices.push(x);authId='u';db={users:[{id:'u',name:'Pessoa',active:true,role:'asg'}],...${JSON.stringify(cfg)},records:{},picks:{},closed:{}};configVersion=1;synced=snapshot();`,c);
  return {c,storage,run:s=>vm.runInContext(s,c)};
 }
 test('nomes dos perfis são exibidos com capitalização uniforme',async()=>{
@@ -41,14 +41,14 @@ test('recarregamento iniciado antes de uma gravação não substitui a edição'
 });
 test('garçom entra direto na contagem, com os 29 itens, sem histórico',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.page=startPage()`);assert.equal(f.run('view.page'),'w-home');
  const html=f.run('wHome()');assert.equal((html.match(/data-item=/g)||[]).length,29);assert.match(html,/Faltam 29 itens/);assert.doesNotMatch(f.run('nav()'),/Histórico/);assert.match(f.run('nav()'),/Contagem/)});
-test('turno enviado por mim: pedido de correção vai para a gestão aprovar',()=>{const f=fixture();f.run(`db.users[0].role='garcom';counts[today()+':DIA']={key:today()+':DIA',date:today(),shift:'DIA',waiter_id:authId,waiter_name:'BRUNO NASCIMENTO',team:[{id:authId,name:'BRUNO NASCIMENTO'}],items:countItems().map(name=>({name,qty:1})),created_at:new Date().toISOString()};view.shift='DIA'`);
+test('turno enviado por mim: pedido de correção vai para a gestão aprovar',()=>{const f=fixture();f.run(`db.users[0].role='garcom';counts[countDay()+':DIA']={key:countDay()+':DIA',date:countDay(),shift:'DIA',waiter_id:authId,waiter_name:'BRUNO NASCIMENTO',team:[{id:authId,name:'BRUNO NASCIMENTO'}],items:countItems().map(name=>({name,qty:1})),created_at:new Date().toISOString()};view.shift='DIA'`);
  let html=f.run('wHome()');assert.match(html,/Contagem de saída do dia enviada/);assert.match(html,/Pedir correção/);assert.match(html,/só pode ser pedida hoje/);f.run(`view.editing='DIA'`);html=f.run('wHome()');assert.match(html,/Pedido de correção/);assert.match(html,/Conferir correção/);assert.match(html,/data-mode="fix"/);
- f.run(`view.editing=null;counts[today()+':DIA'].correction={items:[],notes:null,waiter_name:'BRUNO',requested_at:new Date().toISOString()}`);html=f.run('wHome()');assert.match(html,/Correção aguardando a gestão/);assert.match(html,/Refazer o pedido/);assert.match(html,/em análise/i);
- f.run(`db.users[0].role='gestor'`);assert.match(f.run('gHome()'),/1 correção de contagem para aprovar/);f.run(`view.cDay=today()`);html=f.run('gCounts()');assert.match(html,/fix-ok/);assert.match(html,/fix-no/)});
-test('um turno, uma contagem: outro garçom acompanha e pode continuar de onde parou',()=>{const f=fixture();f.run(`db.users[0].role='garcom';liveCounts[today()+':NOITE']={key:today()+':NOITE',date:today(),shift:'NOITE',waiter_id:'outro',waiter_name:'PEDRO ALVES',items:[{name:'AGUA 500ML',qty:4}],team:[{id:'outro',name:'PEDRO ALVES'}],updated_at:new Date().toISOString()};view.shift='NOITE'`);
+ f.run(`view.editing=null;counts[countDay()+':DIA'].correction={items:[],notes:null,waiter_name:'BRUNO',requested_at:new Date().toISOString()}`);html=f.run('wHome()');assert.match(html,/Correção aguardando a gestão/);assert.match(html,/Refazer o pedido/);assert.match(html,/em análise/i);
+ f.run(`db.users[0].role='gestor'`);assert.match(f.run('gHome()'),/1 correção de contagem para aprovar/);f.run(`view.cDay=countDay()`);html=f.run('gCounts()');assert.match(html,/fix-ok/);assert.match(html,/fix-no/)});
+test('um turno, uma contagem: outro garçom acompanha e pode continuar de onde parou',()=>{const f=fixture();f.run(`db.users[0].role='garcom';liveCounts[countDay()+':NOITE']={key:countDay()+':NOITE',date:countDay(),shift:'NOITE',waiter_id:'outro',waiter_name:'PEDRO ALVES',items:[{name:'AGUA 500ML',qty:4}],team:[{id:'outro',name:'PEDRO ALVES'}],updated_at:new Date().toISOString()};view.shift='NOITE'`);
  let html=f.run('wHome()');assert.match(html,/Pedro está fazendo esta contagem/);assert.match(html,/1 de 29 itens/);assert.match(html,/w-take/);assert.doesNotMatch(html,/count-form/);assert.match(html,/com Pedro/i);
- f.run(`counts[today()+':DIA']={key:today()+':DIA',date:today(),shift:'DIA',waiter_id:'outro',waiter_name:'PEDRO ALVES',items:[],created_at:new Date().toISOString()};view.shift='DIA'`);html=f.run('wHome()');assert.match(html,/já foi feita/);assert.doesNotMatch(html,/w-edit|count-form/);
- f.run(`liveCounts[today()+':NOITE'].waiter_id=authId;liveCounts[today()+':NOITE'].team.push({id:authId,name:'BRUNO'});view.shift='NOITE'`);html=f.run('wHome()');assert.match(html,/Você continuou a contagem de Pedro/);assert.match(html,/data-mode="new"/);assert.match(html,/value="4"/)});
+ f.run(`counts[countDay()+':DIA']={key:countDay()+':DIA',date:countDay(),shift:'DIA',waiter_id:'outro',waiter_name:'PEDRO ALVES',items:[],created_at:new Date().toISOString()};view.shift='DIA'`);html=f.run('wHome()');assert.match(html,/já foi feita/);assert.doesNotMatch(html,/w-edit|count-form/);
+ f.run(`liveCounts[countDay()+':NOITE'].waiter_id=authId;liveCounts[countDay()+':NOITE'].team.push({id:authId,name:'BRUNO'});view.shift='NOITE'`);html=f.run('wHome()');assert.match(html,/Você continuou a contagem de Pedro/);assert.match(html,/data-mode="new"/);assert.match(html,/value="4"/)});
 test('gestão vê entrada e saída de cada turno: uso, reposição e o que não fecha',()=>{const f=fixture();f.run(`db.users[0].role='gestor';var d=today();const mk=(k,ph,q)=>counts[d+':'+k]={key:d+':'+k,date:d,shift:k.split(':')[0],phase:ph,waiter_name:'BRUNO NASCIMENTO',items:[{name:'AGUA 500ML',qty:q[0]},{name:'COCA LATA',qty:q[1]}]};mk('DIA:E','entrada',[230,40]);mk('DIA','saida',[206,30]);mk('NOITE:E','entrada',[250,28]);mk('NOITE','saida',[150,28])`);
  const html=f.run('gCounts()');assert.match(html,/<b>206<\/b>[\s\S]*?<\/button><i class="var use">usou 24<\/i>/);assert.match(html,/<b>250<\/b>[\s\S]*?<\/button><i class="var up">\+44 repôs<\/i>/);assert.match(html,/<b>150<\/b>[\s\S]*?<\/button><i class="var use">usou 100<\/i>/);
  assert.match(html,/Mais usados no dia/);assert.match(html,/Diferenças a conferir/);assert.match(html,/COCA LATA<small>Passagem para noite: diminuiu/);assert.match(html,/▼ 2 sumiu/);
@@ -431,7 +431,7 @@ test('consulta do Bar usa só a última conferência enviada e distingue zerado 
 });
 test('contagem: a gestão corrige item a item; o item ajustado fica marcado',()=>{const f=fixture();f.run(`db.users[0].role='gestor';db.countItems=['AGUA','COCA'];var t=today();counts={};counts[t+':DIA']={key:t+':DIA',date:t,shift:'DIA',waiter_name:'Bruno',items:[{name:'AGUA',qty:10},{name:'COCA',qty:5}],history:[{status:'gestao',item:'AGUA',from:10,to:12,by:'Carlos',at:t+'T12:00:00Z'}]};view.cDay=t;globalThis.__m='';openModal=x=>{__m=x}`);
  const h=f.run('gCounts()');assert.match(h,/data-action="adm-count-item"[^>]*data-item="AGUA"/);assert.match(h,/class="qty-btn edited"[^>]*data-item="AGUA"/);assert.match(h,/1 item ajustado pela gestão/);
- f.run(`countQtyDialog(today()+':DIA','AGUA')`);assert.match(f.run('__m'),/Corrigir item[\s\S]*name="qty"[\s\S]*Ajustes deste item[\s\S]*10 → <b>12<\/b>/)});
+ f.run(`countQtyDialog(countDay()+':DIA','AGUA')`);assert.match(f.run('__m'),/Corrigir item[\s\S]*name="qty"[\s\S]*Ajustes deste item[\s\S]*10 → <b>12<\/b>/)});
 test('todo botão (data-action) do app tem quem execute a ação',()=>{const fs=require('fs'),path=require('path'),root=path.join(__dirname,'..'),all=['index.html','admin.js','reliability.js','estoque.js','avisos.js'].map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
  const names=new Set([...all.matchAll(/data-action=\\?"([a-z0-9-]+)\\?"/g)].map(m=>m[1]));
  for(const m of all.matchAll(/add\('[a-z]+',[^;]*?,'([a-z0-9-]+)'\)/g))names.add(m[1]);for(const m of all.matchAll(/headBtn\('([a-z0-9-]+)'/g))names.add(m[1]);for(const m of all.matchAll(/chip\('([a-z]+-[a-z0-9-]+)'/g))names.add(m[1]);
@@ -648,10 +648,10 @@ test('auditoria do Bar não trata passagem sem saída anterior como reposição 
 });
 test('garçom: entrada e saída do turno, a entrada vem primeiro e orienta a saída depois de enviada',()=>{const f=fixture();f.run(`db.users[0].role='garcom';view.shift='DIA'`);
  let html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="entrada"/);assert.match(html,/Primeiro reponha, depois conte/);
- f.run(`counts[today()+':DIA:E']={key:today()+':DIA:E',date:today(),shift:'DIA',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[{id:authId,name:'B'}],items:countItems().map(name=>({name,qty:2})),created_at:new Date().toISOString()};view.phase=null`);
+ f.run(`counts[countDay()+':DIA:E']={key:countDay()+':DIA:E',date:countDay(),shift:'DIA',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[{id:authId,name:'B'}],items:countItems().map(name=>({name,qty:2})),created_at:new Date().toISOString()};view.phase=null`);
  html=f.run('wHome()');assert.match(html,/phase-tab sel[^>]*data-phase="saida"/);assert.match(html,/Faltam 29 itens/);
  f.run(`view.phase='entrada'`);html=f.run('wHome()');assert.match(html,/Contagem de entrada do dia enviada/);assert.match(html,/Ir para a saída/);
- f.run(`counts[today()+':NOITE']={key:today()+':NOITE',date:today(),shift:'NOITE',phase:'saida',waiter_id:'x',waiter_name:'Pedro',items:[],created_at:new Date().toISOString()};view.shift='NOITE';view.phase='entrada'`);
+ f.run(`counts[countDay()+':NOITE']={key:countDay()+':NOITE',date:countDay(),shift:'NOITE',phase:'saida',waiter_id:'x',waiter_name:'Pedro',items:[],created_at:new Date().toISOString()};view.shift='NOITE';view.phase='entrada'`);
  assert.match(f.run('wHome()'),/A entrada da noite ficou sem contagem/)});
 
 test('garçom escolhe o turno numa tela própria e confirma antes de contar',()=>{
@@ -662,7 +662,7 @@ test('garçom escolhe o turno numa tela própria e confirma antes de contar',()=
  // escolher não basta: precisa confirmar
  f.run(`view.shiftPick='DIA'`);html=f.run('wHome()');assert.match(html,/Confirmar: turno do dia/);assert.doesNotMatch(html,/count-form/);
  // confirmar o turno do horário entra direto na contagem, com o turno à vista e o botão de trocar
- f.run(`view.shiftOk=today();view.shift=view.shiftPick;view.shiftPick=null`);html=f.run('wHome()');
+ f.run(`view.shiftOk=countDay();view.shift=view.shiftPick;view.shiftPick=null`);html=f.run('wHome()');
  assert.match(html,/Você está contando o[\s\S]*Turno do dia/);assert.match(html,/data-action="w-change-shift"/);assert.match(html,/count-form/);
  // na entrada, o aviso de repor antes de contar
  assert.match(html,/Primeiro reponha, depois conte/);
@@ -720,3 +720,15 @@ test('tempo real: uma limpeza marcada busca só aquela linha; linha apagada some
  await f.run('refresh()');assert.deepEqual(asked,[['records','nova','some']]);assert.equal(f.run('full'),0);assert.equal(f.run(`Object.keys(db.records).sort().join()`),'fica,nova');assert.equal(f.run('hasChanges(changesBetween(snapshot(),synced))'),false,'nada fica pendente');
  f.run(`markDirty('records','x');markDirty('app_state')`);await f.run('refresh()');assert.equal(f.run('full'),1,'programação mudou: recarrega tudo');
  f.run(`markDirty('records')`);await f.run('refresh()');assert.equal(f.run('full'),2,'sem a chave: recarrega tudo')});
+
+test('turno da noite que passa da meia-noite: até as 2h a contagem ainda é do dia anterior',()=>{const f=fixture();
+ const at=iso=>f.run(`{const R=globalThis.__D||(globalThis.__D=Date),t=R.parse('${iso}');Date=class extends R{constructor(...a){a.length?super(...a):super(t)}static now(){return t}}}`);
+ for(const [iso,day,cal,shift] of [['2026-12-28T23:00:00-03:00','2026-12-28','2026-12-28','NOITE'],['2026-12-29T00:30:00-03:00','2026-12-28','2026-12-29','NOITE'],['2026-12-29T01:59:59-03:00','2026-12-28','2026-12-29','NOITE'],['2026-12-29T02:00:00-03:00','2026-12-29','2026-12-29','DIA'],['2026-12-29T15:00:00-03:00','2026-12-29','2026-12-29','NOITE']]){
+  at(iso);assert.equal(f.run('countDay()'),day,iso);assert.equal(f.run('today()'),cal,iso);assert.equal(f.run('shiftByClock()'),shift,iso)}
+ at('2026-12-28T23:00:00-03:00');f.run(`db.users[0].role='garcom';counts={};view.shiftOk=countDay();view.shift='NOITE';view.phase='saida';counts['2026-12-28:NOITE:E']={key:'2026-12-28:NOITE:E',date:'2026-12-28',shift:'NOITE',phase:'entrada',waiter_id:authId,waiter_name:'B',team:[],items:[],created_at:new Date().toISOString()};saveCountDraft('NOITE',{[countItems()[0]]:7})`);
+ at('2026-12-29T00:30:00-03:00');const html=f.run('wHome()');assert.match(html,/id="count-form" data-shift="NOITE"/,'continua na saída da noite');assert.match(html,/value="7"/,'rascunho mantido');assert.match(html,/Até as 2h/);
+ at('2026-12-29T02:00:00-03:00');assert.match(f.run('wHome()'),/Qual é o seu turno/)});
+test('contagem do Bar: nenhuma tela mistura o dia do calendário com o dia da contagem',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8'),adminSrc=fs.readFileSync(path.join(__dirname,'../admin.js'),'utf8');
+ for(const n of ['wHome','shiftPicker','shiftState','defaultPhase','sendCount','gCounts','exportCounts','zeroItems','countsToday']){const src=html.split('\n').find(l=>l.includes('function '+n+'('));assert.ok(src,n);assert.doesNotMatch(src,/today\(\)/,n)}
+ const i=adminSrc.indexOf("if(a==='adm-night-to-day')");assert.doesNotMatch(adminSrc.slice(i,adminSrc.indexOf("if(a==='adm-count-item')",i)),/today\(\)/)});

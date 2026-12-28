@@ -127,7 +127,7 @@ test('banco: estoque (itens, baixas, entradas, contagem, saldo e permissões)',a
   assert.equal(await qty(it.id),69);
   await owner();
   await q(`insert into counts(key,date,shift,waiter_id,waiter_name,items)
-    values('freezer-test',gav_today(),'DIA',$1,'Garcom Silva','[{"name":"SUCO UVA","qty":12}]')`,[ids.garcom]);
+    values('freezer-test',gav_count_day(),'DIA',$1,'Garcom Silva','[{"name":"SUCO UVA","qty":12}]')`,[ids.garcom]);
   await q(`update counts set items='[{"name":"SUCO UVA","qty":16}]' where key='freezer-test'`);
   assert.equal(await qty(it.id),69);
   assert.equal((await q("select count(*)::int as n from stock_moves where count_key='freezer-test'"))[0].n,0);

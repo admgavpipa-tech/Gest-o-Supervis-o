@@ -310,10 +310,15 @@ end $$;
 
 revoke all on function public.gav_apply_bar_catalog(jsonb), public.gav_sync_bar_catalog() from public, anon, authenticated;
 
+-- Dia da contagem do Bar: o turno da noite passa da meia-noite, então até as 2h ainda vale o dia anterior (mesma regra de countDay no app).
+create or replace function public.gav_count_day(p_now timestamptz default now()) returns date
+language sql stable set search_path = public as $$ select ((p_now at time zone 'America/Sao_Paulo') - interval '2 hours')::date $$;
+revoke all on function public.gav_count_day(timestamptz) from public, anon;
+grant execute on function public.gav_count_day(timestamptz) to authenticated;
 -- Compatibilidade com páginas antigas em cache: a RPC devolve somente a contagem física anterior.
 create or replace function public.gav_count_previous(p_shift text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare d date := gav_today(); r record;
+declare d date := gav_count_day(); r record;
 begin
   if not (public.is_manager() or public.gav_can_count()) then
     raise exception 'Acesso não autorizado.' using errcode = '42501'; end if;

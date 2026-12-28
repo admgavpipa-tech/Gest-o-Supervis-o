@@ -30,7 +30,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
  const prog=async(shift,items,notes=null,take=false)=>(await db.query('select gav_count_progress($1,$2::jsonb,$3,$4) as r',[shift,JSON.stringify(items),notes,take])).rows[0].r;
  const review=async(key,ok)=>(await db.query('select gav_review_correction($1,$2) as r',[key,ok])).rows[0].r;
  await t.test('garçom salva a contagem do turno com autoria, data do servidor e observação aparada',async()=>{await actor(w1);const r=await saveNote('DIA',items,'  Faltou entrega de água  ');assert.equal(r.waiter_name,'BRUNO NASCIMENTO');assert.equal(r.shift,'DIA');assert.deepEqual(r.items,items);assert.equal(r.notes,'Faltou entrega de água');
-  assert.deepEqual(r.team,[{id:w1,name:'BRUNO NASCIMENTO'}]);const day=(await db.query('select gav_today()::text as d')).rows[0].d;assert.equal(r.key,`${day}:DIA`);
+  assert.deepEqual(r.team,[{id:w1,name:'BRUNO NASCIMENTO'}]);const day=(await db.query('select gav_count_day()::text as d')).rows[0].d;assert.equal(r.key,`${day}:DIA`);
   await assert.rejects(()=>saveNote('NOITE',items,'x'.repeat(501)),/muito longa/)});
  await t.test('recusa quantidade negativa, fracionada ou texto e turno inválido',async()=>{await actor(w1);
   for(const bad of [[{name:'X',qty:-1}],[{name:'X',qty:1.5}],[{name:'X',qty:'3'}],[],[{name:'',qty:1}]])await assert.rejects(()=>save('DIA',bad),/inválid/);
@@ -58,7 +58,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   await actor(w1);r=await save('NOITE',[{name:'AGUA 500ML',qty:7},items[1],items[2]]);assert.ok(r.correction,'quem participou pode pedir correção');
   await assert.rejects(()=>prog('NOITE',items),/já foi enviada/);
   await prog('DIA',[]).catch(()=>{});await actor(asg);assert.equal((await db.query('select count(*)::int n from count_progress')).rows[0].n,0)});
- await t.test('garçom vê só as contagens de hoje; ASG nenhuma; gestão todo o histórico',async()=>{await owner();await db.query(`insert into counts(key,date,shift,waiter_id,waiter_name,items) values('antiga',gav_today()-1,'DIA',$1,'BRUNO','[]')`,[w1]);
+ await t.test('garçom vê só as contagens de hoje; ASG nenhuma; gestão todo o histórico',async()=>{await owner();await db.query(`insert into counts(key,date,shift,waiter_id,waiter_name,items) values('antiga',gav_count_day()-1,'DIA',$1,'BRUNO','[]')`,[w1]);
   await actor(w1);assert.equal((await db.query('select count(*)::int n from counts')).rows[0].n,2);await actor(asg);assert.equal((await db.query('select count(*)::int n from counts')).rows[0].n,0);
   await actor(manager);assert.equal((await db.query('select count(*)::int n from counts')).rows[0].n,3)});
  await t.test('autocadastro fica pendente, sem acesso, até a gestão aprovar',async()=>{const nova='66666666-6666-4666-8666-666666666666';await owner();await db.query(`insert into auth.users(id,email) values($1,'Nova@Example.test')`,[nova]);
@@ -79,7 +79,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
  await t.test('entrada e saída do turno: chaves separadas e entrada só antes da saída',async()=>{
   const saveP=async(shift,items,phase)=>(await db.query('select gav_save_count($1,$2::jsonb,null,$3) as r',[shift,JSON.stringify(items),phase])).rows[0].r;
   const progP=async(shift,items,phase)=>(await db.query('select gav_count_progress($1,$2::jsonb,null,false,$3) as r',[shift,JSON.stringify(items),phase])).rows[0].r;
-  const day=(await db.query('select gav_today()::text as d')).rows[0].d;
+  const day=(await db.query('select gav_count_day()::text as d')).rows[0].d;
   await actor(w1);await assert.rejects(()=>saveP('DIA',items,'entrada'),/saída do dia já foi enviada/);await assert.rejects(()=>saveP('DIA',items,'meio'),/Tipo de contagem inválido/);
   await owner();await db.query(`delete from counts where key=$1`,[day+':NOITE']);
   await actor(w1);let r=await progP('NOITE',[{name:'AGUA 500ML',qty:3}],'entrada');assert.equal(r.key,day+':NOITE:E');assert.equal(r.phase,'entrada');
@@ -89,6 +89,7 @@ test('banco: perfil de garçom e contagem de estoque',async t=>{
   r=await save('NOITE',items);assert.equal(r.key,day+':NOITE');assert.equal(r.phase,'saida');
   await owner();assert.deepEqual((await db.query(`select phase from counts where date=$1::date and shift='NOITE' order by phase`,[day])).rows.map(x=>x.phase),['entrada','saida']);
   await actor(w1);await db.query(`select gav_count_progress_release('NOITE','entrada')`)});
+ await t.test('até as 2h a contagem vale para o dia anterior',async()=>{await owner();for(const [at,day] of [['2026-12-28 23:00-03','2026-12-28'],['2026-12-29 00:30-03','2026-12-28'],['2026-12-29 01:59:59-03','2026-12-28'],['2026-12-29 02:00-03','2026-12-29']])assert.equal((await db.query('select gav_count_day($1::timestamptz)::text d',[at])).rows[0].d,day,at)});
  await t.test('garçom inativo não registra',async()=>{await actor(manager);await db.query('update profiles set active=false where id=$1',[w2]);await actor(w2);await assert.rejects(()=>save('DIA',items),/Somente garçons|não está liberado/)});
  }finally{await db.close()}
 });

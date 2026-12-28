@@ -376,10 +376,15 @@ begin
 end $$;
 revoke all on function public.gav_count_items(jsonb, int) from public, anon, authenticated;
 
+-- Dia da contagem do Bar: o turno da noite passa da meia-noite, então até as 2h ainda vale o dia anterior (mesma regra de countDay no app).
+create or replace function public.gav_count_day(p_now timestamptz default now()) returns date
+language sql stable set search_path = public as $$ select ((p_now at time zone 'America/Sao_Paulo') - interval '2 hours')::date $$;
+revoke all on function public.gav_count_day(timestamptz) from public, anon;
+grant execute on function public.gav_count_day(timestamptz) to authenticated;
 -- A contagem anterior ao turno (para o garçom ver se o número subiu). Só os números, só para garçom e gestão.
 create or replace function public.gav_count_previous(p_shift text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare d date := gav_today(); r record;
+declare d date := gav_count_day(); r record;
 begin
   if not (public.is_manager() or public.gav_can_count()) then
     raise exception 'Acesso não autorizado.' using errcode = '42501'; end if;
@@ -399,8 +404,8 @@ returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.gav_can_count_shift(p_shift) then
     raise exception 'Você não está liberado para a contagem do Bar.' using errcode = '42501'; end if;
-  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(gav_today(), p_shift, 'saida'), 52741));
-  delete from count_progress where key = gav_today()::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end and waiter_id = auth.uid();
+  perform pg_advisory_xact_lock(hashtextextended(gav_count_key(gav_count_day(), p_shift, 'saida'), 52741));
+  delete from count_progress where key = gav_count_day()::text || ':' || p_shift || case when p_phase = 'entrada' then ':E' else '' end and waiter_id = auth.uid();
 end $$;
 revoke all on function public.gav_count_progress_release(text, text) from public, anon;
 grant execute on function public.gav_count_progress_release(text, text) to authenticated;
@@ -464,7 +469,7 @@ drop function if exists public.gav_first_manager();
 create or replace function private.gav_fast_policies() returns void
 language plpgsql set search_path = public as $$
 declare p record; q text; w text;
-  re constant text := '(?<!SELECT )(?<!SELECT public\.)(auth\.uid\(\)|(public\.)?(is_manager|is_member|gav_cleaning|gav_adm_office|gav_stock_member|gav_can_count|gav_today)\(\))';
+  re constant text := '(?<!SELECT )(?<!SELECT public\.)(auth\.uid\(\)|(public\.)?(is_manager|is_member|gav_cleaning|gav_adm_office|gav_stock_member|gav_can_count|gav_today|gav_count_day)\(\))';
 begin
   for p in select * from pg_policies where schemaname = 'public' loop
     q := regexp_replace(p.qual, re, '(SELECT \1)', 'g'); w := regexp_replace(p.with_check, re, '(SELECT \1)', 'g');

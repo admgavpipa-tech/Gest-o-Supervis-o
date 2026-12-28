@@ -52,9 +52,14 @@ grant execute on function public.gav_can_count() to authenticated;
 grant execute on function public.gav_bar_count_by_shift(text) to authenticated;
 grant execute on function public.gav_can_count_shift(text) to authenticated;
 
+-- Dia da contagem do Bar: o turno da noite passa da meia-noite, então até as 2h ainda vale o dia anterior (mesma regra de countDay no app).
+create or replace function public.gav_count_day(p_now timestamptz default now()) returns date
+language sql stable set search_path = public as $$ select ((p_now at time zone 'America/Sao_Paulo') - interval '2 hours')::date $$;
+revoke all on function public.gav_count_day(timestamptz) from public, anon;
+grant execute on function public.gav_count_day(timestamptz) to authenticated;
 drop policy if exists "contagens: leitura" on public.counts;
 create policy "contagens: leitura" on public.counts for select to authenticated
-  using (public.is_manager() or (date = gav_today() and public.is_member() and public.gav_can_count()));
+  using (public.is_manager() or (date = gav_count_day() and public.is_member() and public.gav_can_count()));
 
 -- Uma contagem por turno, feita em equipe: quem está contando salva o progresso aqui; os outros garçons
 -- acompanham e podem assumir de onde a pessoa parou ("Continuar daqui"). Só quem está com a contagem edita.
@@ -93,7 +98,7 @@ create or replace function public.gav_count_name(p_shift text, p_phase text) ret
   select case when p_phase = 'entrada' then 'de entrada ' else '' end || case when p_shift = 'NOITE' then 'da noite' else 'do dia' end $$;
 drop policy if exists "contagem em andamento: leitura" on public.count_progress;
 create policy "contagem em andamento: leitura" on public.count_progress for select to authenticated
-  using (public.is_manager() or (date = gav_today() and public.is_member() and public.gav_can_count()));
+  using (public.is_manager() or (date = gav_count_day() and public.is_member() and public.gav_can_count()));
 
 -- Valida e limpa os itens: nome até 80 caracteres, quantidade inteira entre 0 e 1.000.000.
 create or replace function public.gav_count_items(p_items jsonb, p_min int)
@@ -120,7 +125,7 @@ create or replace function public.gav_shift_name(p_shift text) returns text lang
 drop function if exists public.gav_count_progress(text, jsonb, text, boolean);
 create or replace function public.gav_count_progress(p_shift text, p_items jsonb, p_notes text default null, p_take boolean default false, p_phase text default 'saida')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb; ph text := coalesce(p_phase, 'saida');
+declare actor uuid := auth.uid(); d date := gav_count_day(); who text; k text; done public.counts; cur public.count_progress; clean jsonb; me jsonb; ph text := coalesce(p_phase, 'saida');
 begin
   if ph not in ('entrada','saida') then raise exception 'Tipo de contagem inválido.'; end if;
   if not public.gav_can_count_shift(p_shift) then raise exception '%', case when public.gav_bar_count_by_shift(p_shift) = 'none' then 'Este turno não tem contagem do Bar (veja Salão → Configurações do Bar).' else 'Você não está liberado para a contagem do Bar.' end using errcode = '42501'; end if;
@@ -160,7 +165,7 @@ drop function if exists public.gav_save_count(text, jsonb);
 drop function if exists public.gav_save_count(text, jsonb, text);
 create or replace function public.gav_save_count(p_shift text, p_items jsonb, p_notes text default null, p_phase text default 'saida')
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare actor uuid := auth.uid(); d date := gav_today(); who text; k text; saved public.counts; done public.counts; cur public.count_progress;
+declare actor uuid := auth.uid(); d date := gav_count_day(); who text; k text; saved public.counts; done public.counts; cur public.count_progress;
   clean jsonb; expected jsonb; note text := nullif(trim(p_notes), ''); team jsonb; me jsonb; ph text := coalesce(p_phase, 'saida');
 begin
   if ph not in ('entrada','saida') then raise exception 'Tipo de contagem inválido.'; end if;

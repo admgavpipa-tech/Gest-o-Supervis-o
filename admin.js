@@ -69,7 +69,7 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
   parts.push(daySection('Precisa de você',inbox.map(x=>dayRow(x.ic,x.title,[x.area,x.detail].filter(Boolean).join(' · '),x.action,x.tone,x.value)),inbox.length)||`<div class="inbox-empty">${icon('check')}<div><strong>Tudo em dia</strong>Nenhuma pendência nas áreas agora.</div></div>`);
   if(typeof admOf==='function'&&!admError){parts.push(daySection('Administrativo hoje',people.map(p=>{const s=personTasks(p.id,d);return s.list.length||s.late?dayRow('user',p.name,[s.list.length?`${s.list.length-s.pend} de ${plural(s.list.length,'tarefa feita','tarefas feitas')}`:'Sem tarefa hoje',s.late?plural(s.late,'atrasada','atrasadas'):''].filter(Boolean).join(' · '),'o-tasks',s.late?'late':s.pend?'':'ok'):''}).filter(Boolean)));
    const mine=dayTaskRows(authId);parts.push(daySection('Suas tarefas',mine.rows,mine.list.length))}
-  const sent=SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
+  const sent=SHIFTS.map(([k])=>k).map(k=>{const cd=countDay(),c=countOf(cd,k),p=progressOf(cd,k);return `${shiftLabel(k)}: ${c?'enviada':p?shortName(p.waiter_name)+' contando':'pendente'}`}).join(' · ');
   const all=allToday(),s=stats(all);parts.push(daySection('Salão e limpeza',[dayRow('cloche','Conferências do Bar hoje',sent,'g-counts'),dayRow('spray','Limpeza',s.total?`${s.total-s.pending} de ${plural(s.total,'tarefa','tarefas')} hoje`:'Nenhuma lista com tarefas hoje','g-records')]))}
  else if(isOffice()){if(admError)parts.push(`<p class="micro">${esc(admError)}</p>`);else{
   const mine=dayTaskRows(authId),late=dayLateRows(authId),pend=tasksPendingTo(authId).length+transfersPendingTo(authId).length,done=mine.list.filter(t=>doneOf(t.id,d)).length;
@@ -83,7 +83,7 @@ function dayContent(){const d=today(),u=me(),parts=[],kpi=[];
   if(mods.includes('notas')){const n=pendingPartners().length;if(n)ex.push(dayRow('receipt',plural(n,'parceiro com nota pendente','parceiros com nota pendente'),'Neste mês','o-notes','warn'))}
   if(mods.includes('pedidos')){const n=openOrders().length;if(n)ex.push(dayRow('truck',plural(n,'pedido com pendência','pedidos com pendência'),'','o-orders','warn'))}
   parts.push(daySection('Nas suas áreas',ex))}}
- else if(isWaiter()){parts.push(daySection(SHIFTS.length<2?'Contagem de hoje':'Conferências do Bar hoje',SHIFTS.map(([k])=>k).map(k=>{const c=countOf(d,k),p=progressOf(d,k);return dayRow(c?'check':'clock',`Contagem ${shiftLabel(k).toLowerCase()}`,c?`Enviada${c.waiter_name?' por '+shortName(c.waiter_name):''}`:p?`${shortName(p.waiter_name)} está contando`:'Ainda não foi feita','',c?'ok':'')})))}
+ else if(isWaiter()){parts.push(daySection(SHIFTS.length<2?'Contagem de hoje':'Conferências do Bar hoje',SHIFTS.map(([k])=>k).map(k=>{const cd=countDay(),c=countOf(cd,k),p=progressOf(cd,k);return dayRow(c?'check':'clock',`Contagem ${shiftLabel(k).toLowerCase()}`,c?`Enviada${c.waiter_name?' por '+shortName(c.waiter_name):''}`:p?`${shortName(p.waiter_name)} está contando`:'Ainda não foi feita','',c?'ok':'')})))}
  else{const lists=asgLists(u),took=new Set(assumedLists(u.id).map(l=>l.id));
   parts.push(daySection(lists.length>1?'Listas que você pode assumir':'Sua lista de hoje',lists.map(l=>{const ts=tasksForList(l,today(),u.id),late=ts.filter(t=>t.overdue&&!resolved(t)).length,done=ts.filter(t=>resolved(t)).length;return dayRow('clipboard',l.name,[done?`${done} de ${plural(ts.length,'tarefa','tarefas')}`:plural(ts.length,'tarefa','tarefas'),late?plural(late,'atrasada','atrasadas'):'',lists.length>1&&took.has(l.id)?'assumida por você':''].filter(Boolean).join(' · '),'',late?'late':'')}))||`<div class="inbox-empty">${icon('clipboard')}<div><strong>Nenhuma lista liberada</strong>Fale com a gestão.</div></div>`)}
  return `<p class="eyebrow">${esc(longDate(d))}</p><h2 class="day-hello">${greet(u.name)}</h2>${kpi.length?`<div class="day-kpis">${kpi.map(([v,l,c])=>`<div class="${c||''}"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`:''}${parts.join('')}`}
@@ -763,15 +763,15 @@ async function admAction(a,b){const id=b.dataset.id,x=id&&admById(id);
  if(a==='adm-cash-export')return exportCash();
  if(a==='adm-night-to-day'){
   const slot=document.getElementById('count-form')?.dataset.shift||'NOITE',phase=slotPhase(slot),other=slotOf('DIA',phase);
-  if(!canCountShift('DIA')||countOf(today(),other)||(phase==='entrada'&&countOf(today(),'DIA'))){closeModal();toast('A conferência do dia não está disponível.');return}
+  if(!canCountShift('DIA')||countOf(countDay(),other)||(phase==='entrada'&&countOf(countDay(),'DIA'))){closeModal();toast('A conferência do dia não está disponível.');return}
   cancelCountProgress(slot);
-  const date=today();
+  const date=countDay();
   const dayHasDraft=()=>progressOf(date,other)||Object.values(countDraft(other)).some(validQty)||notesDraft(other);
   if(dayHasDraft()){closeModal();toast('O dia já tem um rascunho. Abra esse turno para continuar.');return}
   b.disabled=true;
   try{
    await progressRequests.get(slot);
-   if(today()!==date||dayHasDraft())throw new Error('Edição atualizada em outro aparelho');
+   if(countDay()!==date||dayHasDraft())throw new Error('Edição atualizada em outro aparelho');
    const {error}=await sb.rpc('gav_count_progress_release',{p_shift:'NOITE',...(phase==='entrada'?{p_phase:'entrada'}:{})});
    if(error)throw error;
   }catch(e){b.disabled=false;toast('Não foi possível trocar de turno. Os números continuam no rascunho da noite.');return}
