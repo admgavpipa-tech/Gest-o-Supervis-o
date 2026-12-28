@@ -105,13 +105,11 @@ function stEditDialog(m){const it=stById(m.item_id),T={saida:'baixa',entrada:'en
  openModal(modalHead('Corrigir '+T)+`<form id="st-edit-form"><p class="subtitle"><b>${esc(it?.name||'Item')}</b> · ${esc(stName(it?.stock))} · ${dateBR(m.date)}${m.created_at?' às '+timeOf(m.created_at):''} · lançado por ${esc(shortName(m.created_by_name||'—'))}</p>
  ${m.type==='ajuste'?`<p class="micro">${icon('info')}A quantidade de um balanço não se corrige: desfaça e faça o balanço de novo em Lançar → Balanço.</p>`:`<label class="field"><span>Quantidade (${esc(it?.unit||'')})</span><input type="number" name="qty" min="0.01" step="any" inputmode="decimal" required value="${esc(stNum(m.qty))}"></label>`}
  ${m.type==='saida'?`<label class="field"><span>Para quem / onde (opcional)</span><input name="to" maxlength="80" value="${esc(m.to_whom||'')}"></label>`:''}
- ${m.type==='entrada'?moneyInput('price',m.price,`Preço por ${esc((it?.unit||'unidade').toLowerCase())} <em>(opcional)</em>`,false):''}
  <label class="field"><span>Observação (opcional)</span><input name="note" maxlength="300" value="${esc(m.note||'')}"></label>
  <div class="dialog-actions"><button type="button" class="button outline danger" data-action="adm-st-undo" data-id="${m.id}">${icon('trash')}Desfazer ${T}</button><button class="button" type="submit">${icon('check')}Salvar correção</button></div></form>`);
  document.getElementById('st-edit-form').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.target),patch={note:String(f.get('note')||'').trim()||null};
   if(m.type!=='ajuste'){const q=Number(String(f.get('qty')||'').replace(',','.'));if(!(q>0)){toast('Informe a quantidade.');return}patch.qty=q}
   if(m.type==='saida')patch.to_whom=String(f.get('to')||'').trim()||null;
-  if(m.type==='entrada'){const raw=String(f.get('price')||'').trim();if(raw===moneyText(m.price)){/* preço não mudou */}else if(raw){const pr=parseMoney(raw);if(!(pr>=0)){toast('Confira o preço.');return}patch.price=pr}else patch.price=null}
   const btn=e.target.querySelector('[type=submit]');btn.disabled=true;const {data,error}=await sb.from('stock_moves').update(patch).eq('id',m.id).select();btn.disabled=false;
   if(error||!data?.length){toast(error?stErrText(error):'Não foi possível corrigir: a baixa só pode ser corrigida por quem lançou, em até 3 dias.');return}
   for(const k of Object.keys(stMonthCache))delete stMonthCache[k];closeModal();await loadStock(true);render();toast('Lançamento corrigido. O saldo foi ajustado.')})}
