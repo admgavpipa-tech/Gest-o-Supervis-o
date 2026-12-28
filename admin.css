@@ -1175,3 +1175,10 @@ button,summary,.chip{-webkit-user-select:none;user-select:none}
 .bottom-nav>button{min-width:0;overflow:hidden}
 @media(max-width:1039px){.bottom-nav>button{font-size:clamp(9px,3.35vw,12px)}}
 @media(max-width:560px){.ci-group .item-row{padding-left:14px}}
+/* Alvo de toque de 44px nos botões que ainda eram pequenos no celular */
+@media(max-width:1039px){
+ .adm-list .icon-btn,.item-list .icon-btn{width:40px;height:40px;position:relative}.adm-list .icon-btn::after,.item-list .icon-btn::after{content:"";position:absolute;inset:-2px}
+ .counts-layout .shift-seg button{min-height:44px}
+ .st-move .icon-btn{width:40px;height:40px;position:relative}.st-move .icon-btn::after{content:"";position:absolute;inset:-2px}
+ main summary{min-height:44px;align-content:center}
+}

@@ -504,7 +504,7 @@ test('estoque: histórico de baixas com correção (só as próprias, até 3 dia
  f.run(`openModal=x=>{globalThis.__m=x};document.getElementById=()=>({addEventListener(){}});stEditDialog(stFindMove('h1'))`);const d=f.run('__m');assert.match(d,/name="qty"[^>]*value="2"/);assert.match(d,/value="Kids"/);assert.match(d,/Desfazer baixa/);
  f.run(`db.users[0].role='gestor';view.page='g-salon'`);
  assert.match(f.run('sideNav()'),/data-action="g-salon"/);
- assert.match(f.run('gSalon()'),/Itens compartilhados do Bar/);
+ assert.match(f.run('gSalon()'),/<h1>Itens do Bar<\/h1>/);
  assert.match(f.run(`view.page='o-stock-items';view.stStock='bar';oStockItems()`),/Editar lista compartilhada/);
  assert.match(f.run('nav()'),/data-action="o-stock"/);assert.match(f.run(`view.page='o-stock';nav()`),/class="active" aria-current="page" data-action="o-stock"/)});
 test('avisos: gestão escolhe para quem; cada um vê só os seus, uma vez, e o visto vale em todos os aparelhos',()=>{const f=fixture();

@@ -51,7 +51,7 @@ Em **Salão → Conferências do Bar**, a gestão vê as quatro contagens do dia
 
 Em **Salão → Auditoria da reposição**, para 7, 15 ou 30 dias, o que foi reposto pelas contagens é comparado com o que saiu do depósito do Bar (baixas lançadas no Estoque e diferenças negativas dos balanços administrativos). O app **não** dá baixa sozinho no depósito: a diferença indica quais registros precisam de conferência. O item aparece como "Sem comparação" quando falta vínculo com o estoque ou nenhuma passagem pôde ser comparada. Se parte do período tem dados incompletos, aparece como "Comparação parcial".
 
-**Salão → Itens compartilhados do Bar** é o cadastro usado tanto na conferência quanto no estoque do Bar. Incluir, renomear ou remover um item altera a lista nos dois lugares. Cada fluxo mantém seus próprios números e histórico.
+**Salão → Itens do Bar** é o cadastro usado tanto na conferência quanto no estoque do Bar. Incluir, renomear ou remover um item altera a lista nos dois lugares. Cada fluxo mantém seus próprios números e histórico.
 
 ### Administrativo
 - **Cronograma:** tarefas com data, repetidas ou pontuais (até alguém concluir). As assistentes veem as tarefas do dia umas das outras, podem concluir a da colega e transferir uma tarefa. Quem recebe precisa aceitar. Elas também podem criar tarefa para uma colega, que só entra na lista dela depois do aceite. Os avisos aparecem num popup.
